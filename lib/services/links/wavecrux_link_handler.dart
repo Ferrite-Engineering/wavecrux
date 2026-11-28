@@ -4,6 +4,8 @@
 import 'dart:async';
 
 import 'package:crux_io/crux_io.dart' show canonicalPathKey;
+import 'package:crux_telemetry/crux_telemetry.dart'
+    show TelemetryEvent, telemetryServiceProvider;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:meta/meta.dart';
 import 'package:path/path.dart' as p;
@@ -145,13 +147,87 @@ class WaveCruxLinkOutcome {
 ///
 /// An unknown signal or a time that cannot be placed still opens the file;
 /// the outcome says what was not done.
+///
+/// Every link handled here is counted once, as `link.opened`
+/// ([waveCruxLinkOpenedEvent]), whatever became of it, under the same
+/// consent as every other event.
 Future<WaveCruxLinkOutcome> openWaveCruxLink(
   ProviderContainer root,
   String raw, {
   required WaveCruxLinkConsent confirm,
 }) async {
+  final parsed = parseWaveCruxLink(raw);
+  var asked = false;
+  final outcome = await _openParsedLink(
+    root,
+    parsed,
+    confirm: (path) {
+      asked = true;
+      return confirm(path);
+    },
+  );
+  try {
+    root
+        .read(telemetryServiceProvider)
+        .record(waveCruxLinkOpenedEvent(parsed, outcome, confirmed: asked));
+  } on Object {
+    // Counting a link never changes what the link did.
+  }
+  return outcome;
+}
+
+/// The `link.opened` event for a link [openWaveCruxLink] finished.
+///
+/// Three properties, each from a closed set, and nothing a link chooses: never
+/// the file, the signal or the time.
+///
+/// - `form`: `signal` when the link named a signal, `place` when it named a
+///   time and no signal, `file` when it named only the file, `invalid` when it
+///   did not parse.
+/// - `outcome`: `opened` (the file is the active tab), `declined` (the user
+///   cancelled the confirmation), `failed` (the file opened in a tab and could
+///   not be read), `refused` (anything the link was refused for before
+///   that).
+/// - `confirmed`: whether the user was asked first, which is whether the file
+///   was new to them.
+TelemetryEvent waveCruxLinkOpenedEvent(
+  WaveCruxLinkParseResult parsed,
+  WaveCruxLinkOutcome outcome, {
+  required bool confirmed,
+}) {
+  final form = switch (parsed) {
+    WaveCruxLinkRejected() => 'invalid',
+    WaveCruxLinkParsed(:final link) when link.signal != null => 'signal',
+    WaveCruxLinkParsed(:final link) when link.time != null => 'place',
+    WaveCruxLinkParsed() => 'file',
+  };
+  final result = outcome.declined
+      ? 'declined'
+      : switch (outcome.failure) {
+          null => 'opened',
+          WaveCruxLinkFailure.loadFailed => 'failed',
+          WaveCruxLinkFailure.malformed ||
+          WaveCruxLinkFailure.pathRefused ||
+          WaveCruxLinkFailure.notAWaveform ||
+          WaveCruxLinkFailure.fileNotFound => 'refused',
+        };
+  return TelemetryEvent(
+    'link.opened',
+    properties: <String, Object?>{
+      'form': form,
+      'outcome': result,
+      'confirmed': confirmed,
+    },
+  );
+}
+
+Future<WaveCruxLinkOutcome> _openParsedLink(
+  ProviderContainer root,
+  WaveCruxLinkParseResult parsed, {
+  required WaveCruxLinkConsent confirm,
+}) async {
   final WaveCruxLink link;
-  switch (parseWaveCruxLink(raw)) {
+  switch (parsed) {
     case WaveCruxLinkRejected(:final refusal):
       return WaveCruxLinkOutcome.failed(
         WaveCruxLinkFailure.malformed,

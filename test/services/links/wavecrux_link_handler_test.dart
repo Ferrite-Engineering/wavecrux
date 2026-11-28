@@ -7,9 +7,13 @@ library;
 import 'dart:async';
 import 'dart:io';
 
+import 'package:crux_telemetry/crux_telemetry.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:wavecrux/domain/interfaces/waveform_data_source.dart';
@@ -47,12 +51,29 @@ final String _fixture = p.join(
   'scalar_basics.vcd',
 );
 
+/// Captures every recorded [TelemetryEvent].
+class _RecordingTelemetryService implements TelemetryService {
+  final List<TelemetryEvent> events = [];
+
+  @override
+  void record(TelemetryEvent event) => events.add(event);
+
+  List<Map<String, Object?>> get links => [
+    for (final e in events)
+      if (e.name == 'link.opened') e.properties,
+  ];
+}
+
+/// The file name [_RealVcdSourceNotifier] fails to read.
+const String _unreadable = 'unreadable.vcd';
+
 class _Harness {
-  _Harness(this.root, this.tcm, this.dir);
+  _Harness(this.root, this.tcm, this.dir, this.telemetry);
 
   final ProviderContainer root;
   final TabContainerManager tcm;
   final Directory dir;
+  final _RecordingTelemetryService telemetry;
   final List<String> asked = [];
   bool answer = true;
 
@@ -70,8 +91,15 @@ class _Harness {
   int get tabCount => root.read(tabListProvider).length;
 }
 
-Future<_Harness> _harness() async {
+/// The harness. [recordTelemetry] replaces the app's telemetry service with
+/// one that records; false keeps the real one and its gate. [extra] is added
+/// to the root's overrides.
+Future<_Harness> _harness({
+  bool recordTelemetry = true,
+  List<Override> extra = const [],
+}) async {
   SharedPreferences.setMockInitialValues(<String, Object>{});
+  final telemetry = _RecordingTelemetryService();
   final tcm = TabContainerManager(
     extraTabOverrides: [
       waveformSourceProvider.overrideWith(_RealVcdSourceNotifier.new),
@@ -82,6 +110,9 @@ Future<_Harness> _harness() async {
       productTelemetryConfig,
       ...testWorkspaceOverrides(),
       tabContainerManagerProvider.overrideWithValue(tcm),
+      if (recordTelemetry)
+        telemetryServiceProvider.overrideWithValue(telemetry),
+      ...extra,
     ],
   );
   tcm.init(root);
@@ -96,7 +127,7 @@ Future<_Harness> _harness() async {
     root.dispose();
     dir.deleteSync(recursive: true);
   });
-  return _Harness(root, tcm, dir);
+  return _Harness(root, tcm, dir, telemetry);
 }
 
 /// A copy of the fixture in the harness's own folder, so each test starts
@@ -425,6 +456,195 @@ void main() {
       expect(handled, ['a', 'b']);
     });
   });
+
+  // The release plan's second measure: links opened through the URL handler.
+  // One `link.opened` per link the handler finishes, with the link's form,
+  // its outcome and whether the user was asked; never the path, the signal or
+  // the time. The expected values are the fix request's vocabulary.
+  group('link.opened', () {
+    test('a new file confirmed and opened counts once, as confirmed', () async {
+      final h = await _harness();
+      final path = _copy(h);
+      await h.open(_link(path));
+      expect(h.telemetry.links, [
+        {'form': 'file', 'outcome': 'opened', 'confirmed': true},
+      ]);
+    });
+
+    test('a file opened before is not confirmed; the form follows the '
+        'link', () async {
+      final h = await _harness();
+      final path = _copy(h);
+      h.root.read(recentFiles.provider.notifier).markOpened(path);
+      await h.open(_link(path, signal: 'top.clk', t: '20ns'));
+      await h.open(_link(path, t: '30'));
+      // An unknown signal still opens the file, and is still a signal link.
+      await h.open(_link(path, signal: 'top.nope'));
+      expect(h.telemetry.links, [
+        {'form': 'signal', 'outcome': 'opened', 'confirmed': false},
+        {'form': 'place', 'outcome': 'opened', 'confirmed': false},
+        {'form': 'signal', 'outcome': 'opened', 'confirmed': false},
+      ]);
+    });
+
+    test('a declined confirmation counts as declined', () async {
+      final h = await _harness();
+      final path = _copy(h);
+      h.answer = false;
+      await h.open(_link(path, signal: 'top.clk'));
+      expect(h.telemetry.links, [
+        {'form': 'signal', 'outcome': 'declined', 'confirmed': true},
+      ]);
+    });
+
+    test('refusals count as refused, and never carry the link', () async {
+      final h = await _harness();
+      await h.open('wavecrux://run?file=/x.vcd');
+      await h.open('wavecrux://open?file=sim/dump.vcd');
+      await h.open(_link(p.join(h.dir.path, 'gone.vcd'), t: '5ns'));
+      final script = p.join(h.dir.path, 'run.sh');
+      File(script).writeAsStringSync('echo hi');
+      await h.open(_link(script, signal: 'top.clk'));
+      expect(h.telemetry.links, [
+        {'form': 'invalid', 'outcome': 'refused', 'confirmed': false},
+        {'form': 'file', 'outcome': 'refused', 'confirmed': false},
+        {'form': 'place', 'outcome': 'refused', 'confirmed': false},
+        {'form': 'signal', 'outcome': 'refused', 'confirmed': false},
+      ]);
+      for (final e in h.telemetry.events) {
+        for (final v in e.properties.values) {
+          if (v is! String) continue;
+          expect(v, isNot(contains('/')));
+          expect(v, isNot(contains('gone')));
+          expect(v, isNot(contains('clk')));
+        }
+      }
+    });
+
+    test('a file swapped after the confirmation is refused, as '
+        'confirmed', () async {
+      final h = await _harness();
+      final path = _copy(h);
+      await openWaveCruxLink(
+        h.root,
+        _link(path),
+        confirm: (asked) async {
+          File(asked).deleteSync();
+          return true;
+        },
+      );
+      expect(h.telemetry.links, [
+        {'form': 'file', 'outcome': 'refused', 'confirmed': true},
+      ]);
+    });
+
+    test('a file that does not read counts as failed', () async {
+      final h = await _harness();
+      final path = _copy(h, _unreadable);
+      final outcome = await h.open(_link(path));
+      expect(outcome.failure, WaveCruxLinkFailure.loadFailed);
+      expect(h.telemetry.links, [
+        {'form': 'file', 'outcome': 'failed', 'confirmed': true},
+      ]);
+    });
+
+    test('a link that never reaches the handler is not counted', () async {
+      final h = await _harness();
+      final path = _copy(h);
+      h.root.read(recentFiles.provider.notifier).markOpened(path);
+      final first = Completer<bool>();
+      final inbox = WaveCruxLinkInbox(
+        (raw) => openWaveCruxLink(
+          h.root,
+          raw,
+          confirm: (_) => first.isCompleted ? Future.value(true) : first.future,
+        ),
+      )..add(_link(path));
+      // Not ready: held, not handled.
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(h.telemetry.links, isEmpty);
+
+      // A burst while one link is in hand: only the newest is handled.
+      final other = _copy(h, 'other.vcd');
+      inbox
+        ..add(_link(other))
+        ..markReady()
+        ..add(_link(path, signal: 'top.rst'))
+        ..add(_link(path, t: '10'));
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      first.complete(true);
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      expect(h.telemetry.links, [
+        {'form': 'file', 'outcome': 'opened', 'confirmed': true},
+        {'form': 'place', 'outcome': 'opened', 'confirmed': false},
+      ]);
+    });
+  });
+
+  // The event follows the same gate as every other: nothing during the beta,
+  // nothing without consent. The network is a client that records every
+  // request, and the only way an event leaves the process is through it.
+  group('link.opened sends nothing the gate does not allow', () {
+    Future<({_Harness h, List<http.Request> requests})> gated(
+      List<Override> gate,
+    ) async {
+      final requests = <http.Request>[];
+      final h = await _harness(
+        recordTelemetry: false,
+        extra: [
+          telemetryHttpClientProvider.overrideWithValue(
+            MockClient((request) async {
+              requests.add(request);
+              return http.Response('{}', 202);
+            }),
+          ),
+          ...gate,
+        ],
+      );
+      return (h: h, requests: requests);
+    }
+
+    test('the gate opens in this fixture when nothing closes it', () async {
+      // Guards the two tests below: they must fail for their reason only.
+      final g = await gated([
+        telemetryBetaPeriodProvider.overrideWithValue(false),
+        telemetryPolicyProvider.overrideWithValue(TelemetryPolicy.allow),
+      ]);
+      expect(g.h.root.read(telemetryGateProvider), TelemetryGate.open);
+      expect(
+        g.h.root.read(telemetryServiceProvider),
+        isA<LiveTelemetryService>(),
+      );
+    });
+
+    test('during the beta, even under an allow policy', () async {
+      final g = await gated([
+        telemetryBetaPeriodProvider.overrideWithValue(true),
+        telemetryPolicyProvider.overrideWithValue(TelemetryPolicy.allow),
+      ]);
+      final path = _copy(g.h);
+      final outcome = await g.h.open(_link(path, signal: 'top.clk'));
+      expect(outcome.opened, isTrue);
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      expect(g.h.root.read(telemetryGateProvider), TelemetryGate.closed);
+      expect(g.requests, isEmpty);
+    });
+
+    test('after the beta, without consent', () async {
+      final g = await gated([
+        telemetryBetaPeriodProvider.overrideWithValue(false),
+      ]);
+      final path = _copy(g.h);
+      final outcome = await g.h.open(_link(path, signal: 'top.clk'));
+      expect(outcome.opened, isTrue);
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      expect(
+        g.h.root.read(telemetryGateProvider),
+        isNot(TelemetryGate.open),
+      );
+      expect(g.requests, isEmpty);
+    });
+  });
 }
 
 /// A per-tab source that opens the real VCD with the production streaming
@@ -437,6 +657,10 @@ class _RealVcdSourceNotifier extends WaveformSourceNotifier {
   @override
   Future<void> openFile(String path, {bool preserveDecoders = false}) async {
     currentFilePath = path;
+    // A reader failure on demand, for the handler's `loadFailed` path.
+    if (p.basename(path) == _unreadable) {
+      throw FileSystemException('cannot read', path);
+    }
     final source = StreamingVcdService();
     await source.openFile(path);
     await source.streamEndedFuture;

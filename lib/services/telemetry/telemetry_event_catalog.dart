@@ -226,6 +226,19 @@ kWavecruxEventCatalog = <TelemetryCatalogEvent>[
     },
     boolProperties: <String>['honored'],
   ),
+  // Recorded by `openWaveCruxLink` once for every `wavecrux://` link it
+  // handles, whatever became of it: the measure of how often a link from a
+  // tool result, a log or a message is followed. Never the file, the signal or
+  // the time; only which form the link had, its outcome, and whether the user
+  // was asked first (the file was new to them).
+  TelemetryCatalogEvent(
+    'link.opened',
+    enumeratedValues: <String, List<String>>{
+      'form': <String>['signal', 'place', 'file', 'invalid'],
+      'outcome': <String>['opened', 'refused', 'declined', 'failed'],
+    },
+    boolProperties: <String>['confirmed'],
+  ),
   TelemetryCatalogEvent('ai.explain_used'),
   TelemetryCatalogEvent(
     'stage.widget_added',

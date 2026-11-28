@@ -58,6 +58,8 @@ import 'package:wavecrux/domain/enums/waveform_format.dart';
 import 'package:wavecrux/domain/interfaces/debug_advisor_service.dart';
 import 'package:wavecrux/features/viewer/widgets/export_dialog.dart';
 import 'package:wavecrux/headless/wavecrux_cli.dart';
+import 'package:wavecrux/services/links/wavecrux_link.dart';
+import 'package:wavecrux/services/links/wavecrux_link_handler.dart';
 import 'package:wavecrux/services/telemetry/telemetry_event_catalog.dart';
 
 /// The ingestion Worker's `EVENT_NAME`.
@@ -335,6 +337,65 @@ void main() {
     );
     expect(entry.propertyKeys, isEmpty);
     expect(_sharedEvents, contains(kTelemetryUncleanShutdownEvent));
+  });
+
+  test('link.opened carries the link vocabulary, and the handler emits '
+      'nothing outside it', () {
+    // The pinned lists are the measure the release plan asks for (links
+    // opened through the URL handler): the link's form, its outcome and
+    // whether the user was asked. No value names a file, a signal or a time.
+    final entry = catalog.firstWhere((e) => e.name == 'link.opened');
+    expect(entry.enumeratedValues['form'], <String>[
+      'signal',
+      'place',
+      'file',
+      'invalid',
+    ]);
+    expect(entry.enumeratedValues['outcome'], <String>[
+      'opened',
+      'refused',
+      'declined',
+      'failed',
+    ]);
+    expect(entry.boolProperties, <String>['confirmed']);
+    expect(entry.intProperties, isEmpty);
+
+    // Every outcome the handler can return, for every form a link can have.
+    final time = WaveCruxLinkTime.ticks(BigInt.one);
+    final forms = <WaveCruxLinkParseResult>[
+      const WaveCruxLinkRejected(WaveCruxLinkRefusal.malformed),
+      const WaveCruxLinkParsed(WaveCruxLink(file: '/w.vcd')),
+      WaveCruxLinkParsed(WaveCruxLink(file: '/w.vcd', time: time)),
+      WaveCruxLinkParsed(
+        WaveCruxLink(file: '/w.vcd', signal: 'top.clk', time: time),
+      ),
+    ];
+    final outcomes = <WaveCruxLinkOutcome>[
+      for (final failure in WaveCruxLinkFailure.values)
+        WaveCruxLinkOutcome.failed(failure),
+      const WaveCruxLinkOutcome.declined(path: '/w.vcd'),
+      const WaveCruxLinkOutcome.opened(path: '/w.vcd', openedTab: true),
+    ];
+    final seen = <String, Set<Object?>>{};
+    for (final parsed in forms) {
+      for (final outcome in outcomes) {
+        for (final confirmed in <bool>[false, true]) {
+          final event = waveCruxLinkOpenedEvent(
+            parsed,
+            outcome,
+            confirmed: confirmed,
+          );
+          expect(event.name, entry.name);
+          expect(event.properties.keys.toSet(), entry.propertyKeys.toSet());
+          event.properties.forEach(
+            (k, v) => seen.putIfAbsent(k, () => <Object?>{}).add(v),
+          );
+        }
+      }
+    }
+    expect(seen['form'], entry.enumeratedValues['form']!.toSet());
+    expect(seen['outcome'], entry.enumeratedValues['outcome']!.toSet());
+    expect(seen['confirmed'], <Object?>{false, true});
   });
 
   test("mcp.tool_call carries crux_mcp's vocabulary and the served tools", () {
