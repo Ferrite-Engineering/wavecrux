@@ -335,7 +335,8 @@ jobs:
         if: runner.os == 'Linux'
         env:
           TEST_REPORT: build/test-results.json
-          MIN_TESTS: '12125'
+          # 0.5% under a Linux CI count.
+          MIN_TESTS: '12582'
           MAX_SKIPPED: '20'
         run: |
           python3 - "$TEST_REPORT" <<'PY'
