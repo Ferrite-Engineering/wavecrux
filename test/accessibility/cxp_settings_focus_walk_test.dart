@@ -14,6 +14,7 @@
 
 import 'package:crux_a11y/crux_a11y_testing.dart';
 import 'package:crux_cxp_ui/crux_cxp_ui.dart';
+import 'package:crux_window_chrome/crux_window_chrome.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -46,6 +47,15 @@ void main() {
           // The server is on, so every control is live and a Tab stop, but
           // nothing starts: this test has no transport.
           cruxCxpTransportAvailableProvider.overrideWithValue(false),
+          // Wired as the product's overrides wire it on a desktop, so the
+          // bring-forward switch is a stop in the walk. Nothing calls it.
+          cruxCxpForegroundHandoffProvider.overrideWithValue(
+            CruxCxpForegroundHandoff(
+              yieldTo: (processId) =>
+                  windowForegroundHandoff.yieldForegroundTo(processId),
+              take: (token) => windowForegroundHandoff.takeForeground(token),
+            ),
+          ),
           cruxCxpLaunchSettingsProvider.overrideWithValue(
             const CruxCxpSettings(enabled: true, port: 54322),
           ),
@@ -71,7 +81,11 @@ void main() {
     expectCleanFocusWalk(walk, context: 'Settings > CXP Cross-Probe');
     expect(
       walk.stops.map((s) => s.line).join('\n'),
-      allOf(contains('Enable CXP server'), contains('CXP port')),
+      allOf(
+        contains('Enable CXP server'),
+        contains('CXP port'),
+        contains('Bring the target forward on a directed cross-probe'),
+      ),
       reason: 'the shared controls are Tab stops with their names',
     );
     expectFocusWalkGolden(walk, '$goldens/settings_cxp.txt');
