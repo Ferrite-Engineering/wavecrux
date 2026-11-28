@@ -25,7 +25,9 @@ WaveCrux Pro adds a fifth, `advise`: the Debug Advisor's rule-based findings at
 one time (X propagation, clock-domain crossing, stuck-at and setup/hold
 proximity), each with a confidence and a link. A finding is a heuristic, not a
 verdict; check it in the waveform before reporting it as fact. The Pro command is
-the one in the desktop bundle, started the same way, and `advise` needs a licence that admits
+`wavecrux_pro`, started the same way. It is not part of the desktop app: it comes
+in the Pro command-line archive on the [download page](https://wavecrux.app/download),
+next to the free one. `advise` needs a licence that admits
 Pro, read from `--license-file`, then the `WAVECRUX_LICENSE_FILE` environment
 variable, then the organisation's `.crux-policy.json`. Without one it answers
 with a licence error and reads nothing. The four other tools answer at every
@@ -49,7 +51,13 @@ agent read the same document.
 The `wavecrux` command must be on the `PATH` of the program that starts the
 server. The instructions below were checked against each host's own
 documentation on 2026-11-24; hosts change, so check theirs if a step differs.
-To use Pro, replace `wavecrux` with the Pro command from the desktop bundle.
+To use Pro, replace `wavecrux` with `wavecrux_pro`.
+
+The command-line archives are on the [download page](https://wavecrux.app/download):
+one for the free command and one for the Pro command, each for macOS (Apple
+silicon), Linux (x86_64) and Windows (x86_64). Unpack one and it holds `bin/`,
+with the executable, and `lib/`, with the native library it loads; put the
+`bin/` folder on your `PATH`, or give its full path as the command.
 
 === "Claude Code"
 
