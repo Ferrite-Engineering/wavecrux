@@ -218,7 +218,9 @@ void main() {
         r'{"file": "D:\\a\\wavecrux\\wavecrux\\spec/fixtures\\handshake.vcd", '
         '"mixed": "D:/a/wavecrux/wavecrux/spec/fixtures/m.vcd", '
         r'"raw": "D:\a\wavecrux\wavecrux\spec/fixtures/r.vcd", '
-        r'"note": "kept\nas is"}';
+        r'"note": "kept\nas is", '
+        '"link": "wavecrux://open?file=D%3A%5Ca%5Cwavecrux%5Cwavecrux%5Cspec%2Ffixtures%5Chandshake.vcd&signal=top.count&t=5", '
+        '"deep": "wavecrux://open?file=D%3A%5Ca%5Cwavecrux%5Cwavecrux%5Cspec%2Ffixtures%5Csub%5Cx.vcd"}';
     expect(
       normalizeSpecRoot(
         text,
@@ -229,7 +231,9 @@ void main() {
       '{"file": "/spec/fixtures/handshake.vcd", '
       '"mixed": "/spec/fixtures/m.vcd", '
       '"raw": "/spec/fixtures/r.vcd", '
-      r'"note": "kept\nas is"}',
+      r'"note": "kept\nas is", '
+      '"link": "wavecrux://open?file=%2Fspec%2Ffixtures%2Fhandshake.vcd&signal=top.count&t=5", '
+      '"deep": "wavecrux://open?file=%2Fspec%2Ffixtures%2Fsub%2Fx.vcd"}',
     );
     expect(
       normalizeSpecRoot(

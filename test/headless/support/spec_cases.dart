@@ -70,6 +70,16 @@ String normalizeSpecRoot(
     return encoded.replaceAll(root, goldenRoot);
   }
   return encoded
+      .replaceAll(
+        mcpPercentEncode(root.replaceAll(r'\', '/')),
+        mcpPercentEncode(goldenRoot),
+      )
+      // A link's `file=` value is percent-encoded whole (contracts §2.10), so
+      // the `\` that Windows joins below the root is `%5C` there.
+      .replaceAllMapped(
+        RegExp(r'file=[^&"\s]*'),
+        (m) => m[0]!.replaceAll(RegExp('%5C', caseSensitive: false), '%2F'),
+      )
       .replaceAll(root.replaceAll(r'\', r'\\'), goldenRoot)
       .replaceAll(root.replaceAll(r'\', '/'), goldenRoot)
       .replaceAll(root, goldenRoot)
