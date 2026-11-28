@@ -211,6 +211,37 @@ void main() {
     });
   });
 
+  test('a Windows root, as JSON spells it, reads as the goldens write it', () {
+    // `p.absolute('spec/fixtures')` on Windows: the first part joined as is.
+    const root = r'D:\a\wavecrux\wavecrux\spec/fixtures';
+    const text =
+        r'{"file": "D:\\a\\wavecrux\\wavecrux\\spec/fixtures\\handshake.vcd", '
+        '"mixed": "D:/a/wavecrux/wavecrux/spec/fixtures/m.vcd", '
+        r'"raw": "D:\a\wavecrux\wavecrux\spec/fixtures/r.vcd", '
+        r'"note": "kept\nas is"}';
+    expect(
+      normalizeSpecRoot(
+        text,
+        root: root,
+        goldenRoot: '/spec/fixtures',
+        windows: true,
+      ),
+      '{"file": "/spec/fixtures/handshake.vcd", '
+      '"mixed": "/spec/fixtures/m.vcd", '
+      '"raw": "/spec/fixtures/r.vcd", '
+      r'"note": "kept\nas is"}',
+    );
+    expect(
+      normalizeSpecRoot(
+        '/work/spec/fixtures/h.vcd',
+        root: '/work/spec/fixtures',
+        goldenRoot: '/spec/fixtures',
+        windows: false,
+      ),
+      '/spec/fixtures/h.vcd',
+    );
+  });
+
   test('every tool has a golden for each outcome it can produce', () {
     final byTool = <String, Set<String>>{};
     for (final c in spec.cases) {

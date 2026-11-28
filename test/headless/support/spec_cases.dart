@@ -47,6 +47,35 @@ class SpecCase {
   String toString() => golden;
 }
 
+/// [text], a JSON document a tool wrote, with [root] (plain and
+/// percent-encoded) written as the goldens write it ([goldenRoot]).
+///
+/// On a POSIX host the root appears verbatim. On Windows it is `D:\a\...`,
+/// which JSON writes as `D:\\a\\...`, and every path under it joins with `\`,
+/// so the goldens' `/spec/fixtures/x.vcd` reads
+/// `D:\\a\\...\\spec/fixtures\\x.vcd` there: the same file, spelled by the
+/// host. [windows] says which spelling to undo (the host's by default); it is
+/// a parameter so a test can prove the Windows case on any machine.
+String normalizeSpecRoot(
+  String text, {
+  required String root,
+  required String goldenRoot,
+  bool? windows,
+}) {
+  final encoded = text.replaceAll(
+    mcpPercentEncode(root),
+    mcpPercentEncode(goldenRoot),
+  );
+  if (!(windows ?? Platform.isWindows)) {
+    return encoded.replaceAll(root, goldenRoot);
+  }
+  return encoded
+      .replaceAll(root.replaceAll(r'\', r'\\'), goldenRoot)
+      .replaceAll(root.replaceAll(r'\', '/'), goldenRoot)
+      .replaceAll(root, goldenRoot)
+      .replaceAll(r'\\', '/');
+}
+
 /// `spec/mcp/cases.json`, read from the package root.
 class SpecCases {
   SpecCases._(this.root, this.goldenRoot, this.goldenVersion, this.cases);
@@ -81,9 +110,8 @@ class SpecCases {
 
   /// [text] with this machine's root, plain and percent-encoded, written as
   /// the goldens write it.
-  String normalize(String text) => text
-      .replaceAll(mcpPercentEncode(root), mcpPercentEncode(goldenRoot))
-      .replaceAll(root, goldenRoot);
+  String normalize(String text) =>
+      normalizeSpecRoot(text, root: root, goldenRoot: goldenRoot);
 
   /// The golden document of [c], as written.
   String golden(SpecCase c) =>
