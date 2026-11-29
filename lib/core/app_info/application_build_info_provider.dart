@@ -8,6 +8,8 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:wavecrux/core/app_info/application_build_info.dart';
 import 'package:wavecrux/core/app_info/build_info_fallback.dart';
+import 'package:wavecrux/core/app_info/running_version.dart';
+import 'package:wavecrux/headless/cli_version.dart';
 
 part 'application_build_info_provider.g.dart';
 
@@ -21,15 +23,15 @@ part 'application_build_info_provider.g.dart';
 /// This provider is overridable by the Pro overlay to supply Pro-specific build
 /// metadata if needed. The About dialog reads only from this provider.
 @Riverpod(keepAlive: true)
-Future<ApplicationBuildInfo> applicationBuildInfo(
-  Ref ref,
-) async {
+Future<ApplicationBuildInfo> applicationBuildInfo(Ref ref) async {
   final info = await PackageInfo.fromPlatform();
 
   final os = _resolveOs();
 
   return ApplicationBuildInfo(
-    version: info.version.isNotEmpty ? info.version : kBuildVersion,
+    version: info.version.isNotEmpty
+        ? resolveRunningVersion(info.version, kWaveCruxCliVersion)
+        : kBuildVersion,
     buildNumber: info.buildNumber.isNotEmpty ? info.buildNumber : kBuildNumber,
     gitSha: kBuildGitSha,
     os: os,
