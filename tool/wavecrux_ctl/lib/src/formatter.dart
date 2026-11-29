@@ -138,6 +138,79 @@ class Formatter {
     return sb.toString().trimRight();
   }
 
+  /// Formats a `wavecrux.listDecoders` response data map: the decoders in
+  /// the tab, then the ids that can be added.
+  static String formatDecoders(Map<String, dynamic> result) {
+    final sb = StringBuffer();
+    final instances = result['instances'] as List<dynamic>? ?? [];
+    if (instances.isEmpty) sb.writeln('(no decoders in the active tab)');
+    for (final i in instances.cast<Map<String, dynamic>>()) {
+      final withheld = i['withheld'] == true ? '  (needs a licence)' : '';
+      sb.writeln(
+        '${i['instance']}  ${i['label']}  '
+        '${i['transaction_count']} transaction(s)$withheld',
+      );
+    }
+    final available = result['available'] as List<dynamic>? ?? [];
+    if (available.isNotEmpty) {
+      sb.writeln('Available:');
+      for (final d in available.cast<Map<String, dynamic>>()) {
+        sb.writeln('  ${d['decoder']}  ${d['name']}');
+      }
+    }
+    return sb.toString().trimRight();
+  }
+
+  /// Formats a `wavecrux.addDecoder` or `wavecrux.configureDecoder` response
+  /// data map: the instance, each binding with its signal, and what is
+  /// missing.
+  static String formatDecoderBinding(Map<String, dynamic> result) {
+    final sb = StringBuffer();
+    final done = result['added'] ?? result['applied'];
+    if (done == true) {
+      sb.writeln(
+        '${result['instance']}  ${result['label']}  '
+        '${result['transaction_count']} transaction(s)',
+      );
+    } else {
+      sb.writeln('Not applied: required inputs are unbound.');
+    }
+    final bindings = result['bindings'] as List<dynamic>? ?? [];
+    for (final b in bindings.cast<Map<String, dynamic>>()) {
+      final how = b['how'] == null ? '' : '  (${b['how']})';
+      sb.writeln('  ${b['name']} = ${b['signal'] ?? '-'}$how');
+    }
+    final missing = result['missing'] as List<dynamic>? ?? [];
+    if (missing.isNotEmpty) sb.writeln('Missing: ${missing.join(', ')}');
+    return sb.toString().trimRight();
+  }
+
+  /// Formats a `wavecrux.getTransactions` response data map: one line per
+  /// transaction, then how to continue when it was cut short.
+  static String formatTransactions(Map<String, dynamic> result) {
+    final sb = StringBuffer();
+    final txs = result['transactions'] as List<dynamic>? ?? [];
+    for (final t in txs.cast<Map<String, dynamic>>()) {
+      final error = t['is_error'] == true
+          ? '  [error: ${t['error_message'] ?? ''}]'
+          : '';
+      sb.writeln('${t['start']}  ${t['end']}  ${t['label']}$error');
+    }
+    if (result['truncated'] == true) {
+      sb.writeln(
+        '${result['returned']} of ${result['total']}; '
+        'more from tick ${result['next_from']}',
+      );
+    }
+    if (result['same_tick_split'] == true) {
+      sb.writeln(
+        'Several transactions start at the last tick returned; ask again '
+        'with a higher --limit to see them all',
+      );
+    }
+    return sb.toString().trimRight();
+  }
+
   /// Returns the raw JSON of [result], for use with --json.
   static String rawJson(Map<String, dynamic> result) => jsonEncode(result);
 }

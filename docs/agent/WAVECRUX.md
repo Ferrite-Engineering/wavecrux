@@ -81,6 +81,31 @@ reply carries at most 20000 changes; with many signals the `limit` it applied
 is lower, and each signal cut short gives `next_from`. From a terminal:
 `wavecrux-ctl transitions top.irq --from 0 --to 100`.
 
+`load` opens a waveform in the active tab, or a `.wavecrux` session in a new
+tab with its signals, colours and decoders, as File > Open File… does. A file it
+refuses is an error reply, and the tab keeps what it showed.
+
+A script can decode a bus and read the result as data, in the active tab:
+
+| Command | Takes | Returns |
+|---|---|---|
+| `wavecrux.listDecoders` | nothing | `available`: each decoder id with its inputs, parameters and tier; `instances`: the decoders in the tab |
+| `wavecrux.addDecoder` | `decoder`; `bindings` (input name to signal path), `parameters`, `prefix`, `auto_bind` (default true), each optional | `added`, the `instance` id, one row per input with the `signal` it bound and `how` (`given` or `auto`, with the auto-bind `confidence` and `reason`), the required inputs left `missing`, the `parameters` applied |
+| `wavecrux.configureDecoder` | `instance`; `bindings`, `parameters`, `auto_bind` (default false) | `applied` and the same rows; inputs and parameters not given are kept |
+| `wavecrux.removeDecoder` | `instance` | `removed` |
+| `wavecrux.getTransactions` | `instance`, `start`, `end` in whole ticks; `limit` (default 200, at most 10000) | The transactions that start in `[start, end)`: `start`, `end`, `label`, `is_error`, `error_message` and `fields`, the columns of the transaction table's export; `total`, `truncated`, `next_from` and `same_tick_split` as for transitions |
+
+Unbound inputs are bound by name, as the Inspector's Auto-bind signals and
+Apply all do; read the
+rows to see what it chose before you trust a decode. A decoder whose required
+inputs are not all bound is not added (`added` false, with `missing`). A
+decoder needs the tier the app needs for it: below it, the command is refused
+with error code 7 (`arguments` `["licence.tier_required"]` in the spec
+envelope), and a decoder a session put back below its tier is listed with
+`withheld` true. From a terminal: `wavecrux-ctl decoder-add uart --bind
+tx=tb.tx --param baud_rate=115200`, then `wavecrux-ctl transactions decoder_0
+--from 0 --to 100000`.
+
 ## advise (Pro)
 
 The Pro binary, `wavecrux_pro`, serves the same five tools and a sixth,

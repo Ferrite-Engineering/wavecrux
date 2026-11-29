@@ -7,6 +7,7 @@ import 'package:args/command_runner.dart';
 
 import 'client.dart';
 import 'commands.dart';
+import 'decoder_commands.dart';
 
 /// Command runner for `wavecrux-ctl`.
 ///
@@ -52,5 +53,10 @@ class WavecruxCtlRunner extends CommandRunner<void> {
     addCommand(TransitionsCommand(output: out, factory: factory));
     addCommand(HierarchyCommand(output: out, factory: factory));
     addCommand(StatusCommand(output: out, factory: factory));
+    addCommand(DecodersCommand(output: out, factory: factory));
+    addCommand(DecoderAddCommand(output: out, factory: factory));
+    addCommand(DecoderConfigCommand(output: out, factory: factory));
+    addCommand(DecoderRemoveCommand(output: out, factory: factory));
+    addCommand(TransactionsCommand(output: out, factory: factory));
   }
 }

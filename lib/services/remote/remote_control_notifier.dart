@@ -7,9 +7,20 @@ import 'package:crux_license/crux_license.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:logging/logging.dart';
+import 'package:path/path.dart' as p;
 import 'package:riverpod_annotation/riverpod_annotation.dart';
+import 'package:wavecrux/core/license/tier_unlocked_provider.dart';
 import 'package:wavecrux/core/policy/org_server_policy.dart';
+import 'package:wavecrux/domain/enums/decoder_parameter_type.dart';
+import 'package:wavecrux/domain/interfaces/waveform_data_source.dart';
+import 'package:wavecrux/domain/models/active_decoder.dart';
 import 'package:wavecrux/domain/models/app_settings.dart';
+import 'package:wavecrux/domain/models/auto_bind_candidate.dart';
+import 'package:wavecrux/domain/models/auto_bind_result.dart';
+import 'package:wavecrux/domain/models/decoded_transaction.dart';
+import 'package:wavecrux/domain/models/decoder_config.dart';
+import 'package:wavecrux/domain/models/decoder_definition.dart';
+import 'package:wavecrux/domain/models/decoder_parameter.dart';
 import 'package:wavecrux/domain/models/pane_id.dart';
 import 'package:wavecrux/domain/models/scope.dart';
 import 'package:wavecrux/domain/models/signal_filter.dart';
@@ -17,6 +28,7 @@ import 'package:wavecrux/domain/models/signal_group.dart';
 import 'package:wavecrux/domain/models/tab_id.dart';
 import 'package:wavecrux/domain/models/variable.dart';
 import 'package:wavecrux/features/cursors/providers/cursor_providers.dart';
+import 'package:wavecrux/features/decoders/providers/active_decoders_provider.dart';
 import 'package:wavecrux/features/settings/providers/settings_providers.dart';
 import 'package:wavecrux/features/tabs/providers/tab_providers.dart';
 import 'package:wavecrux/features/viewer/providers/navigation_provider.dart';
@@ -25,12 +37,18 @@ import 'package:wavecrux/features/viewer/providers/signal_group_providers.dart';
 import 'package:wavecrux/features/viewer/providers/time_providers.dart';
 import 'package:wavecrux/features/viewer/providers/waveform_source_provider.dart';
 import 'package:wavecrux/features/workspace/providers/workspace_provider.dart';
+import 'package:wavecrux/plugins/decoder_registry.dart';
+import 'package:wavecrux/services/decoders/decoder_auto_bind_service.dart';
+import 'package:wavecrux/services/policy/org_decoder_settings.dart';
 import 'package:wavecrux/services/remote/wcp_server.dart';
+import 'package:wavecrux/services/session/session_service.dart';
 import 'package:wavecrux/services/tabs/tab_container_manager.dart';
 import 'package:wavecrux/services/wave_session/wave_queries.dart';
 
 part 'remote_control_notifier.g.dart';
+part 'wcp_decoders.dart';
 part 'wcp_displayed_items.dart';
+part 'wcp_load.dart';
 part 'wcp_transitions.dart';
 
 /// The same logger the WCP server reports its own faults on.
@@ -151,6 +169,10 @@ class RemoteControlNotifier extends _$RemoteControlNotifier {
         ref.read(activeTabIdProvider),
       );
 
+  /// This notifier's [ref], for the handlers in its part files: an
+  /// extension cannot reach the protected member itself.
+  Ref get _root => ref;
+
   // ── lifecycle ──────────────────────────────────────────────────────────────
 
   /// Starts the WCP server on [port].
@@ -225,6 +247,16 @@ class RemoteControlNotifier extends _$RemoteControlNotifier {
         return await _handleGetValueAt(data);
       case 'wavecrux.getTransitionsInWindow':
         return await _handleGetTransitionsInWindow(data);
+      case 'wavecrux.listDecoders':
+        return await _handleListDecoders();
+      case 'wavecrux.addDecoder':
+        return await _handleAddDecoder(data);
+      case 'wavecrux.configureDecoder':
+        return await _handleConfigureDecoder(data);
+      case 'wavecrux.removeDecoder':
+        return await _handleRemoveDecoder(data);
+      case 'wavecrux.getTransactions':
+        return await _handleGetTransactions(data);
       case 'wavecrux.getHierarchy':
         return await _handleGetHierarchy();
       case 'wavecrux.getState':
@@ -237,33 +269,7 @@ class RemoteControlNotifier extends _$RemoteControlNotifier {
   }
 
   // ── handlers ───────────────────────────────────────────────────────────────
-
-  Future<Map<String, dynamic>?> _handleLoad(Map<String, dynamic> data) async {
-    final source = data['source'];
-    if (source is! String || source.isEmpty) {
-      throw const WcpException('"source" must be a non-empty string', code: 3);
-    }
-    final tab = await _tabForLoad(source);
-    await tab.read(waveformSourceProvider.notifier).openFile(source);
-    final sourceAsync = tab.read(waveformSourceProvider);
-    if (sourceAsync is AsyncError) {
-      throw WcpException('File load failed: ${sourceAsync.error}', code: 4);
-    }
-    _server?.broadcastEvent('waveforms_loaded', {'source': source});
-    return null;
-  }
-
-  /// The tab a `load` lands in: the active tab, or a new one opened for
-  /// [source] when the workspace has no tab at all. With no tab open the
-  /// active id is a synthetic fallback that no pane displays, so a file
-  /// loaded there is never laid out and the viewport commands that follow
-  /// have nothing to act on.
-  Future<ProviderContainer> _tabForLoad(String source) async {
-    final workspace = ref.read(workspaceProvider).value;
-    if (workspace == null || workspace.tabs.isNotEmpty) return _activeTab;
-    final tabId = await ref.wavecruxWorkspace.openFile(source);
-    return ref.read(tabContainerManagerProvider).containerFor(tabId);
-  }
+  // `load` is in wcp_load.dart; the decoder commands in wcp_decoders.dart.
 
   /// Throws unless a viewport command on [tab] can take effect: a waveform
   /// must be loaded and laid out in a pane. Without this the command would be

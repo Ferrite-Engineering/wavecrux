@@ -713,4 +713,199 @@ void main() {
       await mock.server.close();
     });
   });
+
+  // ── Decoders ───────────────────────────────────────────────────────────────
+
+  group('decoders', () {
+    Future<(List<Map<String, dynamic>>, String)> run(
+      List<String> args,
+      Map<String, dynamic> reply,
+    ) async {
+      final mock = await _startMockServer((cmd) => _wcpResponse(cmd, reply));
+      final out = _BufferSink();
+      await WavecruxCtlRunner(
+        output: out,
+      ).run(['--port', '${mock.server.port}', ...args]);
+      await mock.server.close();
+      return (mock.received, out.output);
+    }
+
+    test('the decoder commands are registered', () {
+      expect(
+        WavecruxCtlRunner().commands.keys,
+        containsAll([
+          'decoders',
+          'decoder-add',
+          'decoder-config',
+          'decoder-remove',
+          'transactions',
+        ]),
+      );
+    });
+
+    test('decoders sends wavecrux.listDecoders and lists both', () async {
+      final (received, out) = await run(
+        ['decoders'],
+        {
+          'instances': [
+            {
+              'instance': 'decoder_0',
+              'label': 'UART #1',
+              'transaction_count': 3,
+              'withheld': false,
+            },
+          ],
+          'available': [
+            {'decoder': 'uart', 'name': 'UART'},
+          ],
+        },
+      );
+      expect(received.single['command'], 'wavecrux.listDecoders');
+      expect(
+        out,
+        'decoder_0  UART #1  3 transaction(s)\n'
+        'Available:\n'
+        '  uart  UART\n',
+      );
+    });
+
+    test('decoder-add sends the bindings, parameters and prefix', () async {
+      final (received, out) = await run(
+        [
+          'decoder-add',
+          'uart',
+          '--bind',
+          'tx=tb.tx',
+          '--param',
+          'baud_rate=1000000',
+          '--param',
+          'parity=none',
+          '--prefix',
+          'u0_',
+        ],
+        {
+          'added': true,
+          'instance': 'decoder_0',
+          'label': 'UART #1',
+          'transaction_count': 3,
+          'bindings': [
+            {'name': 'tx', 'signal': 'tb.tx', 'how': 'given'},
+            {'name': 'clk', 'signal': null, 'how': null},
+          ],
+          'missing': <String>[],
+        },
+      );
+      expect(received.single['command'], 'wavecrux.addDecoder');
+      expect(received.single['data'], {
+        'decoder': 'uart',
+        'bindings': {'tx': 'tb.tx'},
+        'parameters': {'baud_rate': '1000000', 'parity': 'none'},
+        'prefix': 'u0_',
+      });
+      expect(
+        out,
+        'decoder_0  UART #1  3 transaction(s)\n'
+        '  tx = tb.tx  (given)\n'
+        '  clk = -\n',
+      );
+    });
+
+    test('decoder-add --no-auto-bind turns auto-bind off', () async {
+      final (received, out) = await run(
+        ['decoder-add', 'uart', '--no-auto-bind'],
+        {
+          'added': false,
+          'bindings': <Object?>[],
+          'missing': ['tx'],
+        },
+      );
+      expect(received.single['data'], {'decoder': 'uart', 'auto_bind': false});
+      expect(out, contains('Missing: tx'));
+    });
+
+    test('decoder-add refuses a --bind without name=value', () async {
+      await expectLater(
+        WavecruxCtlRunner().run(['decoder-add', 'uart', '--bind', 'tx']),
+        throwsA(isA<UsageException>()),
+      );
+    });
+
+    test('decoder-config and decoder-remove send the instance', () async {
+      final (configured, _) = await run(
+        ['decoder-config', 'decoder_0', '--param', 'baud_rate=9600'],
+        {'applied': true, 'bindings': <Object?>[], 'missing': <String>[]},
+      );
+      expect(configured.single['command'], 'wavecrux.configureDecoder');
+      expect(configured.single['data'], {
+        'instance': 'decoder_0',
+        'parameters': {'baud_rate': '9600'},
+      });
+      final (removed, out) = await run(
+        ['decoder-remove', 'decoder_0'],
+        {'removed': 'decoder_0'},
+      );
+      expect(removed.single['command'], 'wavecrux.removeDecoder');
+      expect(removed.single['data'], {'instance': 'decoder_0'});
+      expect(out, 'Removed: decoder_0\n');
+    });
+
+    test('transactions sends the range and prints each one and where to go '
+        'on', () async {
+      final (received, out) = await run(
+        [
+          'transactions',
+          'decoder_0',
+          '--from',
+          '0',
+          '--to',
+          '60000',
+          '--limit',
+          '2',
+        ],
+        {
+          'total': 3,
+          'returned': 2,
+          'truncated': true,
+          'same_tick_split': false,
+          'next_from': 32001,
+          'transactions': [
+            {
+              'start': 1000,
+              'end': 21000,
+              'label': 'UART TX: Hi',
+              'is_error': false,
+              'error_message': null,
+            },
+            {
+              'start': 32000,
+              'end': 42000,
+              'label': 'UART TX: U',
+              'is_error': true,
+              'error_message': 'Framing error: stop bit low',
+            },
+          ],
+        },
+      );
+      expect(received.single['command'], 'wavecrux.getTransactions');
+      expect(received.single['data'], {
+        'instance': 'decoder_0',
+        'start': 0,
+        'end': 60000,
+        'limit': 2,
+      });
+      expect(
+        out,
+        '1000  21000  UART TX: Hi\n'
+        '32000  42000  UART TX: U  [error: Framing error: stop bit low]\n'
+        '2 of 3; more from tick 32001\n',
+      );
+    });
+
+    test('transactions requires --from and --to', () async {
+      await expectLater(
+        WavecruxCtlRunner().run(['transactions', 'decoder_0', '--from', '0']),
+        throwsA(isA<UsageException>()),
+      );
+    });
+  });
 }

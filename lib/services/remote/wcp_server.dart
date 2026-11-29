@@ -41,14 +41,26 @@ final Set<int> _peerGoneErrnos = Platform.isWindows
 
 /// Thrown by a WCP command handler to return a structured error response.
 class WcpException implements Exception {
-  const WcpException(this.message, {this.code});
+  const WcpException(this.message, {this.code, this.arguments = const []});
 
   final String message;
   final int? code;
 
+  /// The spec envelope's `arguments`: empty for most errors; a licence
+  /// refusal carries [kWcpTierRequired], so a client can tell it from a bad
+  /// argument without reading the message.
+  final List<String> arguments;
+
   @override
   String toString() => 'WcpException(${code ?? '?'}): $message';
 }
+
+/// The error code of a command the licence does not admit (id dialect).
+const int kWcpTierRequiredCode = 7;
+
+/// The `arguments` entry of a command the licence does not admit (spec
+/// envelope): the diagnostic code the MCP servers use for the same refusal.
+const String kWcpTierRequired = 'licence.tier_required';
 
 // ── Handler typedef ───────────────────────────────────────────────────────────
 
@@ -182,6 +194,11 @@ class WcpServer {
     'add_markers',
     'wavecrux.getValueAt',
     'wavecrux.getTransitionsInWindow',
+    'wavecrux.listDecoders',
+    'wavecrux.addDecoder',
+    'wavecrux.configureDecoder',
+    'wavecrux.removeDecoder',
+    'wavecrux.getTransactions',
     'wavecrux.getHierarchy',
     'wavecrux.getState',
     'wavecrux.setActiveTab',
@@ -501,7 +518,7 @@ class WcpServer {
       );
       _writeMsg(socket, _specResponse(command, result));
     } on WcpException catch (e) {
-      _writeSpecError(socket, command, const [], e.message);
+      _writeSpecError(socket, command, e.arguments, e.message);
     } on Object catch (e, stack) {
       // A handler that throws anything but a WcpException has a bug; the
       // client hears "Internal error", and the stack stays here.
