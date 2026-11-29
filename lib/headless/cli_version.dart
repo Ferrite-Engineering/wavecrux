@@ -5,7 +5,7 @@
 /// number. A plain constant because the binary has no Flutter and so no
 /// `package_info_plus`; `test/headless/cli_version_test.dart` fails when it
 /// and the pubspec disagree.
-const String kWaveCruxCliVersion = '1.2.0';
+const String kWaveCruxCliVersion = '2.0.0-beta.1';
 
 /// The wellen release series the bundled `wellen_ffi` library builds against
 /// (`native/wellen_ffi/Cargo.toml`), named as the engine in every document.
