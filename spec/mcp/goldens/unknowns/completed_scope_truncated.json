@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "tool": {
+    "name": "wavecrux",
+    "version": "0.0.0"
+  },
+  "command": "unknowns",
+  "outcome": "completed",
+  "engines": [
+    {
+      "name": "wellen",
+      "version": "0.25",
+      "path": null
+    }
+  ],
+  "design": null,
+  "body": {
+    "time": 0,
+    "total": 2,
+    "truncated": true,
+    "scopes": [
+      {
+        "scope": "top.u_sink",
+        "signals": [
+          {
+            "path": "top.u_sink.data",
+            "bitWidth": 8,
+            "value": "xxxxxxxx",
+            "since": 0,
+            "location": {
+              "file": "/spec/fixtures/handshake.vcd",
+              "signal": "top.u_sink.data",
+              "time": {
+                "at": 0,
+                "unit": "tick"
+              },
+              "link": "wavecrux://open?file=%2Fspec%2Ffixtures%2Fhandshake.vcd&signal=top.u_sink.data&t=0"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "diagnostics": []
+}

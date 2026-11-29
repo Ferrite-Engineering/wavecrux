@@ -1,8 +1,9 @@
 // Copyright 2026 Ferrite Engineering LLC
 // SPDX-License-Identifier: Apache-2.0
 
-// The headless `wavecrux` binary: `info`, `search`, `values` and
-// `transitions` with `--json`, and `mcp`, which serves them to an agent.
+// The headless `wavecrux` binary: `info`, `search`, `values`,
+// `transitions` and `unknowns` with `--json`, and `mcp`, which serves them to
+// an agent.
 // Built by `tool/build_cli.sh`; its import closure holds no Flutter
 // (`test/static/headless_cli_closure_test.dart`).
 

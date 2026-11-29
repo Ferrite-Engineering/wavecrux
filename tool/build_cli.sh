@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 # Build the headless `wavecrux` binary: `info`, `search`, `values`,
-# `transitions` and `mcp`.
+# `transitions`, `unknowns` and `mcp`.
 #
 # The binary reads waveforms through the same native wellen library the app
 # bundles, so the archive is the executable plus that library:

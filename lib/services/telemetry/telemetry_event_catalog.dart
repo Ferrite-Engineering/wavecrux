@@ -18,6 +18,7 @@ const List<String> kWavecruxMcpToolNames = <String>[
   'search',
   'values',
   'transitions',
+  'unknowns',
   'advise',
 ];
 

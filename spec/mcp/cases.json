@@ -25,6 +25,13 @@
     {"golden": "transitions/usage_error.json", "tool": "transitions", "arguments": {"file": "handshake.vcd", "signals": ["top.clk"], "from": "1.5ns", "to": 10}},
     {"golden": "transitions/usage_error_missing_field.json", "tool": "transitions", "door": "mcp", "arguments": {"file": "handshake.vcd", "signals": ["top.clk"], "from": 0}},
     {"golden": "transitions/input_error.json", "tool": "transitions", "arguments": {"file": "missing.vcd", "signals": ["top.clk"], "from": 0, "to": 10}},
-    {"golden": "transitions/engine_error.json", "tool": "transitions", "reader": "times_out", "arguments": {"file": "handshake.vcd", "signals": ["top.clk"], "from": 0, "to": 10}}
+    {"golden": "transitions/engine_error.json", "tool": "transitions", "reader": "times_out", "arguments": {"file": "handshake.vcd", "signals": ["top.clk"], "from": 0, "to": 10}},
+
+    {"golden": "unknowns/completed.json", "tool": "unknowns", "arguments": {"file": "handshake.vcd", "at": "5ns"}},
+    {"golden": "unknowns/completed_scope_truncated.json", "tool": "unknowns", "arguments": {"file": "handshake.vcd", "at": 0, "scope": "top.u_sink", "limit": 1}},
+    {"golden": "unknowns/completed_none.json", "tool": "unknowns", "arguments": {"file": "handshake.vcd", "at": 10}},
+    {"golden": "unknowns/usage_error.json", "tool": "unknowns", "arguments": {"file": "handshake.vcd", "at": 0, "limit": 5001}},
+    {"golden": "unknowns/input_error.json", "tool": "unknowns", "arguments": {"file": "handshake.vcd", "at": "20ns", "scope": "top.u_source"}},
+    {"golden": "unknowns/engine_error.json", "tool": "unknowns", "reader": "times_out", "arguments": {"file": "handshake.vcd", "at": 0}}
   ]
 }

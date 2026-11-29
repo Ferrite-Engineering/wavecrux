@@ -15,6 +15,7 @@ library;
 
 import 'package:meta/meta.dart';
 import 'package:wavecrux/domain/enums/search_mode.dart';
+import 'package:wavecrux/domain/enums/var_type.dart';
 import 'package:wavecrux/domain/interfaces/waveform_data_source.dart';
 import 'package:wavecrux/domain/models/scope.dart';
 import 'package:wavecrux/domain/models/signal_change.dart';
@@ -248,4 +249,175 @@ List<int> risingEdges(
     previous = change.value;
   }
   return edges;
+}
+
+// ── unknowns ────────────────────────────────────────────────────────────────
+
+/// Says whether [value], recorded for [variable], is unknown.
+typedef UnknownValueTest = bool Function(Variable variable, String value);
+
+/// The characters a recorded logic value is written in: wellen's four-state
+/// `01xz` and the nine-state `hluw-` of VHDL's `std_logic`, either case.
+const String _logicChars = '01xzhluw-XZHLUW';
+
+/// The ones that say a bit is unknown: `x` and `z`, and VHDL's `u`
+/// (uninitialised) and `w` (weak unknown), which are what a VHDL design
+/// shows where a Verilog one shows `x`.
+const String _unknownChars = 'xzuwXZUW';
+
+/// Whether [value], recorded for [variable], has an unknown bit: it is a
+/// logic value (every character one of `01xzhluw-`) with at least one `x`,
+/// `z`, `u` or `w` in it.
+///
+/// A real or string variable is never unknown by what it holds: a string may
+/// spell `x`, and a real has no bits. Nor is a value that is not written in
+/// logic characters (an enumeration literal's name), whatever letters it
+/// has. A don't-care `-` is a value the design assigned, so known.
+bool isUnknownValue(Variable variable, String value) {
+  if (variable.isReal || variable.varType == VarType.string) return false;
+  if (value.isEmpty) return false;
+  var unknown = false;
+  for (final unit in value.codeUnits) {
+    final c = String.fromCharCode(unit);
+    if (!_logicChars.contains(c)) return false;
+    if (_unknownChars.contains(c)) unknown = true;
+  }
+  return unknown;
+}
+
+/// One signal [unknownsAt] lists: its value at the time asked, and the tick
+/// it took that value.
+@immutable
+class UnknownSignal {
+  /// [variable] holding [value] since [since].
+  const UnknownSignal({
+    required this.variable,
+    required this.value,
+    required this.since,
+  });
+
+  /// The signal: the first of its aliases in hierarchy order.
+  final Variable variable;
+
+  /// Its value, in the form `values` gives it; `x` when nothing was recorded
+  /// for it by then.
+  final String value;
+
+  /// The tick of the change that gave it [value]: the first of a run of
+  /// records that all hold it. Null when nothing was recorded for it.
+  final int? since;
+}
+
+/// The answer to "which signals are unknown at [time]": every match, and the
+/// first of them in hierarchy order.
+@immutable
+class UnknownsAnswer {
+  const UnknownsAnswer._(this.time, this.total, this.returned);
+
+  /// The tick asked about.
+  final int time;
+
+  /// How many signals matched, before the limit.
+  final int total;
+
+  /// The signals returned: scopes in hierarchy order, signals by path within
+  /// a scope.
+  final List<UnknownSignal> returned;
+
+  /// Whether some matches were not returned.
+  bool get truncated => total > returned.length;
+}
+
+/// The scope whose path is [path] under [rootScopes], or null when there is
+/// none.
+Scope? findScope(List<Scope> rootScopes, String path) {
+  for (final scope in rootScopes) {
+    if (scope.path == path) return scope;
+    if (path.startsWith('${scope.path}.')) {
+      final found = findScope(scope.childScopes, path);
+      if (found != null) return found;
+    }
+  }
+  return null;
+}
+
+const int _maxTick = 0x7FFFFFFFFFFFFFFF;
+
+/// The tick at which [signalRef] took the value it holds at [time]: the
+/// change at or before [time], moved back over earlier records of the same
+/// value. Null when nothing was recorded by [time]. [signalRef] must be
+/// loaded.
+int? _since(WaveformDataSource source, String signalRef, int time) {
+  final last = source.prevTransition(
+    signalRef,
+    time == _maxTick ? time : time + 1,
+  );
+  if (last == null) return null;
+  var change = last;
+  while (true) {
+    final before = source.prevTransition(signalRef, change.time);
+    if (before == null || before.value != change.value) return change.time;
+    change = before;
+  }
+}
+
+/// Every signal under [scopes] (each with every scope below it) that is
+/// unknown at [time], by [isUnknown]: any bit `x` or `z` (see
+/// [isUnknownValue]), or nothing recorded for it by then. At most [limit]
+/// are returned; [UnknownsAnswer.total] counts them all.
+///
+/// Scopes are walked in hierarchy order and signals sorted by path within
+/// each; a signal with several names (aliases, which share a signal
+/// reference) is listed once, under the first of them. Events are skipped:
+/// they carry no value to be unknown. Each signal is loaded to be read, and
+/// unloaded again unless it was loaded before.
+Future<UnknownsAnswer> unknownsAt(
+  WaveformDataSource source,
+  List<Scope> scopes, {
+  required int time,
+  required int limit,
+  UnknownValueTest isUnknown = isUnknownValue,
+}) async {
+  final seen = <String>{};
+  final matches = <UnknownSignal>[];
+  Future<void> walk(Scope scope) async {
+    final variables = List<Variable>.of(scope.variables)
+      ..sort((a, b) => a.fullPath.compareTo(b.fullPath));
+    for (final v in variables) {
+      if (v.varType == VarType.event || v.varType == VarType.eventParameter) {
+        continue;
+      }
+      if (!seen.add(v.signalRef)) continue;
+      final wasLoaded = source.isSignalLoaded(v.signalRef);
+      if (!wasLoaded) await source.loadSignal(v.signalRef);
+      try {
+        final value = source.valueAt(v.signalRef, time);
+        if (value == null) {
+          matches.add(UnknownSignal(variable: v, value: 'x', since: null));
+        } else if (isUnknown(v, value)) {
+          matches.add(
+            UnknownSignal(
+              variable: v,
+              value: value,
+              since: _since(source, v.signalRef, time),
+            ),
+          );
+        }
+      } finally {
+        if (!wasLoaded) await source.unloadSignal(v.signalRef);
+      }
+    }
+    for (final child in scope.childScopes) {
+      await walk(child);
+    }
+  }
+
+  for (final scope in scopes) {
+    await walk(scope);
+  }
+  return UnknownsAnswer._(
+    time,
+    matches.length,
+    List<UnknownSignal>.unmodifiable(matches.take(limit)),
+  );
 }

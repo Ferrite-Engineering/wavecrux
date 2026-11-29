@@ -4,7 +4,7 @@
 // `wavecrux mcp`: what it lists, what that costs, what it refuses and what it
 // counts.
 //
-// The expected definitions are the MCP tool contracts' own text for the four
+// The expected definitions are the MCP tool contracts' own text for the five
 // free tools, copied here verbatim; the budget is held to the measured sizes
 // in the same contracts.
 
@@ -22,13 +22,25 @@ import 'package:wavecrux/headless/cli_version.dart';
 import 'package:wavecrux/headless/wave_file_cache.dart';
 import 'package:wavecrux/headless/wavecrux_cli.dart';
 
-/// The contracts' definitions of the four free tools, verbatim.
+/// The contracts' definitions of the five free tools, verbatim.
 const List<String> _contractDefinitions = <String>[
   _info,
   _search,
   _values,
   _transitions,
+  _unknowns,
 ];
+
+const String _unknowns =
+    '{"name": "unknowns", "description": "Signals with an x or z in any bit '
+    'at one time, grouped by scope, with the tick each took that value. Use '
+    'it to find what is still unknown after reset. Each signal carries a link '
+    'that opens it in WaveCrux at that time.", "inputSchema": {"type": '
+    '"object", "properties": {"file": {"type": "string"}, "at": {"type": '
+    '["integer", "string"], "description": "A tick, or a time such as '
+    '10us."}, "scope": {"type": "string", "description": "Only signals under '
+    'this scope path."}, "limit": {"type": "integer", "description": '
+    '"Signals, default 500, at most 5000."}}, "required": ["file", "at"]}}';
 
 const String _info =
     '{"name": "info", "description": "Open a waveform file (VCD, FST, GHW and '
@@ -111,7 +123,7 @@ void main() {
 
   group('initialize and tools/list', () {
     test(
-      'a scripted client gets the instructions and the four tools',
+      'a scripted client gets the instructions and the five tools',
       () async {
         final server = WaveCruxCli(
           telemetry: () => null,
@@ -135,7 +147,7 @@ void main() {
                 as List<Object?>;
         expect(
           tools.map((t) => (t! as Map<String, Object?>)['name']),
-          <String>['info', 'search', 'values', 'transitions'],
+          <String>['info', 'search', 'values', 'transitions', 'unknowns'],
         );
         await client.close();
       },
@@ -176,22 +188,23 @@ void main() {
 
     test("matches the contracts' measured sizes", () {
       // Measured in the contracts (definition budget table): `values` is
-      // WaveCrux's largest tool at 632 characters, and the five tools (these
-      // four and the Pro `advise`) total 2,386.
+      // WaveCrux's largest tool at 632 characters, `unknowns` is 590, and the
+      // six tools (these five and the Pro `advise`) total 2,976.
       final byName = <String, int>{
         for (final t in server.tools) t.name: t.definitionLength,
       };
       expect(byName['values'], 632);
+      expect(byName['unknowns'], 590);
       for (final length in byName.values) {
         expect(length, lessThanOrEqualTo(632));
       }
-      final four = byName.values.fold<int>(0, (a, b) => a + b);
-      expect(four, lessThan(2386));
+      final five = byName.values.fold<int>(0, (a, b) => a + b);
+      expect(five, lessThan(2976));
       expect(
         mcpServerDefinitionLength(server),
-        four + kWaveCruxMcpInstructions.length,
+        five + kWaveCruxMcpInstructions.length,
       );
-      expect(mcpServerDefinitionLength(server), lessThanOrEqualTo(2986));
+      expect(mcpServerDefinitionLength(server), lessThanOrEqualTo(3576));
     });
 
     test('a tool past its ceiling fails the check', () {
@@ -249,7 +262,13 @@ void main() {
     };
 
     for (final entry in refused.entries) {
-      for (final tool in <String>['info', 'search', 'values', 'transitions']) {
+      for (final tool in <String>[
+        'info',
+        'search',
+        'values',
+        'transitions',
+        'unknowns',
+      ]) {
         test('$tool: ${entry.key}', () async {
           final (cache, opened) = _recordingCache();
           final server = WaveCruxCli(
@@ -262,7 +281,7 @@ void main() {
             if (tool == 'search') 'query': 'clk',
             if (tool == 'values' || tool == 'transitions')
               'signals': <String>['top.clk'],
-            if (tool == 'values') 'at': 0,
+            if (tool == 'values' || tool == 'unknowns') 'at': 0,
             if (tool == 'transitions') ...<String, Object?>{
               'from': 0,
               'to': 10,

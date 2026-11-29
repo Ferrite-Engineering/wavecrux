@@ -50,6 +50,7 @@ List<List<String>> _commands(String file) => <List<String>>[
     'transitions', file, '--signal', 'top.clk', '--from', '0', '--to', //
     '40', '--json',
   ],
+  <String>['unknowns', file, '--at', '5', '--json'],
 ];
 
 /// The runs that ended as an answer although the reader failed, or wrote no
@@ -122,7 +123,7 @@ void main() {
           );
       final problems = await _answersFromFailedReaders(broken);
       // Every run of the oracle reports the mutant, not just one.
-      expect(problems, hasLength(_failures.length * (5 + 3)));
+      expect(problems, hasLength(_failures.length * (6 + 4)));
     },
   );
 

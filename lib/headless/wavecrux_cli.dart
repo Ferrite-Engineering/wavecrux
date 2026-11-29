@@ -3,11 +3,11 @@
 
 /// The headless `wavecrux` command line and its MCP server.
 ///
-/// `wavecrux info|search|values|transitions ... --json` writes one document
-/// (`crux_mcp`'s envelope) and exits with the suite's code for its outcome;
-/// `wavecrux mcp` serves the same four commands as tools over stdio, each
-/// call running the command's own code, so a tool's text is byte for byte
-/// what the command writes. No Flutter anywhere below this file:
+/// `wavecrux info|search|values|transitions|unknowns ... --json` writes one
+/// document (`crux_mcp`'s envelope) and exits with the suite's code for its
+/// outcome; `wavecrux mcp` serves the same five commands as tools over
+/// stdio, each call running the command's own code, so a tool's text is byte
+/// for byte what the command writes. No Flutter anywhere below this file:
 /// `test/static/headless_cli_closure_test.dart` walks the imports.
 library;
 
@@ -26,15 +26,16 @@ const String kWaveCruxMcpInstructions =
     'WaveCrux reads simulation waveforms (VCD, FST, GHW and others) without '
     're-running the simulation. Call info first for the timescale and time '
     'range, search to find full signal paths, transitions for every value '
-    'change of a signal between two times, and values for values at one time '
-    "or at rising clock edges. Times are ticks of the file's timescale. "
+    'change of a signal between two times, values for values at one time '
+    'or at rising clock edges, and unknowns for every signal still x or z at '
+    "a time. Times are ticks of the file's timescale. "
     'Cite each finding with the link in its location, which opens the '
     'signal at that time in WaveCrux for a person to check.';
 
 /// The `--license-file` help of the open-core binary: its tools need no
 /// licence.
 const String kWaveCruxOpenCoreLicenseHelp =
-    'A licence file for the tools that need one. The four tools of this '
+    'A licence file for the tools that need one. The five tools of this '
     'binary are free and read none.';
 
 /// The headless command line: `wavecrux <command> ...`.

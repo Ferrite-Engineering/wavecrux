@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "tool": {
+    "name": "wavecrux",
+    "version": "0.0.0"
+  },
+  "command": "unknowns",
+  "outcome": "completed",
+  "engines": [
+    {
+      "name": "wellen",
+      "version": "0.25",
+      "path": null
+    }
+  ],
+  "design": null,
+  "body": {
+    "time": 10,
+    "total": 0,
+    "truncated": false,
+    "scopes": []
+  },
+  "diagnostics": []
+}

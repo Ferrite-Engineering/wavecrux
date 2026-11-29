@@ -254,7 +254,7 @@ void main() {
           .putIfAbsent(c.tool, () => <String>{})
           .add(doc['outcome']! as String);
     }
-    // The four free tools read; none has a gate or a licence to refuse, so
+    // The five free tools read; none has a gate or a licence to refuse, so
     // these four are every outcome they can produce.
     const produced = <String>{
       'completed',
@@ -267,6 +267,7 @@ void main() {
       'search',
       'values',
       'transitions',
+      'unknowns',
     });
     for (final entry in byTool.entries) {
       expect(entry.value, produced, reason: entry.key);

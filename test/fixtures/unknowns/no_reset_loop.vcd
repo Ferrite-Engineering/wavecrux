@@ -1,0 +1,92 @@
+$date
+	Sun Nov 29 08:47:20 2026
+$end
+$version
+	Icarus Verilog
+$end
+$timescale
+	1ns
+$end
+$scope module tb $end
+$var wire 1 ! floating $end
+$var wire 1 " parity $end
+$var wire 8 # never [7:0] $end
+$var wire 4 $ mixed [3:0] $end
+$var wire 4 % count [3:0] $end
+$var reg 1 & clk $end
+$var reg 1 ' rst_n $end
+$var real 1 ( ratio $end
+$scope module u_core $end
+$var wire 1 & clk $end
+$var wire 1 ' rst_n $end
+$var wire 1 ! spare_in $end
+$var parameter 32 ) WIDTH $end
+$var reg 4 * count [3:0] $end
+$var reg 4 + mixed [3:0] $end
+$var reg 8 , never [7:0] $end
+$var reg 1 " parity $end
+$upscope $end
+$upscope $end
+$enddefinitions $end
+$comment Show the parameter values. $end
+$dumpall
+b100 )
+$end
+#0
+$dumpvars
+bx ,
+bx00 +
+b0 *
+r0.5 (
+0'
+0&
+b0 %
+bx00 $
+bx #
+x"
+z!
+$end
+#5
+1&
+#10
+0&
+#12
+1'
+#15
+b1 %
+b1 *
+1&
+#20
+0&
+#25
+bx01 $
+bx01 +
+b10 %
+b10 *
+1&
+#30
+0&
+#35
+b11 %
+b11 *
+bx10 $
+bx10 +
+1&
+#40
+0&
+#45
+bx11 $
+bx11 +
+b100 %
+b100 *
+1&
+#50
+0&
+#55
+b101 %
+b101 *
+bx00 $
+bx00 +
+1&
+#60
+0&

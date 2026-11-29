@@ -18,6 +18,8 @@ import 'package:wavecrux/headless/wave_file_cache.dart';
 import 'package:wavecrux/services/links/wavecrux_link.dart';
 import 'package:wavecrux/services/wave_session/wave_queries.dart';
 
+part 'wave_commands_unknowns.dart';
+
 /// The program every document names, and the MCP server's `serverInfo`.
 const McpProgram kWaveCruxProgram = McpProgram(
   name: 'wavecrux',
@@ -47,6 +49,12 @@ const int kTransitionsLimitDefault = 200;
 
 /// `transitions --limit` (changes per signal): the most.
 const int kTransitionsLimitMax = 10000;
+
+/// `unknowns --limit` (signals): the default.
+const int kUnknownsLimitDefault = 500;
+
+/// `unknowns --limit` (signals): the most.
+const int kUnknownsLimitMax = 5000;
 
 /// The most `--signal`s one call names.
 const int kMaxSignalsPerCall = 32;
@@ -148,7 +156,7 @@ class WaveCommandContext {
 
   /// The `--license-file` the `mcp` server was started with, for a command
   /// that reads a licence; null on the command line, where each command
-  /// takes its own flag. The four commands of this library read none.
+  /// takes its own flag. The five commands of this library read none.
   String? licenseFile;
 }
 
@@ -178,12 +186,13 @@ abstract class WaveCommand {
   List<String> describe(Map<String, Object?> body);
 }
 
-/// The four open-core commands, in listing order.
+/// The five open-core commands, in listing order.
 List<WaveCommand> openCoreWaveCommands() => <WaveCommand>[
   InfoCommand(),
   SearchCommand(),
   ValuesCommand(),
   TransitionsCommand(),
+  UnknownsCommand(),
 ];
 
 // ── shared helpers ──────────────────────────────────────────────────────────
@@ -275,7 +284,7 @@ void _addLimit(ArgParser parser, String help) =>
 /// The file at [file] opened, or the document that says why it is not.
 ///
 /// Public so that a command defined outside this library opens, refuses and
-/// maps a reader failure exactly as these four do.
+/// maps a reader failure exactly as these five do.
 Future<(WaveFile?, McpDocument?)> openWaveForCommand(
   WaveCommandContext context,
   String command,

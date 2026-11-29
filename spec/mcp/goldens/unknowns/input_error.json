@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "tool": {
+    "name": "wavecrux",
+    "version": "0.0.0"
+  },
+  "command": "unknowns",
+  "outcome": "input_error",
+  "engines": [
+    {
+      "name": "wellen",
+      "version": "0.25",
+      "path": null
+    }
+  ],
+  "design": null,
+  "body": null,
+  "diagnostics": [
+    {
+      "severity": "error",
+      "code": "scope.not_found",
+      "message": "no scope `top.u_source` in `/spec/fixtures/handshake.vcd`",
+      "fix": "give a scope path as `wavecrux info` or the signal paths of `wavecrux search` show it",
+      "location": {
+        "file": "/spec/fixtures/handshake.vcd",
+        "time": {
+          "at": 20,
+          "unit": "tick"
+        }
+      }
+    }
+  ]
+}

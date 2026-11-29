@@ -1,0 +1,393 @@
+// Copyright 2026 Ferrite Engineering LLC
+// SPDX-License-Identifier: Apache-2.0
+
+// `wavecrux unknowns`: every signal still x or z at a time, on a design whose
+// flop has no reset and feeds itself.
+//
+// The dumps are Icarus Verilog's (`test/fixtures/unknowns/`, with the source
+// and the command that wrote them in its PROVENANCE.md). Every expectation
+// below is read from the dumps' own lines, not from the command's output.
+// The oracle lists how an answer differs from that reading; the mutation
+// proof runs it against a test that calls a partly unknown bus known and
+// asserts the oracle catches it.
+
+@TestOn('vm')
+library;
+
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
+import 'package:wavecrux/domain/enums/var_type.dart';
+import 'package:wavecrux/domain/models/scope.dart';
+import 'package:wavecrux/domain/models/signal_change.dart';
+import 'package:wavecrux/domain/models/variable.dart';
+import 'package:wavecrux/headless/wave_commands.dart';
+import 'package:wavecrux/headless/wavecrux_cli.dart';
+import 'package:wavecrux/services/wave_session/wave_queries.dart';
+
+import '../helpers/fake_waveform_data_source.dart';
+import '../helpers/wellen_ffi_library_gate.dart';
+
+final String _dump = p.absolute(
+  'test',
+  'fixtures',
+  'unknowns',
+  'no_reset_loop.vcd',
+);
+
+final String _late = p.absolute(
+  'test',
+  'fixtures',
+  'unknowns',
+  'no_reset_loop_late.vcd',
+);
+
+/// `wavecrux unknowns <args> --json` through [command], decoded, and its
+/// exit code.
+Future<(Map<String, Object?>, int)> _run(
+  List<String> args, {
+  UnknownsCommand? command,
+}) async {
+  final cli = WaveCruxCli(
+    commands: <WaveCommand>[command ?? UnknownsCommand()],
+    telemetry: () => null,
+  );
+  final out = StringBuffer();
+  final code = await cli.run(
+    <String>['unknowns', ...args, '--json'],
+    out: out,
+    err: StringBuffer(),
+  );
+  return (jsonDecode(out.toString()) as Map<String, Object?>, code);
+}
+
+/// The body's signals as `path -> (value, since)`, in the order listed.
+Map<String, (String, int?)> _listed(Map<String, Object?> doc) {
+  final body = doc['body']! as Map<String, Object?>;
+  return <String, (String, int?)>{
+    for (final g
+        in (body['scopes']! as List<Object?>).cast<Map<String, Object?>>())
+      for (final s
+          in (g['signals']! as List<Object?>).cast<Map<String, Object?>>())
+        s['path']! as String: (s['value']! as String, s['since'] as int?),
+  };
+}
+
+/// What `no_reset_loop.vcd` says is unknown at tick 30 (its PROVENANCE.md):
+/// path, value and since, in hierarchy order and by path within a scope.
+const Map<String, (String, int?)> _at30 = <String, (String, int?)>{
+  'tb.floating': ('z', 0),
+  'tb.mixed': ('xx01', 25),
+  'tb.never': ('xxxxxxxx', 0),
+  'tb.parity': ('x', 0),
+  'tb.u_core.mixed': ('xx01', 25),
+  'tb.u_core.never': ('xxxxxxxx', 0),
+};
+
+/// How [command]'s answer at tick 30 differs from the dump's own lines;
+/// empty when it agrees.
+Future<List<String>> _differencesAt30(UnknownsCommand command) async {
+  final (doc, code) = await _run(<String>[
+    _dump,
+    '--at',
+    '30ns',
+  ], command: command);
+  final problems = <String>[];
+  if (doc['outcome'] != 'completed' || code != 0) {
+    return <String>['outcome ${doc['outcome']}, exit $code'];
+  }
+  final listed = _listed(doc);
+  for (final entry in _at30.entries) {
+    final got = listed[entry.key];
+    if (got == null) {
+      problems.add('${entry.key} is not listed');
+    } else if (got != entry.value) {
+      problems.add('${entry.key} is $got, not ${entry.value}');
+    }
+  }
+  for (final path in listed.keys) {
+    if (!_at30.containsKey(path)) problems.add('$path is listed');
+  }
+  if (problems.isEmpty &&
+      listed.keys.toList().join(' ') != _at30.keys.join(' ')) {
+    problems.add('the order is ${listed.keys.join(' ')}');
+  }
+  final body = doc['body']! as Map<String, Object?>;
+  if (body['total'] != _at30.length) problems.add('total ${body['total']}');
+  return problems;
+}
+
+void main() {
+  if (!requireWellenFfiLibrary('unknowns')) return;
+
+  group('on an Icarus dump with a flop that has no reset', () {
+    test('the answer at tick 30 is what the dump says', () async {
+      expect(await _differencesAt30(UnknownsCommand()), isEmpty);
+    });
+
+    test(
+      'mutation proof: calling a partly unknown bus known is caught',
+      () async {
+        // Unknown only when every bit is: `xx01` reads as known.
+        bool everyBit(Variable v, String value) =>
+            isUnknownValue(v, value) &&
+            value.split('').every((c) => isUnknownValue(v, c));
+        final problems = await _differencesAt30(
+          UnknownsCommand(isUnknown: everyBit),
+        );
+        expect(problems, <String>[
+          'tb.mixed is not listed',
+          'tb.u_core.mixed is not listed',
+          'total 4',
+        ]);
+      },
+    );
+
+    test('the flop is listed after reset, with the tick it went x', () async {
+      final (doc, _) = await _run(<String>[_dump, '--at', '55']);
+      final listed = _listed(doc);
+      // Reset was released at tick 12; parity has been x since the dump began.
+      expect(listed['tb.parity'], ('x', 0));
+      expect(listed['tb.mixed'], ('xx00', 55));
+    });
+
+    test('a reset, a counter, a real and a parameter are not listed', () async {
+      final (doc, _) = await _run(<String>[_dump, '--at', '30']);
+      final listed = _listed(doc);
+      for (final path in <String>[
+        'tb.rst_n',
+        'tb.u_core.rst_n',
+        'tb.clk',
+        'tb.count',
+        'tb.u_core.count',
+        'tb.ratio',
+        'tb.u_core.WIDTH',
+      ]) {
+        expect(listed.containsKey(path), isFalse, reason: path);
+      }
+    });
+
+    test(
+      'aliases appear once, under the first name in hierarchy order',
+      () async {
+        final (doc, _) = await _run(<String>[_dump, '--at', '30']);
+        final listed = _listed(doc);
+        expect(listed.containsKey('tb.parity'), isTrue);
+        expect(listed.containsKey('tb.u_core.parity'), isFalse);
+        expect(listed.containsKey('tb.floating'), isTrue);
+        expect(listed.containsKey('tb.u_core.spare_in'), isFalse);
+      },
+    );
+
+    test(
+      '--scope lists that scope and below, aliases there included',
+      () async {
+        final (doc, code) = await _run(<String>[
+          _dump,
+          '--at',
+          '30',
+          '--scope',
+          'tb.u_core',
+        ]);
+        expect(code, 0);
+        final body = doc['body']! as Map<String, Object?>;
+        expect(
+          (body['scopes']! as List<Object?>).cast<Map<String, Object?>>().map(
+            (g) => g['scope'],
+          ),
+          <String>['tb.u_core'],
+        );
+        expect(_listed(doc), <String, (String, int?)>{
+          'tb.u_core.mixed': ('xx01', 25),
+          'tb.u_core.never': ('xxxxxxxx', 0),
+          'tb.u_core.parity': ('x', 0),
+          'tb.u_core.spare_in': ('z', 0),
+        });
+        expect(body['total'], 4);
+        expect(body['truncated'], isFalse);
+      },
+    );
+
+    test('--scope names a scope, not a prefix of a name', () async {
+      final (doc, code) = await _run(<String>[
+        _dump,
+        '--at',
+        '30',
+        '--scope',
+        'tb.u_co',
+      ]);
+      expect(doc['outcome'], 'input_error');
+      expect(code, 65);
+      final diagnostics = (doc['diagnostics']! as List<Object?>)
+          .cast<Map<String, Object?>>();
+      expect(diagnostics.single['code'], 'scope.not_found');
+    });
+
+    test(
+      '--limit returns the first in order, with total and truncated',
+      () async {
+        final (doc, _) = await _run(<String>[
+          _dump,
+          '--at',
+          '30',
+          '--limit',
+          '2',
+        ]);
+        final body = doc['body']! as Map<String, Object?>;
+        expect(_listed(doc).keys, <String>['tb.floating', 'tb.mixed']);
+        expect(body['total'], 6);
+        expect(body['truncated'], isTrue);
+        expect(body['scopes']! as List<Object?>, hasLength(1));
+      },
+    );
+
+    test('every signal carries its link at the time asked', () async {
+      final (doc, _) = await _run(<String>[_dump, '--at', '30']);
+      final body = doc['body']! as Map<String, Object?>;
+      for (final g
+          in (body['scopes']! as List<Object?>).cast<Map<String, Object?>>()) {
+        for (final s
+            in (g['signals']! as List<Object?>).cast<Map<String, Object?>>()) {
+          final location = s['location']! as Map<String, Object?>;
+          expect(location['signal'], s['path']);
+          expect(location['time'], <String, Object?>{
+            'at': 30,
+            'unit': 'tick',
+          });
+          expect(location['link'], endsWith('&t=30'));
+        }
+      }
+    });
+
+    test(
+      'nothing recorded by then: listed as x with since null (late dump)',
+      () async {
+        // `$dumpvars` runs at #20 in this dump; at tick 15 nothing is
+        // recorded for `never`, or for the real `ratio`, yet.
+        final (doc, _) = await _run(<String>[_late, '--at', '15']);
+        final listed = _listed(doc);
+        expect(listed['tb.never'], ('x', null));
+        expect(listed['tb.u_core.never'], ('x', null));
+        expect(listed['tb.ratio'], ('x', null));
+        // From tick 20 on it is recorded, and since is that tick.
+        final (later, _) = await _run(<String>[_late, '--at', '25']);
+        expect(_listed(later)['tb.never'], ('xxxxxxxx', 20));
+        expect(_listed(later)['tb.mixed'], ('xx01', 25));
+        expect(_listed(later).containsKey('tb.ratio'), isFalse);
+      },
+    );
+
+    test('without --json it prints the scopes for a person', () async {
+      final cli = WaveCruxCli(telemetry: () => null);
+      final out = StringBuffer();
+      final code = await cli.run(
+        <String>['unknowns', _dump, '--at', '30', '--limit', '1'],
+        out: out,
+        err: StringBuffer(),
+      );
+      expect(code, 0);
+      expect(out.toString().split('\n'), <String>[
+        'tb',
+        '  tb.floating  z  since tick 0',
+        '1 of 6 unknown at tick 30; narrow with --scope or raise --limit',
+        '',
+      ]);
+    });
+  });
+
+  group('isUnknownValue', () {
+    final wire = testVariable('w', '0', 'top', bitWidth: 4);
+
+    test('any x, z, u or w bit is unknown', () {
+      for (final value in <String>['x', 'z', 'xx01', '01z0', 'X', 'u', 'W']) {
+        expect(isUnknownValue(wire, value), isTrue, reason: value);
+      }
+    });
+
+    test("0, 1, weak and don't-care bits are known", () {
+      for (final value in <String>['0', '1', '0101', 'h', 'l', '-', '01hl']) {
+        expect(isUnknownValue(wire, value), isFalse, reason: value);
+      }
+    });
+
+    test('a value not written in logic characters is not unknown', () {
+      // An enumeration literal or any other text, whatever letters it holds.
+      for (final value in <String>['idle_x', 'zero', '', '3.14']) {
+        expect(isUnknownValue(wire, value), isFalse, reason: value);
+      }
+    });
+
+    test('a real or a string is never unknown by what it holds', () {
+      final real = testVariable('r', '1', 'top', varType: VarType.real);
+      final text = testVariable('s', '2', 'top', varType: VarType.string);
+      expect(isUnknownValue(real, 'x'), isFalse);
+      expect(isUnknownValue(text, 'x'), isFalse);
+      expect(isUnknownValue(text, 'z'), isFalse);
+    });
+  });
+
+  group('unknownsAt', () {
+    test('since moves back over records of the same value', () async {
+      final v = testVariable('v', '0', 'top');
+      final source = FakeWaveformDataSource(
+        scopes: <Scope>[
+          testScope('top', 'top', <Variable>[v]),
+        ],
+        signals: <String, List<SignalChange>>{
+          '0': const <SignalChange>[
+            SignalChange(time: 0, value: 'x'),
+            SignalChange(time: 10, value: 'x'),
+            SignalChange(time: 20, value: '1'),
+            SignalChange(time: 30, value: 'x'),
+          ],
+        },
+      );
+      Future<int?> sinceAt(int t) async {
+        final answer = await unknownsAt(
+          source,
+          source.rootScopes,
+          time: t,
+          limit: 10,
+        );
+        return answer.returned.isEmpty ? -1 : answer.returned.single.since;
+      }
+
+      expect(await sinceAt(15), 0);
+      expect(await sinceAt(10), 0);
+      expect(await sinceAt(25), -1);
+      expect(await sinceAt(30), 30);
+      expect(await sinceAt(99), 30);
+    });
+
+    test('skips events, and unloads only what it loaded', () async {
+      final kept = testVariable('kept', '0', 'top');
+      final fresh = testVariable('fresh', '1', 'top');
+      final event = testVariable('ev', '2', 'top', varType: VarType.event);
+      final source = FakeWaveformDataSource(
+        scopes: <Scope>[
+          testScope('top', 'top', <Variable>[kept, fresh, event]),
+        ],
+        signals: <String, List<SignalChange>>{
+          '0': const <SignalChange>[SignalChange(time: 0, value: 'x')],
+        },
+      );
+      expect(source.isSignalLoaded('0'), isTrue);
+      expect(source.isSignalLoaded('1'), isFalse);
+      final answer = await unknownsAt(
+        source,
+        source.rootScopes,
+        time: 5,
+        limit: 10,
+      );
+      expect(answer.returned.map((u) => u.variable.fullPath), <String>[
+        'top.fresh',
+        'top.kept',
+      ]);
+      expect(answer.returned.first.value, 'x');
+      expect(answer.returned.first.since, isNull);
+      expect(source.isSignalLoaded('0'), isTrue);
+      expect(source.isSignalLoaded('1'), isFalse);
+    });
+  });
+}

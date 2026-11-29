@@ -25,6 +25,7 @@ wavecrux info dump.vcd --json
 wavecrux search dump.vcd fifo --json
 wavecrux values dump.vcd --signal top.u_fifo.count --at 1500ns --json
 wavecrux transitions dump.vcd --signal top.u_fifo.full --from 0 --to 20us --json
+wavecrux unknowns dump.vcd --at 10us --scope top.u_fifo --json
 ```
 
 A tool's text is byte for byte what the command writes, so a script and an
@@ -45,7 +46,7 @@ hierarchy), then `search` to find the full path of each signal you need.
 Signal names in the other tools are full hierarchical paths, as `search`
 returns them.
 
-## The four tools
+## The five tools
 
 | Tool | Returns | Limits |
 |---|---|---|
@@ -53,10 +54,21 @@ returns them.
 | `search` | Signals whose name matches a substring, or a glob with `glob: true`: full path, width, type, direction | `limit`: default 50, at most 500 |
 | `values` | The value of each signal at one time (`at`), or at each rising edge of `clock` in `[from, to)` | 32 signals; `limit` clock edges: default 200, at most 5000 |
 | `transitions` | Every recorded change of each signal in `[from, to)`, and its value at `from` | 32 signals; `limit` changes per signal: default 200, at most 10000 |
+| `unknowns` | Every signal with an `x` or `z` in any bit at one time (`at`), grouped by scope, each with its value and `since`, the tick it took that value; only under `scope` when given | `limit` signals: default 500, at most 5000 |
 
 Use `transitions` rather than sampling with `values` when you need to know
 what happened between two times: it returns every change, including a pulse
 shorter than any sampling step.
+
+Use `unknowns` at a time after reset to find what is still unknown: a flop
+with no reset on a feedback loop stays `x` for ever in a 4-state simulator.
+A signal is listed when any bit is `x` or `z` (so a bus that is partly known
+is listed), when it is VHDL's `U` or `W`, and when nothing was recorded for it
+by then (`value` `"x"`, `since` null). A real or string variable is listed
+only in that last case, and an event never. A signal with several names is
+listed once, under the first in hierarchy order. `unknowns` names the signals
+and cites them; it does not trace an `x` back to what drove it, which needs
+the netlist (NetCrux).
 
 ## The running app over WCP
 
@@ -71,7 +83,7 @@ is lower, and each signal cut short gives `next_from`. From a terminal:
 
 ## advise (Pro)
 
-The Pro binary, `wavecrux_pro`, serves the same four tools and a fifth,
+The Pro binary, `wavecrux_pro`, serves the same five tools and a sixth,
 `advise`, started the same way (`wavecrux_pro mcp --root <dir>`). Its
 description starts with "Pro." and it is listed whatever the licence.
 
@@ -132,7 +144,7 @@ says what went wrong and `fix`, when present, what to do. The tool result's
 |---|---|---|
 | `completed` | 0 | An answer; check the warnings |
 | `usage_error` | 64 | A bad or missing input, a path outside the root, a time between ticks |
-| `input_error` | 65 | No such file, a file the reader refused, no signal by any name given |
+| `input_error` | 65 | No such file, a file the reader refused, no signal by any name given, no scope by the `scope` given |
 | `engine_error` | 3 | The reader hung or failed |
 | `licence_error` | 77 | `advise` without a licence that admits Pro |
 
@@ -143,7 +155,8 @@ treat a missing signal as a value.
 **Truncated lists say so.** Each list that can grow carries `returned`,
 `truncated` and a way on: `transitions` gives `next_from` per signal and
 `values` gives `next_from` for clock edges. Ask again with `from` set to
-`next_from` to continue. A `transitions.same_tick_split` warning means several
+`next_from` to continue. `unknowns` gives `total` and `truncated`: when it is
+cut short, ask again with a narrower `scope` or a higher `limit`. A `transitions.same_tick_split` warning means several
 changes share the last tick returned and the limit fell among them; ask again
 with a higher `limit` to see them all.
 
@@ -153,7 +166,7 @@ with a golden document for every outcome each tool can produce under
 
 ## Citing
 
-Every signal in `values` and `transitions` carries a `location`:
+Every signal in `values`, `transitions` and `unknowns` carries a `location`:
 
 ```json
 {

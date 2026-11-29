@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "body of wavecrux unknowns --json and of the unknowns tool",
+  "description": "Every signal with an x or z in any bit at time, or with nothing recorded by then (value \"x\", since null), grouped by scope. Scopes are in hierarchy order, signals by path within a scope; total counts every match before the limit; a signal with several names is listed once.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["time", "total", "truncated", "scopes"],
+  "properties": {
+    "time": {"type": "integer", "minimum": 0},
+    "total": {"type": "integer", "minimum": 0},
+    "truncated": {"type": "boolean"},
+    "scopes": {
+      "type": "array",
+      "maxItems": 5000,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["scope", "signals"],
+        "properties": {
+          "scope": {"type": "string"},
+          "signals": {
+            "type": "array",
+            "maxItems": 5000,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["path", "bitWidth", "value", "since", "location"],
+              "properties": {
+                "path": {"type": "string"},
+                "bitWidth": {"type": ["integer", "null"]},
+                "value": {"type": "string"},
+                "since": {"type": ["integer", "null"], "minimum": 0},
+                "location": {"anyOf": [{"$ref": "#/$defs/signal"}, {"$ref": "#/$defs/place"}]}
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "time": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["at", "unit"],
+      "properties": {
+        "at": {"type": "integer", "minimum": 0},
+        "unit": {"const": "tick"}
+      }
+    },
+    "place": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["file", "time"],
+      "properties": {
+        "file": {"type": "string"},
+        "time": {"$ref": "#/$defs/time"}
+      }
+    },
+    "signal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["file", "signal", "time", "link"],
+      "properties": {
+        "file": {"type": "string"},
+        "signal": {"type": "string"},
+        "time": {"$ref": "#/$defs/time"},
+        "link": {"type": "string", "pattern": "^wavecrux://open\\?file=[^&]+&signal=[^&]+&t=[0-9]+$"}
+      }
+    }
+  }
+}

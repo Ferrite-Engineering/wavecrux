@@ -16,7 +16,7 @@
         "version": {"type": "string"}
       }
     },
-    "command": {"enum": ["info", "search", "values", "transitions", null]},
+    "command": {"enum": ["info", "search", "values", "transitions", "unknowns", null]},
     "outcome": {"enum": ["completed", "failed_gate", "usage_error", "input_error", "engine_error", "licence_error"]},
     "engines": {
       "type": "array",
