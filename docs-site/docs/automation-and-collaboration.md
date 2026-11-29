@@ -50,7 +50,7 @@ These follow the shared Waveform Control Protocol vocabulary, so a client writte
 
 | Command | Parameters | What it does |
 |---|---|---|
-| `load` | `source` (file path) | Opens a waveform file in the active tab; broadcasts `waveforms_loaded`. From 1.1, when no tab is open it opens the file in a new tab. |
+| `load` | `source` (file path) | Opens a waveform file in the active tab; broadcasts `waveforms_loaded`. From 1.1, when no tab is open it opens the file in a new tab. From 2.0, a `.wavecrux` session opens in a new tab with its signals, colors and decoders, as **File → Open File…** does, and a file that cannot be opened is an error that leaves the tab showing what it showed before. |
 | `reload` | – | Re-reads the current file; broadcasts `waveforms_loaded`. From 1.1, the displayed items, cursors, markers and zoom are kept and item IDs stay valid; each item is found again by its path, and only items that no longer exist in the file are dropped. |
 | `clear` | – | Removes all displayed signals. |
 | `add_items` | `items[]` (or `paths[]` / `item_path`); `recursive` (opt) | Adds signals (or a scope's signals: its whole subtree when recursive). Returns each item's stable integer `id`; all-or-nothing if any entry fails to resolve. Each displayed row is its own item: from 1.1, adding a signal that is already shown adds a second row with its own `id`. |
@@ -73,9 +73,17 @@ These are WaveCrux-specific, namespaced under `wavecrux.` They add read-back and
 | Command | Parameters | What it does |
 |---|---|---|
 | `wavecrux.getValueAt` | `signal_path`, `time` | Returns a signal's formatted value at a tick time. |
+| `wavecrux.getTransitionsInWindow` | `signal_paths[]`, `start`, `end`; `limit` (opt) | From 2.0. Returns every change of each signal in the half-open window `[start, end)` and its value at `start`, up to `limit` changes per signal (default 200), with `next_from` to continue. |
+| `wavecrux.listDecoders` | – | From 2.0. Lists the decoders that can be added (id, inputs, parameters, tier) and the decoders in the active tab, each with its `instance` id. |
+| `wavecrux.addDecoder` | `decoder`; `bindings`, `parameters`, `prefix`, `auto_bind` (opt) | From 2.0. Adds a decoder to the active tab, as the Inspector's **Add Decoder** does. Inputs not named in `bindings` are bound by name, as **Auto-bind signals** followed by **Apply all** does (`prefix` picks the bus when several fit). Returns the `instance` id and, for each input, the signal it bound and how; a decoder whose required inputs are not all bound is not added, and the reply names them. |
+| `wavecrux.configureDecoder` | `instance`; `bindings`, `parameters` (opt) | From 2.0. Changes a decoder's inputs or parameters and decodes again; what is not given is kept. |
+| `wavecrux.removeDecoder` | `instance` | From 2.0. Removes a decoder from the active tab. |
+| `wavecrux.getTransactions` | `instance`, `start`, `end`; `limit` (opt) | From 2.0. Returns the decoder's transactions that start in `[start, end)` with the columns of the transaction table's export (start, end, label, error and message, fields), up to `limit` (default 200), with `next_from` to continue. |
 | `wavecrux.getHierarchy` | – | Returns the full scope/signal tree (name, path, type, bit width) so a client can discover signals without parsing the file. |
 | `wavecrux.getState` | – | Snapshots the open file, cursor positions, zoom, pan offset, and displayed-signal list. |
 | `wavecrux.setActiveTab` | `tab_id`; `pane_id` (opt) | Activates a workspace tab so later commands target it; optionally asserts the tab lives in a given pane. |
+
+A decoder command follows your edition as the app does: a Pro decoder below Pro is refused with error code 7 (in the spec envelope, `arguments` holds `licence.tier_required`), and nothing is added.
 
 !!! note "A first round-trip"
 
