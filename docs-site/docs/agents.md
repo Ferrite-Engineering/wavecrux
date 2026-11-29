@@ -20,8 +20,9 @@ link that leads outside it, or a network path is refused and never opened.
 | `search` | Signals whose name matches a substring or a glob: full path, width, type, direction |
 | `values` | The value of each signal at one time, or at each rising edge of a clock in a window |
 | `transitions` | Every recorded change of each signal in a window, and its value at the start |
+| `unknowns` | Every signal with an `x` or `z` in any bit at one time, grouped by scope, with the tick each took that value |
 
-WaveCrux Pro adds a fifth, `advise`: the Debug Advisor's rule-based findings at
+WaveCrux Pro adds a sixth, `advise`: the Debug Advisor's rule-based findings at
 one time (X propagation, clock-domain crossing, stuck-at and setup/hold
 proximity), each with a confidence and a link. A finding is a heuristic, not a
 verdict; check it in the waveform before reporting it as fact. The Pro command is
@@ -30,7 +31,7 @@ in the Pro command-line archive on the [download page](https://wavecrux.app/down
 next to the free one. `advise` needs a licence that admits
 Pro, read from `--license-file`, then the `WAVECRUX_LICENSE_FILE` environment
 variable, then the organisation's `.crux-policy.json`. Without one it answers
-with a licence error and reads nothing. The four other tools answer at every
+with a licence error and reads nothing. The five other tools answer at every
 tier.
 
 Each tool is also a command, with the same inputs as flags and the same output
@@ -41,6 +42,7 @@ wavecrux info dump.vcd --json
 wavecrux search dump.vcd fifo --json
 wavecrux values dump.vcd --signal top.u_fifo.count --at 1500ns --json
 wavecrux transitions dump.vcd --signal top.u_fifo.full --from 0 --to 20us --json
+wavecrux unknowns dump.vcd --at 10us --scope top.u_fifo --json
 ```
 
 A tool's text is byte for byte what the command writes, so a script and an
@@ -151,18 +153,27 @@ signal, then `values` or `transitions`. Use `transitions` to see what happened
 between two times: it returns every change, including a pulse shorter than any
 sampling step.
 
+To find what is still unknown after reset, call `unknowns` at a time after
+reset, for the whole design or one `scope`. A flop with no reset on a feedback
+loop stays `x` for ever in a 4-state simulator, and a bus that is only partly
+known is listed too. A signal with nothing recorded by then is listed as `x`
+with `since` null. `unknowns` names the signals and links each one; it does not
+trace an `x` back to what drove it.
+
 ## Read the outcome first
 
 Every answer is one JSON document. Its `outcome` is the authority: read the
 `body` only when it is `completed`; on anything else, the error diagnostics say
 what went wrong and what to do. Warnings qualify an answer (a signal not in the
 file is a warning, not a value), and a truncated list says so and gives
-`next_from` to continue. Times are whole ticks of the file's timescale, or a
+`next_from` to continue (`unknowns` gives `total` instead: narrow the `scope` or
+raise the `limit`). Times are whole ticks of the file's timescale, or a
 number with a unit; windows include `from` and exclude `to`.
 
 ## Cite with the link
 
-Every signal in `values` and `transitions` carries a `location` with a `link`:
+Every signal in `values`, `transitions` and `unknowns` carries a `location` with
+a `link`:
 
 ```
 wavecrux://open?file=%2Fwork%2Fsim%2Fdump.vcd&signal=top.u_fifo.full&t=1500
