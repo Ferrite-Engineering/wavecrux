@@ -341,17 +341,16 @@ Scope? findScope(List<Scope> rootScopes, String path) {
   return null;
 }
 
-const int _maxTick = 0x7FFFFFFFFFFFFFFF;
-
 /// The tick at which [signalRef] took the value it holds at [time]: the
 /// change at or before [time], moved back over earlier records of the same
 /// value. Null when nothing was recorded by [time]. [signalRef] must be
 /// loaded.
 int? _since(WaveformDataSource source, String signalRef, int time) {
-  final last = source.prevTransition(
-    signalRef,
-    time == _maxTick ? time : time + 1,
-  );
+  // `time + 1` without a 64-bit literal, which dart2js cannot compile: at the
+  // largest tick the sum wraps on the VM and stops growing on the web, and
+  // either way the bound stays at [time].
+  final next = time + 1;
+  final last = source.prevTransition(signalRef, next > time ? next : time);
   if (last == null) return null;
   var change = last;
   while (true) {

@@ -360,6 +360,32 @@ void main() {
       expect(await sinceAt(99), 30);
     });
 
+    test('at the largest tick, since is still the change before it', () async {
+      // 2^63 - 1, the largest tick the readers accept (`--at` rejects more).
+      // `time + 1` would wrap to the smallest int here and find nothing.
+      const largest = 9223372036854775807;
+      final v = testVariable('v', '0', 'top');
+      final source = FakeWaveformDataSource(
+        scopes: <Scope>[
+          testScope('top', 'top', <Variable>[v]),
+        ],
+        signals: <String, List<SignalChange>>{
+          '0': const <SignalChange>[
+            SignalChange(time: 0, value: 'x'),
+            SignalChange(time: 10, value: 'x'),
+          ],
+        },
+      );
+      final answer = await unknownsAt(
+        source,
+        source.rootScopes,
+        time: largest,
+        limit: 10,
+      );
+      expect(answer.returned.single.value, 'x');
+      expect(answer.returned.single.since, 0);
+    });
+
     test('skips events, and unloads only what it loaded', () async {
       final kept = testVariable('kept', '0', 'top');
       final fresh = testVariable('fresh', '1', 'top');
