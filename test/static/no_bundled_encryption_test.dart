@@ -1,16 +1,21 @@
 // Copyright 2026 Ferrite Engineering LLC
 // SPDX-License-Identifier: Apache-2.0
 
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:crux_guards/crux_guards.dart'
+    show CruxGuardSource, cruxAuditCipherSignatures;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
 
 /// Guards the split that WaveCrux's export-control position rests on:
 /// **open core calls TLS and hashes; it does not encrypt.**
 ///
-/// WaveCrux Pro implements AES-256-GCM for WAN collaboration E2EE (in the Pro
-/// overlay, via `cryptography`). Open core implements no cipher, and two separate things
-/// depend on that staying true:
+/// The suite's export-control position names the Pro desktop builds that
+/// implement encryption (collaboration's end-to-end encryption, and WaveCrux
+/// Pro's ChaCha20-Poly1305 protocol decoder). Open core implements no cipher,
+/// and two separate things depend on that staying true:
 ///
 /// 1. **The App Store declaration.** `ios/Runner/Info.plist` declares
 ///    `ITSAppUsesNonExemptEncryption` as `false`, and the iOS and Android store
@@ -34,6 +39,14 @@ import 'package:flutter_test/flutter_test.dart';
 /// If a cipher genuinely belongs in open core, the export-control position
 /// described above is what needs revisiting first — do not simply delete an
 /// entry from the list below.
+///
+/// **Two halves.** The package list sees a cipher that arrives as a package
+/// with a known name. A cipher written out by hand, or vendored under another
+/// name, passes it, so the second half reads the text: every source file in
+/// this repository, in any language, and in every package the build resolves,
+/// through `cruxAuditCipherSignatures` (crux_guards), for constants no
+/// ChaCha20, Salsa20, AES or Poly1305 implementation can avoid. Nothing is
+/// allow-listed: the Pro decoders that carry a cipher are not in this tree.
 void main() {
   test('open core bundles no encryption implementation', () {
     final lock = File('pubspec.lock');
@@ -81,6 +94,146 @@ void main() {
           'passes — the two tests are one fact.',
     );
   });
+
+  test('no source in this repository implements a cipher by hand', () {
+    final result = cruxAuditCipherSignatures(
+      sources: _sourcesUnder(Directory.current, label: '.'),
+    );
+    expect(
+      result.isClean,
+      isTrue,
+      reason:
+          'a hand-written cipher is in the open core:\n${result.describe()}\n\n'
+          'No package name gives it away, so only this check sees it. It makes '
+          'the ITSAppUsesNonExemptEncryption=false declaration untrue and owes '
+          'an EAR §742.15(b) notification for the published source. Nothing is '
+          'allow-listed: move it to the Pro overlay, or settle the '
+          'export-control position first.',
+    );
+    // Not vacuous: the walk reached lib/, test/ and the native sources.
+    expect(result.filesScanned, greaterThan(1000));
+  });
+
+  test('no package the build resolves implements a cipher by hand', () {
+    final root = Directory.current.path;
+    final config = File(p.join(root, '.dart_tool', 'package_config.json'));
+    expect(
+      config.existsSync(),
+      isTrue,
+      reason: 'run pub get: the resolved package set is unknown without it',
+    );
+    final packages =
+        (jsonDecode(config.readAsStringSync())
+                as Map<String, Object?>)['packages']!
+            as List<Object?>;
+    final sources = <CruxGuardSource>[];
+    var outside = 0;
+    for (final entry in packages.cast<Map<String, Object?>>()) {
+      final dir = Directory.fromUri(
+        config.uri.resolve(entry['rootUri']! as String),
+      );
+      // This repository's own sources are the test above.
+      if (p.isWithin(root, dir.path) || p.equals(root, dir.path)) continue;
+      if (!dir.existsSync()) continue;
+      outside++;
+      sources.addAll(_sourcesUnder(dir, label: entry['name']! as String));
+    }
+    final result = cruxAuditCipherSignatures(sources: sources);
+    final carriers = {
+      for (final finding in result.findings) p.split(finding.path).first,
+    };
+    expect(
+      carriers,
+      _knownCipherCarriers.keys.toSet(),
+      reason:
+          'the resolved packages that carry cipher constants changed:\n'
+          '${result.describe()}\n\n'
+          'A new one is a cipher under a name _encryptionPackages does not '
+          'know: run `flutter pub deps` to find who wants it, and settle the '
+          'export-control position before accepting it. One that left '
+          '_knownCipherCarriers is good news: remove its entry.',
+    );
+    expect(outside, greaterThan(20), reason: 'no third-party package read');
+  });
+}
+
+/// Resolved packages known to carry cipher constants, each with why it is
+/// here. An exact set: a new carrier fails the guard, and so does an entry
+/// that no longer matches anything.
+///
+/// These are not hand-written ciphers in this tree. They are recorded so the
+/// export-control position can rule on them by name, and so that a second
+/// one cannot arrive unseen.
+const _knownCipherCarriers = <String, String>{
+  'archive':
+      'ZIP reading and writing for .wavecrux packs and Stage widget bundles. '
+      'The package also implements ZIP AES for password-protected archives; '
+      'WaveCrux never passes a password, so it neither encrypts nor decrypts '
+      'with it. Found by this guard on 2026-11-30 and reported for the '
+      'export-control position.',
+};
+
+/// Source files in any language a cipher could be written in.
+const _sourceExtensions = <String>{
+  '.c',
+  '.cc',
+  '.cjs',
+  '.cpp',
+  '.cxx',
+  '.dart',
+  '.go',
+  '.h',
+  '.hh',
+  '.hpp',
+  '.java',
+  '.js',
+  '.kt',
+  '.m',
+  '.mjs',
+  '.mm',
+  '.py',
+  '.rs',
+  '.swift',
+  '.ts',
+};
+
+/// Build output, caches and checkouts of other repositories, never sources
+/// of this one. `crux-shared` is its own published repository, with its own
+/// copy of this guard.
+const _skippedDirectories = <String>{
+  '.dart_tool',
+  '.git',
+  '.idea',
+  '.symlinks',
+  'Pods',
+  'build',
+  'crux-shared',
+  'ephemeral',
+  'node_modules',
+  'target',
+};
+
+List<CruxGuardSource> _sourcesUnder(Directory dir, {required String label}) {
+  final found = <CruxGuardSource>[];
+  void walk(Directory d) {
+    for (final entity in d.listSync(followLinks: false)) {
+      final name = p.basename(entity.path);
+      if (entity is Directory) {
+        if (!_skippedDirectories.contains(name)) walk(entity);
+      } else if (entity is File &&
+          _sourceExtensions.contains(p.extension(name).toLowerCase())) {
+        found.add(
+          CruxGuardSource(
+            path: p.join(label, p.relative(entity.path, from: dir.path)),
+            source: utf8.decode(entity.readAsBytesSync(), allowMalformed: true),
+          ),
+        );
+      }
+    }
+  }
+
+  walk(dir);
+  return found;
 }
 
 /// Packages that implement a cipher, as opposed to hashing or calling the
