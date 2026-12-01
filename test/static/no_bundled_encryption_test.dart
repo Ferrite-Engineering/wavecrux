@@ -4,6 +4,9 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:analyzer/dart/analysis/utilities.dart';
+import 'package:analyzer/dart/ast/ast.dart';
+import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:crux_guards/crux_guards.dart'
     show CruxGuardSource, cruxAuditCipherSignatures;
 import 'package:flutter_test/flutter_test.dart';
@@ -155,6 +158,78 @@ void main() {
     );
     expect(outside, greaterThan(20), reason: 'no third-party package read');
   });
+
+  test('no file that imports package:archive passes it a password', () {
+    // `archive` is a known cipher carrier (below) only because its AES is
+    // unreachable: it runs when a caller passes `password:` to ZipEncoder,
+    // ZipFileEncoder, ZipDecoder.decodeBytes / decodeStream or the
+    // extract-to-disk helpers, and at no other time. The carrier set sees
+    // packages, not callers, so this test holds the other half: read the
+    // syntax tree of every lib/ and bin/ file that imports the package (a
+    // comment or a string is not an argument) and fail on any `password:`.
+    final offenders = <String>[];
+    var importers = 0;
+    for (final file in _dartFilesUnder(const ['lib', 'bin'])) {
+      final source = file.readAsStringSync();
+      final unit = parseString(
+        content: source,
+        path: file.absolute.path,
+        throwIfDiagnostics: false,
+      ).unit;
+      final importsArchive = unit.directives
+          .whereType<NamespaceDirective>()
+          .any(
+            (d) => d.uri.stringValue?.startsWith('package:archive/') ?? false,
+          );
+      if (!importsArchive) continue;
+      importers++;
+      final finder = _PasswordArgumentFinder();
+      unit.accept(finder);
+      for (final argument in finder.found) {
+        final line = unit.lineInfo.getLocation(argument.offset).lineNumber;
+        offenders.add('${file.path}:$line: ${argument.toSource()}');
+      }
+    }
+    expect(
+      offenders,
+      isEmpty,
+      reason:
+          'a password reaches package:archive:\n${offenders.join('\n')}\n\n'
+          "That makes archive's ZIP AES reachable: the open core would encrypt "
+          'or decrypt with it, the ITSAppUsesNonExemptEncryption=false '
+          "declaration becomes untrue, and the suite's export-control "
+          'position (fourth entry of 2026-11-30, which keeps the package on the '
+          'ground that the AES is never called) no longer holds. Settle the '
+          'export-control position before passing one.',
+    );
+    // Not vacuous: the pack reader and writer and the Stage bundle reader and
+    // writer import it.
+    expect(importers, greaterThanOrEqualTo(4));
+  });
+}
+
+/// Every `.dart` file under [roots] (relative to the package root), skipping
+/// generated build output.
+Iterable<File> _dartFilesUnder(List<String> roots) sync* {
+  for (final root in roots) {
+    final dir = Directory(root);
+    if (!dir.existsSync()) continue;
+    for (final entity in dir.listSync(recursive: true, followLinks: false)) {
+      if (entity is File && entity.path.endsWith('.dart')) yield entity;
+    }
+  }
+}
+
+/// Collects every named argument called `password`, whatever it is passed
+/// to: in a file that imports `package:archive` none is expected at all.
+class _PasswordArgumentFinder extends RecursiveAstVisitor<void> {
+  final found = <NamedExpression>[];
+
+  @override
+  void visitNamedExpression(NamedExpression node) {
+    if (node.name.label.name == 'password') found.add(node);
+    super.visitNamedExpression(node);
+  }
 }
 
 /// Resolved packages known to carry cipher constants, each with why it is
@@ -169,8 +244,9 @@ const _knownCipherCarriers = <String, String>{
       'ZIP reading and writing for .wavecrux packs and Stage widget bundles. '
       'The package also implements ZIP AES for password-protected archives; '
       'WaveCrux never passes a password, so it neither encrypts nor decrypts '
-      'with it. Found by this guard on 2026-11-30 and reported for the '
-      'export-control position.',
+      'with it (the password test above holds that). Recorded in the '
+      "suite's export-control position, fourth entry of 2026-11-30: linked "
+      'but unreachable, the package kept and guarded.',
 };
 
 /// Source files in any language a cipher could be written in.
