@@ -248,7 +248,7 @@ class RiscvStreamCoordinateResolver {
   static RiscvCoordinateResolution declineUnknownStream(String streamId) =>
       RiscvCoordinateResolution.declined(
         'wavecrux does not implement the "$streamId" stream; '
-        'the element was honoured without it',
+        'the element was honored without it',
       );
 
   /// Resolves [coordinate] against the loaded [source], the RVFI [bindings]
@@ -285,7 +285,7 @@ class RiscvStreamCoordinateResolver {
     final channel = _formalChannelIndex(coordinate.subId);
     if (channel == null) {
       return RiscvCoordinateResolution.declined(
-        'unrecognised RVFI channel "${coordinate.subId}" — '
+        'unrecognized RVFI channel "${coordinate.subId}" — '
         "expected riscv-formal's ch<N>",
       );
     }

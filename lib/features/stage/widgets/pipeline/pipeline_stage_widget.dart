@@ -158,7 +158,7 @@ class PipelineStageWidget extends StageWidget {
       name: instructionPin,
       description:
           'Instruction word entering the first stage. Optional: when bound, '
-          'rows are labelled with the disassembly; otherwise they fall back '
+          'rows are labeled with the disassembly; otherwise they fall back '
           'to the PC and then to a row number.',
     ),
     for (var stage = 1; stage <= kPipelineMaxStages; stage++) ...[

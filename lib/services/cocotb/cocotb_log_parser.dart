@@ -154,7 +154,7 @@ class CocotbLogParser {
         final severity = CocotbLogSeverity.fromString(sevStr);
         if (severity == null) {
           _log.warning(
-            'unrecognised severity "$sevStr" at line $lineNumber — skipping',
+            'unrecognized severity "$sevStr" at line $lineNumber — skipping',
           );
           continue;
         }
@@ -209,7 +209,7 @@ class CocotbLogParser {
         final severity = CocotbLogSeverity.fromString(sevStr);
         if (severity == null) {
           _log.warning(
-            'unrecognised severity "$sevStr" at line $lineNumber — skipping',
+            'unrecognized severity "$sevStr" at line $lineNumber — skipping',
           );
           continue;
         }

@@ -346,7 +346,7 @@ class FormalStreamCoordinateResolver {
     if (!implementsStream(coordinate.streamId)) {
       return FormalCoordinateResolution.declined(
         'wavecrux does not implement the "${coordinate.streamId}" stream; '
-        'the element was honoured without it',
+        'the element was honored without it',
       );
     }
     final grid = FormalTraceStepGrid.derive(

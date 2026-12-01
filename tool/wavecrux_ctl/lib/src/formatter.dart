@@ -145,7 +145,7 @@ class Formatter {
     final instances = result['instances'] as List<dynamic>? ?? [];
     if (instances.isEmpty) sb.writeln('(no decoders in the active tab)');
     for (final i in instances.cast<Map<String, dynamic>>()) {
-      final withheld = i['withheld'] == true ? '  (needs a licence)' : '';
+      final withheld = i['withheld'] == true ? '  (needs a license)' : '';
       sb.writeln(
         '${i['instance']}  ${i['label']}  '
         '${i['transaction_count']} transaction(s)$withheld',

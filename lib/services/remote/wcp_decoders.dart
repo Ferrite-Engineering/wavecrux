@@ -104,7 +104,7 @@ extension _WcpDecoders on RemoteControlNotifier {
     if (admitted) return;
     throw WcpException(
       'The ${definition.displayName} decoder needs a '
-      '${_tierName(definition.requiredTier)} licence, and no licence that '
+      '${_tierName(definition.requiredTier)} license, and no license that '
       'admits it was found.',
       code: kWcpTierRequiredCode,
       arguments: const [kWcpTierRequired],

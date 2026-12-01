@@ -227,7 +227,7 @@ void main() {
     test('declines an unparseable channel token rather than assuming ch0', () {
       final result = resolveStep(1, subId: 'lane-a');
       expect(result.landed, isFalse);
-      expect(result.reason, contains('unrecognised RVFI channel'));
+      expect(result.reason, contains('unrecognized RVFI channel'));
     });
   });
 

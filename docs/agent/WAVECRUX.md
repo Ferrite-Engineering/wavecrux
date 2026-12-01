@@ -38,7 +38,7 @@ agent read the same document.
 - **The question is about what a signal did in time:** when it changed, what
   it held at an instant, what it held at each clock edge, whether it was ever
   `x` or `z`.
-- **The source cannot answer it,** because the behaviour depends on
+- **The source cannot answer it,** because the behavior depends on
   stimulus, timing or a model you cannot read.
 
 Start with `info` (the timescale, the time range and the top of the
@@ -82,7 +82,7 @@ is lower, and each signal cut short gives `next_from`. From a terminal:
 `wavecrux-ctl transitions top.irq --from 0 --to 100`.
 
 `load` opens a waveform in the active tab, or a `.wavecrux` session in a new
-tab with its signals, colours and decoders, as File > Open File… does. A file it
+tab with its signals, colors and decoders, as File > Open File… does. A file it
 refuses is an error reply, and the tab keeps what it showed.
 
 A script can decode a bus and read the result as data, in the active tab:
@@ -110,7 +110,7 @@ tx=tb.tx --param baud_rate=115200`, then `wavecrux-ctl transactions decoder_0
 
 The Pro binary, `wavecrux_pro`, serves the same five tools and a sixth,
 `advise`, started the same way (`wavecrux_pro mcp --root <dir>`). Its
-description starts with "Pro." and it is listed whatever the licence.
+description starts with "Pro." and it is listed whatever the license.
 
 | Tool | Returns | Limits |
 |---|---|---|
@@ -122,9 +122,9 @@ about the same time in the same scope, which is not proof that one caused
 another. Check a finding in the waveform (its link) before you report it as
 a fact, and say that it came from a heuristic when you do.
 
-`advise` reads a licence on every call: `--license-file` given to `mcp`,
+`advise` reads a license on every call: `--license-file` given to `mcp`,
 then the `WAVECRUX_LICENSE_FILE` environment variable, then the
-organisation's `.crux-policy.json`. Without a licence that admits Pro it
+organization's `.crux-policy.json`. Without a license that admits Pro it
 answers `licence_error` (exit code 77) with a `licence.tier_required`
 diagnostic whose `fix` names those three places, and nothing is read.
 
@@ -171,7 +171,7 @@ says what went wrong and `fix`, when present, what to do. The tool result's
 | `usage_error` | 64 | A bad or missing input, a path outside the root, a time between ticks |
 | `input_error` | 65 | No such file, a file the reader refused, no signal by any name given, no scope by the `scope` given |
 | `engine_error` | 3 | The reader hung or failed |
-| `licence_error` | 77 | `advise` without a licence that admits Pro |
+| `licence_error` | 77 | `advise` without a license that admits Pro |
 
 **Warnings qualify an answer.** A signal name that is not in the file is a
 `signal.not_found` warning, and the other signals are still answered. Do not

@@ -33,9 +33,9 @@ const String kWaveCruxMcpInstructions =
     'signal at that time in WaveCrux for a person to check.';
 
 /// The `--license-file` help of the open-core binary: its tools need no
-/// licence.
+/// license.
 const String kWaveCruxOpenCoreLicenseHelp =
-    'A licence file for the tools that need one. The five tools of this '
+    'A license file for the tools that need one. The five tools of this '
     'binary are free and read none.';
 
 /// The headless command line: `wavecrux <command> ...`.

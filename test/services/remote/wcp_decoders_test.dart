@@ -506,7 +506,7 @@ void main() {
       expect(spec['arguments'], [kWcpTierRequired]);
       expect(
         spec['message'],
-        'The Pro UART (test) decoder needs a Pro licence, and no licence '
+        'The Pro UART (test) decoder needs a Pro license, and no license '
         'that admits it was found.',
       );
       final legacy = await ws.legacy('wavecrux.addDecoder', {
