@@ -223,6 +223,8 @@ These are flagged as errors on the packet concerned:
 - A byte count or lower address that does not match the request, including across split completions (§2.2.9, §2.3.1.1).
 - A successful completion to a read that carries no data, and a completion to a write that carries data (§2.2.9).
 
+From 2.0, AtomicOps (FetchAdd, Swap and CAS) are paired as well. Each is answered by a CplD carrying the original value of its target: one operand, which for CAS is half the request's payload. A successful completion without data, with a different amount of data, with a Byte Count other than the operand size, or with a Lower Address other than 0 is flagged (§2.2.9), and an AtomicOp that gets no completion times out like any other non-posted request.
+
 Configuration requests name the register they address, such as `Device ID` or `BAR0`, in a `register_name` field and in the label, and report the value in register order in a `value` field. The decoder learns each function's header layout from Header Type reads and its capability list from Capabilities Pointer reads, so registers inside the PCI Express Capability read as `Device Control` or `Link Status`. **Configuration Header** overrides the learned layout: **Learn from Header Type reads** (the default), **Type 0 (endpoint)**, or **Type 1 (bridge, switch, root port)**.
 
 **Labels** sets how much each transaction label says. **Full (Requester ID, tag, status)**, the default, appends the Requester ID and tag and shows a successful completion's status; **Compact (one-endpoint link)** drops them, which reads better on a link with a single endpoint. An unsuccessful completion status is always shown.
@@ -246,7 +248,7 @@ From 1.1, each TLP is checked against the transaction rules of the PCI Express B
 From 1.2, two more checks:
 
 - **The TLP Digest.** A TLP with TD set carries a one-DW digest (ECRC) after its payload (§2.2.3). Some PCIe cores pass the digest to the user interface and some strip it, so a TD=1 TLP one DW longer than its header and Length announce reports that DW in an `ecrc` field and leaves it out of the payload, and a TD=1 TLP of exactly that length is taken as stripped. Neither is flagged. With `tlp_keep` unbound on a wide bus, a core that strips the digest can show an unused lane of the last beat as `ecrc`; bind `tlp_keep` to avoid that.
-- **Fmt and Type.** A Type that the Fmt does not define (§2.2.1, Table 2-3) is flagged as a reserved Type: for example an I/O, configuration or completion TLP with a 4 DW header, a Message with a 3 DW header, or an AtomicOp without data. The deprecated TCfgRd and TCfgWr are flagged too. AtomicOps are named `FetchAdd32`, `Swap64`, `CAS32` and so on.
+- **Fmt and Type.** A Type that the Fmt does not define (§2.2.1, Table 2-3) is flagged as a reserved Type: for example an I/O, configuration or completion TLP with a 4 DW header, a Message with a 3 DW header, or an AtomicOp without data. The deprecated TCfgRd and TCfgWr are flagged too. AtomicOps are named by their operand size, which Length gives (§2.2.7), not by the address size: `FetchAdd32`, `FetchAdd64`, `Swap32` or `Swap64` for 1 or 2 DW, and `CAS32`, `CAS64` or `CAS128` for 2, 4 or 8 DW. From 2.0 any other Length is flagged.
 
 ### Checker rule IDs { #pcie-rule-ids }
 
@@ -255,13 +257,13 @@ From 1.2, a PCIe finding that matches a rule of the checker in the [openPCIE](ht
 | Finding | Rule |
 |---|---|
 | A reserved Fmt or Type, or a deprecated Type | `TL.FMT-TYPE` |
-| A Length that does not match the payload, a payload above Max_Payload_Size, a read above Max_Read_Request_Size | `TL.LENGTH` |
+| A Length that does not match the payload, a payload above Max_Payload_Size, a read above Max_Read_Request_Size, an AtomicOp Length that is no operand size | `TL.LENGTH` |
 | A 64-bit address header below 4 GB | `TL.REQ-ADDR` |
 | A request that crosses a 4 KB boundary | `TL.REQ-4KB` |
 | First or Last DW Byte Enables | `TL.REQ-BE` |
 | An unexpected completion | `TL.CPL-MATCH` |
-| A reserved completion status, a successful completion to a read without data, a completion with data to a write | `TL.CPL-STATUS` |
-| A byte count or lower address mismatch | `TL.CPL-FIELDS` |
+| A reserved completion status, a successful completion to a read or an AtomicOp without data, a completion with data to a write | `TL.CPL-STATUS` |
+| A byte count or lower address mismatch, an AtomicOp completion whose data is not one operand | `TL.CPL-FIELDS` |
 | A completion timeout, or a completion after it | `TL.CPL-ALL` |
 | A read that passed a posted write | `TL.ORDER` |
 | An Ack above the limit, or no Ack (PCIe Link tab) | `DL.ACK-LAT` |
