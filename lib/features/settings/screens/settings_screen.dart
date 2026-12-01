@@ -4,7 +4,7 @@
 import 'dart:async';
 import 'package:crux_cxp_ui/crux_cxp_ui.dart';
 import 'package:crux_ide_layout/crux_ide_layout.dart'
-    show CruxPopUpButton, CruxPopUpItem;
+    show CruxPopUpButton, CruxPopUpItem, ModalGuard;
 import 'package:crux_license/crux_license.dart';
 import 'package:crux_policy/crux_policy.dart';
 import 'package:crux_settings/crux_settings.dart';
@@ -50,18 +50,27 @@ class SettingsScreen extends ConsumerWidget {
   ///
   /// [initialCategoryId] opens it at that category instead of the first: the
   /// licence-expiry strip opens Settings → License this way.
+  ///
+  /// Re-entrancy is guarded here, so every caller is covered: the shortcut
+  /// and menu, the licence-expiry strip (which sits above the root navigator
+  /// and so is not under an open Settings dialog's barrier), the EDU chip and
+  /// the custom-translator dialog. While Settings is open, a second call is a
+  /// no-op instead of stacking a second Settings surface.
   static Future<void> openAdaptive(
     BuildContext context, {
     String? initialCategoryId,
   }) {
     final l10n = L10N.of(context);
-    return openCruxSettings(
-      context,
-      title: l10n.settingsTitle,
-      closeTooltip: isDesktopPlatform ? l10n.dialogClose : l10n.settingsClose,
-      asDialog: isDesktopPlatform,
-      initialCategoryId: initialCategoryId,
-      bodyBuilder: (_) => const _SettingsContent(),
+    return ModalGuard.run(
+      'settings',
+      () => openCruxSettings(
+        context,
+        title: l10n.settingsTitle,
+        closeTooltip: isDesktopPlatform ? l10n.dialogClose : l10n.settingsClose,
+        asDialog: isDesktopPlatform,
+        initialCategoryId: initialCategoryId,
+        bodyBuilder: (_) => const _SettingsContent(),
+      ),
     );
   }
 

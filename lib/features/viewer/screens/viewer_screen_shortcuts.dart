@@ -256,12 +256,8 @@ extension _ViewerScreenShortcuts on _ViewerScreenState {
         // tab so toggling in one tab does not move another tab's strip.
         _togglePanelOnActiveTab((n) => n.toggleStatisticsStrip());
       case ShortcutAction.openSettings:
-        unawaited(
-          ModalGuard.run(
-            'openSettings',
-            () => SettingsScreen.openAdaptive(context),
-          ),
-        );
+        // Re-entrancy is guarded inside openAdaptive, for every caller.
+        unawaited(SettingsScreen.openAdaptive(context));
       case ShortcutAction.toggleTheme:
         _toggleTheme();
       case ShortcutAction.openAppDiagnostics:
