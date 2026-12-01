@@ -200,7 +200,7 @@ The reference widget ships in the open-core source under `assets/stage/widgets/r
 
 ## Validation and troubleshooting { #troubleshooting }
 
-When a bundle fails to load, **Settings → Extensions → Custom Widgets** lists it under **Failed to load** with the reason; when a loaded widget cannot render, the instance shows **Widget failed to load** and the reason is logged (see [Logs](interface.md#logs)). Map the symptom to its cause:
+When a bundle fails to load, **Settings → Extensions → Custom Widgets** lists it under **Could not load** with the reason; when a loaded widget cannot render, the instance shows **Widget failed to load** and the reason is logged (see [Logs](interface.md#logs)). Map the symptom to its cause:
 
 | Symptom | Cause |
 |---|---|

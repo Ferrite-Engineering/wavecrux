@@ -11,7 +11,7 @@ Annotations are notes you write directly on a waveform: a balloon on an edge, an
 There are three routes to the same thing, because the right one depends on what you have in your hands:
 
 - **Option-click (Alt-click) a signal lane.** The fast one. Click where you want the note and start typing. This is the gesture the Annotations panel names in its own empty state.
-- **Edit ▸ Add Annotation at Cursor** (++shift+a++). The one that works without a pointing device. It needs a cursor placed and exactly one signal row selected ("at the cursor, on that signal" has no answer otherwise) and WaveCrux says *“Select exactly one signal to annotate”* if the selection is missing rather than leaving the menu item mysteriously greyed.
+- **Edit ▸ Add Annotation at Cursor** (++shift+a++). The one that works without a pointing device. It needs a cursor placed and exactly one signal row selected ("at the cursor, on that signal" has no answer otherwise) and WaveCrux says *“Select exactly one signal to annotate”* if the selection is missing rather than leaving the menu item mysteriously grayed.
 - **Edit ▸ Annotate Selected Range.** Draws a band rather than a balloon. It reads a ++shift++-drag time selection when there is one and falls back to the span between your two cursors when there isn't, so you can bracket a window either way.
 
 A note holds up to about 280 characters comfortably; the hard ceiling is 1000. Keep them short: an annotation is a margin note, not a report.
@@ -81,7 +81,7 @@ From WaveCrux 1.2, the panel draws each note's text as Markdown. A longer note c
 
 !!! tip "Hiding the notes and closing the list are different things"
 
-    **View ▸ Show Annotations** (++cmd+shift+n++ / ++ctrl+shift+n++) hides the annotation layer on the canvas: useful for a clean look at the waveform, and it is honoured by image exports. Closing the panel just closes the list; the notes stay drawn. The panel's close button closes the panel rather than clearing what it displays, because what it displays is your writing.
+    **View ▸ Show Annotations** (++cmd+shift+n++ / ++ctrl+shift+n++) hides the annotation layer on the canvas: useful for a clean look at the waveform, and it is honored by image exports. Closing the panel just closes the list; the notes stay drawn. The panel's close button closes the panel rather than clearing what it displays, because what it displays is your writing.
 
 ## Walkthrough: handing someone a document { #walkthrough }
 
@@ -91,7 +91,7 @@ An annotated waveform with six notes on it is a picture until somebody knows wha
 - **Play Walkthrough** does the same on a timer, with a dwell you set in seconds, for a demo, or for an unattended loop on a second screen.
 - Stepping past the last note wraps to the first and says so (*“Back to the first annotation”*). Silence there reads as the key not having worked.
 
-Stepping is *reading*, not editing: the folding and unfolding it does is not recorded as an edit, so the **Undo** offered after you delete a note still restores that note. The three walkthrough actions are hidden entirely when the tab has no annotations rather than sitting greyed out in every session that never annotates.
+Stepping is *reading*, not editing: the folding and unfolding it does is not recorded as an edit, so the **Undo** offered after you delete a note still restores that note. The three walkthrough actions are hidden entirely when the tab has no annotations rather than sitting grayed out in every session that never annotates.
 
 This is also, almost exactly, the interaction a guided lab wants: see [Educational packs](educational-packs.md).
 
@@ -107,7 +107,7 @@ When a collaborative session ends, the notes other people wrote during it are of
 
 *“12 annotations were made in this session by 3 people. Keep them?”*
 
-**Keep all**, **Keep only mine**, or **Discard**. Anything you keep becomes a named **layer**, labelled with the date and the number of participants, that you can hide, show, or delete as a unit, separately from *My notes*. So a meeting's output does not silently become permanent clutter on your trace, and it does not silently vanish either.
+**Keep all**, **Keep only mine**, or **Discard**. Anything you keep becomes a named **layer**, labeled with the date and the number of participants, that you can hide, show, or delete as a unit, separately from *My notes*. So a meeting's output does not silently become permanent clutter on your trace, and it does not silently vanish either.
 
 A note adopted from somebody else is read-only as to its words: *hide, delete or duplicate it, but its words stay its author's*. **Duplicate as mine** makes an editable copy under your own name if you want to build on what they said.
 
@@ -138,7 +138,7 @@ Open a `.wavecruxpack` the way you open any other file. WaveCrux treats every pa
 
 ## Annotations in image exports { #exports }
 
-**File ▸ Export Waveform…** draws annotations into PNG and SVG output when the layer is visible, with an **Include annotations** control in the dialog. In SVG they are real elements rather than flattened pixels. Exports match what the application draws: same palette, same per-signal colours, same sizing.
+**File ▸ Export Waveform…** draws annotations into PNG and SVG output when the layer is visible, with an **Include annotations** control in the dialog. In SVG they are real elements rather than flattened pixels. Exports match what the application draws: same palette, same per-signal colors, same sizing.
 
 ## In a live session { #live-sessions }
 

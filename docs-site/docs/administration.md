@@ -8,7 +8,7 @@ Everything WaveCrux reads from your organization's signed `.crux-policy.json`, p
 
 !!! info "Which keys need an Enterprise seat"
 
-    A policy key that **grants** a capability (`signalGroups`, `decoderSettings`, `themePacks`, `sessionTemplates`) is honoured only on a seat holding an Enterprise licence. The keys that can only **withhold** something, the `approvedPlugins` allowlist and the two server switches, are honoured at every tier, so a security control never waits on a licence check.
+    A policy key that **grants** a capability (`signalGroups`, `decoderSettings`, `themePacks`, `sessionTemplates`) is honored only on a seat holding an Enterprise license. The keys that can only **withhold** something, the `approvedPlugins` allowlist and the two server switches, are honored at every tier, so a security control never waits on a license check.
 
 ## WaveCrux's policy keys { #keys }
 
@@ -58,7 +58,7 @@ Precedence is the suite's, with no local variation:
 
 ### What a locked value looks like to the engineer { #what-locking-looks-like }
 
-Not a mysteriously greyed control. Every locked setting (a server switch, the theme, a decoder parameter) stays on screen, dimmed and read-only, **with its source named** beside it: “Your organization's policy file sets this, so it can't be changed here. Ask your administrator.” That distinction is worth knowing before you lock anything, because a greyed control with no explanation becomes a support ticket, and one that explains itself does not.
+Not a mysteriously grayed control. Every locked setting (a server switch, the theme, a decoder parameter) stays on screen, dimmed and read-only, **with its source named** beside it: “Your organization's policy file sets this, so it can't be changed here. Ask your administrator.” That distinction is worth knowing before you lock anything, because a grayed control with no explanation becomes a support ticket, and one that explains itself does not.
 
 **An unlocked value is a starting point, not an override.** It replaces WaveCrux's own built-in default for anyone who has not chosen; anyone who *has* chosen keeps their choice. If you want your value to win over an engineer's existing setting, you want `locked`. Deploying an unlocked default expecting it to reset everyone would silently do nothing, which is the single most common way to misread this file.
 
@@ -92,7 +92,7 @@ One malformed group is dropped and the rest still apply, so a typo in the fifth 
 
 ## Decoder settings { #decoder-settings }
 
-Verification teams standardise on things a decoder cannot guess: the bus's clock polarity, the UART's baud, whether the I²C address is 7-bit or 8-bit. Get them wrong and you get a decode that is confidently meaningless.
+Verification teams standardize on things a decoder cannot guess: the bus's clock polarity, the UART's baud, whether the I²C address is 7-bit or 8-bit. Get them wrong and you get a decode that is confidently meaningless.
 
 ```
 "decoderSettings": {
@@ -124,7 +124,7 @@ Both name a file on **your own share**, and a share is a path you already have: 
 
 A bare path string works too: it is what you write first, and refusing it would make the simplest case the one that needs the manual. Both keys are plural because an organization may want to *offer* several later; today the first entry of a list is used, so a one-element list behaves exactly as you would expect.
 
-- **Theme pack.** WaveCrux already installs, activates and exports theme packs. What this adds is the organization *supplying* one, so a house colour scheme is applied at launch instead of being emailed round as a file half the team forgets to import. Unlocked, it is applied as the starting point and the engineer may pick anything else afterwards.
+- **Theme pack.** WaveCrux already installs, activates and exports theme packs. What this adds is the organization *supplying* one, so a house color scheme is applied at launch instead of being emailed round as a file half the team forgets to import. Unlocked, it is applied as the starting point and the engineer may pick anything else afterwards.
 - **Session template.** An ordinary `.wavecrux` session file, used as the starting point for a **new** session, so a team's standard signal arrangement, cursors and panel layout are what an engineer starts from rather than what they rebuild. **A template never touches an open session, and never overrides a session opened from a file.** Somebody who double-clicked a `.wavecrux` wants that session, and applying a template over it would be the feature destroying the thing the engineer asked for.
 
 **Locked**, the pack is applied at every launch and Settings ▸ Appearance becomes read-only: the presets, color overrides and theme packs stay visible under a note that the organization's policy file sets the theme, and **Toggle Theme** shows the same note instead of switching.
@@ -163,8 +163,8 @@ certutil -hashfile wavecrux_axi.dll SHA256   # Windows
 Three rules follow, and the second and third are the ones that catch people:
 
 - **An absent key means no constraint.** As above.
-- **An empty list is not an absent key.** `"approvedPlugins": []` says *no plugins are approved*, and it is honoured. Refusing to honour it would make the strictest posture the one thing the key cannot express, so if you want to turn FFI decoder plugins off fleet-wide, that is how.
-- **A malformed value degrades to absent, never to empty.** A typo must not silently become the strictest possible policy and stop every plugin in the fleet. That is the loudest possible wrong answer to a mistake, so it is the one behaviour ruled out.
+- **An empty list is not an absent key.** `"approvedPlugins": []` says *no plugins are approved*, and it is honored. Refusing to honor it would make the strictest posture the one thing the key cannot express, so if you want to turn FFI decoder plugins off fleet-wide, that is how.
+- **A malformed value degrades to absent, never to empty.** A typo must not silently become the strictest possible policy and stop every plugin in the fleet. That is the loudest possible wrong answer to a mistake, so it is the one behavior ruled out.
 
 **A plugin file that cannot be read is refused, not admitted.** An unreadable plugin is one this process cannot hash, and admitting what it cannot verify would make the allowlist advisory. The refusal names the reason, so a permissions problem does not present as a policy one.
 
@@ -185,7 +185,7 @@ Two events, and they are separate:
 
 ## Audit events WaveCrux records { #audit }
 
-Turned on with `suite.audit.path`, suite-wide. The full envelope, the format, rotation and failure behaviour are in [the audit log reference](https://edacrux.app/audit-log): this is just WaveCrux's vocabulary.
+Turned on with `suite.audit.path`, suite-wide. The full envelope, the format, rotation and failure behavior are in [the audit log reference](https://edacrux.app/audit-log): this is just WaveCrux's vocabulary.
 
 | Kind | When | Payload |
 |---|---|---|
@@ -202,7 +202,7 @@ Autosaves are recorded at `debug` severity, so they appear only under `"verbosit
 
     The payload key is **`file`** and its value is the **base name** (`soc_debug.wavecrux`), not the full path. This page said `path` until 2026-09-19, so a query written against it matches nothing. The suite's rule is that no audit payload carries a filesystem path: a session is saved wherever the engineer likes, a home directory or a customer's share, and this file is forwarded off the machine by your log shipper. The name is what an investigation needs; the directory is what it must not export.
 
-The decoder-plugin loader also records the suite-wide `plugin.load.refused` (payload `plugin`, `sha256`, `reason`) for every refusal: see [What the audit log records](#plugin-audit). WaveCrux also records the suite-wide `policy.loaded` when it honours your policy file, and reports `policy.rejected` to the **process log** when it refuses one: see [the audit log reference](https://edacrux.app/audit-log#refusals) for why a refusal cannot go into a file the refused document configures.
+The decoder-plugin loader also records the suite-wide `plugin.load.refused` (payload `plugin`, `sha256`, `reason`) for every refusal: see [What the audit log records](#plugin-audit). WaveCrux also records the suite-wide `policy.loaded` when it honors your policy file, and reports `policy.rejected` to the **process log** when it refuses one: see [the audit log reference](https://edacrux.app/audit-log#refusals) for why a refusal cannot go into a file the refused document configures.
 
 **Emission is unconditional; the sink is what you gate.** Every emitter above runs on every installation at every tier. What your policy file decides is whether there is anywhere for the events to go, so turning auditing on is a configuration change, not a different build.
 
@@ -230,9 +230,9 @@ NetCrux's collaborative schematic sessions reuse this design exactly, so [the sa
 
 ## Managed installs and updates { #packaging }
 
-**A managed install does not update itself.** If you deployed by MSI, `.deb` or `.rpm`, WaveCrux will not offer an in-app update and will not nag: the version is your deployment tooling's business, which is the point of packaging it that way. That behaviour outranks every policy key, including `suite.updateChannel`, because it describes how the application was installed rather than what you configured.
+**A managed install does not update itself.** If you deployed by MSI, `.deb` or `.rpm`, WaveCrux will not offer an in-app update and will not nag: the version is your deployment tooling's business, which is the point of packaging it that way. That behavior outranks every policy key, including `suite.updateChannel`, because it describes how the application was installed rather than what you configured.
 
-For installs that do update themselves, pinning, channel selection and an on-prem manifest mirror are suite-wide keys: [the reference has them](https://edacrux.app/policy-reference#suite-keys), and [Deployment](https://edacrux.app/deployment#updates) has the two behaviours worth knowing before you write one.
+For installs that do update themselves, pinning, channel selection and an on-prem manifest mirror are suite-wide keys: [the reference has them](https://edacrux.app/policy-reference#suite-keys), and [Deployment](https://edacrux.app/deployment#updates) has the two behaviors worth knowing before you write one.
 
 !!! tip "See also"
 

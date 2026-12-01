@@ -22,7 +22,7 @@ Format is detected automatically when you open a file. Native formats are parsed
 
 ## Opening and reloading files { #opening }
 
-Open a waveform with **File → Open File…** or ++cmd+o++ / ++ctrl+o++. The format is detected from the file itself, so the same command handles every input type above, as well as `.wavecrux` sessions and `.wavecruxpack` share bundles. On desktop you can also pass files on the command line, one tab per file. Recent files and recent workspaces appear on the empty canvas, so returning to a recent debug session is one click. From WaveCrux 1.2 a recent file that has been moved or deleted is greyed and marked "File not found"; opening it removes it from the list and tells you which file it was. Each row has its own remove button, and **File, then Clear Recent Files** (also in the command palette, and as a button under the list) empties the list.
+Open a waveform with **File → Open File…** or ++cmd+o++ / ++ctrl+o++. The format is detected from the file itself, so the same command handles every input type above, as well as `.wavecrux` sessions and `.wavecruxpack` share bundles. On desktop you can also pass files on the command line, one tab per file. Recent files and recent workspaces appear on the empty canvas, so returning to a recent debug session is one click. From WaveCrux 1.2 a recent file that has been moved or deleted is grayed and marked "File not found"; opening it removes it from the list and tells you which file it was. Each row has its own remove button, and **File, then Clear Recent Files** (also in the command palette, and as a button under the list) empties the list.
 
 ### Dropping files onto the window { #drop }
 
@@ -230,7 +230,7 @@ Export with **File → Export Waveform…** (++cmd+e++ / ++ctrl+e++). Pick a for
 - **SAIF (switching activity)**, for a power-analysis tool: per-bit time at 0, 1, `x` and `z` plus toggle counts, over the same signal and range selection. See [Exporting switching activity as SAIF](analysis.md#saif).
 - **PNG Image** or **SVG Vector** of the canvas, for documentation, bug reports, or slides. A PNG captures exactly what is on screen; either can include your annotations.
 
-To put a single value or a signal path on the clipboard, right-click (long-press on touch) the signal: **Copy Value** and **Copy Full Path** in the signal list, **Copy Signal Path** in the signal tree.
+To put a single value or a signal path on the clipboard, right-click (long-press on touch) the signal: **Copy Value** and **Copy Path** in the signal list, **Copy Path** in the signal tree.
 
 !!! note "Sessions vs. export"
 

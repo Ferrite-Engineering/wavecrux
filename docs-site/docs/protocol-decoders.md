@@ -86,7 +86,7 @@ Nothing about the decode changes and Open Core's rendering is not wrong: it is e
 
 !!! note "Why this is curated rather than configurable"
 
-    Because precedence is the hard part, not the list. `addi rd, x0, 0` is simultaneously a valid `li`, a valid `mv` and a valid `nop`, and only the specification says which one an assembler prints. Getting that ordering right across a whole instruction set is judgement work, and it is checked here against spec-derived test vectors: instruction words built from the field layouts in the manual rather than from our own decoder's output, so a rule cannot be self-consistently wrong.
+    Because precedence is the hard part, not the list. `addi rd, x0, 0` is simultaneously a valid `li`, a valid `mv` and a valid `nop`, and only the specification says which one an assembler prints. Getting that ordering right across a whole instruction set is judgment work, and it is checked here against spec-derived test vectors: instruction words built from the field layouts in the manual rather than from our own decoder's output, so a rule cannot be self-consistently wrong.
 
 **RISC-V's encoding tables themselves stay in Open Core**, and so does the ability to point WaveCrux at your own TOML table for any instruction set you like. Only the curated convention layer is Pro.
 
@@ -301,7 +301,7 @@ A port's LTSSM state is internal to it, so the analysis reads each side's states
 - A lane per side draws the states over the waveform's visible range. Click a band to put the primary cursor at its start.
 - The **States** table lists every state with its start, its duration, the Link and Lane numbers and N_FTS the side advertised, and the line rate. Select a row and press Enter, or click it, to put the cursor there.
 - **Time in state** sums the time each side spent in each state, with how often it entered it.
-- The side that proposed the Link number first is labelled the Downstream Port, the other the Upstream Port.
+- The side that proposed the Link number first is labeled the Downstream Port, the other the Upstream Port.
 
 For each speed change, the summary shows the rates before and after, how long the line was in electrical idle, the time from EIOS to symbol lock at the new rate (serial decoders), and whether both sides advertised 5.0 GT/s and requested the change. A new rate that is not the highest rate both sides advertised is flagged.
 

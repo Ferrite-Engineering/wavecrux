@@ -34,7 +34,7 @@ For the full set of timing measurements (clock period, pulse width, and cross-si
 
 To follow a signal edge-by-edge, select it and step to the next or previous transition with ++e++ (next) and ++q++ (previous). These are bare keys, no modifier, and they move the primary cursor to the exact time of the signal's next change, snapping you onto real edges rather than approximate clicks. They step from the primary cursor, so place one first; with no signal selected they follow the first signal in the list.
 
-For points you return to repeatedly, set a **named marker**. WaveCrux provides 26 markers, `a` through `z`. To set one, press ++m++ and then a letter ++a++–++z++: a two-key chord that drops the marker at the current primary cursor time. To jump back to a marker, press ++shift+m++ and then the letter. **Navigate → Remove Marker…** deletes one, or right-click its flag on the ruler. Markers persist with the session, so a labelled set of points of interest survives across reloads.
+For points you return to repeatedly, set a **named marker**. WaveCrux provides 26 markers, `a` through `z`. To set one, press ++m++ and then a letter ++a++–++z++: a two-key chord that drops the marker at the current primary cursor time. To jump back to a marker, press ++shift+m++ and then the letter. **Navigate → Remove Marker…** deletes one, or right-click its flag on the ruler. Markers persist with the session, so a labeled set of points of interest survives across reloads.
 
 !!! note "Reading the marker chords"
 
@@ -42,7 +42,7 @@ For points you return to repeatedly, set a **named marker**. WaveCrux provides 2
 
 ## Zoom & pan { #zoom }
 
-Zoom in with ++cmd+equal++ / ++ctrl+equal++ and out with ++cmd+minus++ / ++ctrl+minus++; keyboard zoom is centred on the middle of the viewport. The bare keys ++w++ (in) and ++s++ (out) do the same without a modifier, which keeps them under one hand alongside the pan keys. With the mouse, ++cmd++ / ++ctrl++ + scroll wheel zooms around the pointer.
+Zoom in with ++cmd+equal++ / ++ctrl+equal++ and out with ++cmd+minus++ / ++ctrl+minus++; keyboard zoom is centered on the middle of the viewport. The bare keys ++w++ (in) and ++s++ (out) do the same without a modifier, which keeps them under one hand alongside the pan keys. With the mouse, ++cmd++ / ++ctrl++ + scroll wheel zooms around the pointer.
 
 Fit the entire trace to the viewport with ++cmd+0++ / ++ctrl+0++. To zoom into a specific window, ++shift++ + drag across the canvas to select a time range and press ++z++ to zoom to it.
 
@@ -50,7 +50,7 @@ Pan in large steps with ++a++ (left) and ++d++ (right); pan in small steps with 
 
 !!! tip "Touch gestures"
 
-    On touch devices, pinch to zoom around the pinch centre, and drag with one or two fingers to pan. On a trackpad, pinch zooms and a horizontal two-finger swipe pans. These map to the same viewport transforms as the keyboard. The full gesture list is on [Keyboard & mouse reference](keyboard-mouse.md).
+    On touch devices, pinch to zoom around the pinch center, and drag with one or two fingers to pan. On a trackpad, pinch zooms and a horizontal two-finger swipe pans. These map to the same viewport transforms as the keyboard. The full gesture list is on [Keyboard & mouse reference](keyboard-mouse.md).
 
 ## Keyboard reference { #reference }
 

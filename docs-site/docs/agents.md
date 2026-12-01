@@ -28,10 +28,10 @@ proximity), each with a confidence and a link. A finding is a heuristic, not a
 verdict; check it in the waveform before reporting it as fact. The Pro command is
 `wavecrux_pro`, started the same way. It is not part of the desktop app: it comes
 in the Pro command-line archive on the [download page](https://wavecrux.app/download),
-next to the free one. `advise` needs a licence that admits
+next to the free one. `advise` needs a license that admits
 Pro, read from `--license-file`, then the `WAVECRUX_LICENSE_FILE` environment
-variable, then the organisation's `.crux-policy.json`. Without one it answers
-with a licence error and reads nothing. The five other tools answer at every
+variable, then the organization's `.crux-policy.json`. Without one it answers
+with a license error and reads nothing. The five other tools answer at every
 tier.
 
 Each tool is also a command, with the same inputs as flags and the same output
@@ -150,7 +150,7 @@ the **Copy WaveCrux MCP Server Configuration** command in the Command Palette.
   the dump instead of adding prints and simulating again.
 - The question is about what a signal did in time: when it changed, what it held
   at an instant or at each clock edge, whether it was ever `x` or `z`.
-- The source cannot answer it, because the behaviour depends on stimulus,
+- The source cannot answer it, because the behavior depends on stimulus,
   timing or a model the agent cannot read.
 
 The agent should start with `info`, then `search` to find the full path of each
