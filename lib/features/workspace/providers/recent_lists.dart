@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import 'package:crux_workspace/crux_workspace.dart';
+import 'package:flutter/foundation.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:wavecrux/services/platform/sandbox_path_rebase.dart';
 import 'package:wavecrux/services/platform/security_scoped_bookmark_service.dart';
 
 /// Matches a per-tab session sidecar file at `…/sessions/{tab-uuid}.<ext>`.
@@ -31,15 +34,37 @@ final RegExp _kSidecarPathPattern = RegExp(
 bool isInternalSessionSidecarPath(String path) =>
     _kSidecarPathPattern.hasMatch(path);
 
+/// The function that answers the app's current `Documents` folder for
+/// [SandboxRebasingRecentStore], or null where an app's container does not
+/// move: only iOS gives an app a new container on an update or a reinstall
+/// (Android keeps an app's data folder under its package name).
+Future<String?> Function() recentFilesDocumentsDir({
+  required TargetPlatform platform,
+  bool isWeb = kIsWeb,
+  Future<String> Function()? documents,
+}) {
+  if (isWeb || platform != TargetPlatform.iOS) {
+    return () async => null;
+  }
+  return documents ??
+      () async => (await getApplicationDocumentsDirectory()).path;
+}
+
 /// The waveform and session files the user recently opened, most recent first.
 ///
 /// Stored under the `recent_files` preference key WaveCrux has always used, so
 /// a saved list survives. A per-tab session sidecar is never recorded, and one
 /// found in a stored list is cleaned out of it. Removing an entry also drops
-/// its security-scoped bookmark.
+/// its security-scoped bookmark. On iOS an entry the app had copied into its
+/// own `Documents` is moved onto the current app container when the list is
+/// read, since an update or a reinstall can move the container
+/// ([SandboxRebasingRecentStore]).
 final CruxRecentList recentFiles = CruxRecentList(
   name: 'recentFiles',
-  store: (_) => const CruxPrefsRecentStore('recent_files'),
+  store: (_) => SandboxRebasingRecentStore(
+    const CruxPrefsRecentStore('recent_files'),
+    documentsDir: recentFilesDocumentsDir(platform: defaultTargetPlatform),
+  ),
   accepts: (path) => !isInternalSessionSidecarPath(path),
   onRemoved: SecurityScopedBookmarkService.removeBookmark,
 );
