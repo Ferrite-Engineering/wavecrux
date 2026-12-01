@@ -201,6 +201,39 @@ void main() {
       },
     );
 
+    // The sidecar names the FSDB a conversion came from. Copied beside an
+    // FSDB of the same size at another path (here: the run directory copied
+    // with its conversion), size and mtime match but the source does not.
+    //
+    // MUTATION: dropping the sourcePath comparison from _isFreshConversion
+    // returns the copied FST and fails this test.
+    test('a conversion recorded for another FSDB of equal size is not a '
+        'cache', () async {
+      final service = converting();
+      final runA = await Directory(p.join(tempDir.path, 'a')).create();
+      final runB = await Directory(p.join(tempDir.path, 'b')).create();
+      final fsdbA = p.join(runA.path, 'sim.fsdb');
+      await File(fsdbA).writeAsString('fsdb-a');
+      final fstA = await service.convertFsdbToFst(fsdbA);
+      expect(p.dirname(fstA), runA.path);
+
+      final fsdbB = p.join(runB.path, 'sim.fsdb');
+      await File(fsdbB).writeAsString('fsdb-b');
+      final fstB = p.join(runB.path, 'sim.fst');
+      await File(fstA).copy(fstB);
+      await File(
+        p.join(runA.path, 'sim${FsdbConversionService.sidecarSuffix}'),
+      ).copy(p.join(runB.path, 'sim${FsdbConversionService.sidecarSuffix}'));
+      final past = DateTime.now().subtract(const Duration(hours: 1));
+      await File(fsdbA).setLastModified(past);
+      await File(fsdbB).setLastModified(past);
+      await File(fstA).setLastModified(DateTime.now());
+      await File(fstB).setLastModified(DateTime.now());
+
+      expect(await service.getCachedFst(fsdbA), fstA);
+      expect(await service.getCachedFst(fsdbB), isNull);
+    });
+
     test('finds a conversion that went to the app cache', () async {
       final service = converting();
       final fsdbPath = p.join(tempDir.path, 'sim.fsdb');

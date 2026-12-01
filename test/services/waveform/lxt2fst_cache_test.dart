@@ -202,6 +202,49 @@ void main() {
       },
     );
 
+    // run.lxt and run.lxt2 in one directory both convert to run.fst. With
+    // equal sizes, and the second source no newer than the first's FST, size
+    // and mtime alone call the first conversion fresh for the second source.
+    //
+    // MUTATION: dropping the sourcePath comparison from _isFresh makes the
+    // second resolve a cache hit and this test fail.
+    test('a sibling converted from another source of equal size is not a '
+        'cache hit (run.lxt then run.lxt2)', () async {
+      final cache = buildCache();
+      final lxt = writeSource(name: 'run.lxt', sizeBytes: 32);
+      final lxt2 = writeSource(name: 'run.lxt2', sizeBytes: 32);
+      final past = DateTime.now().subtract(const Duration(minutes: 5));
+      File(lxt).setLastModifiedSync(past);
+      File(lxt2).setLastModifiedSync(past);
+
+      final first = await cache.resolve(lxt);
+      File(first.fstPath).writeAsStringSync('waveform of run.lxt');
+      await cache.recordSuccess(sourcePath: lxt, fstPath: first.fstPath);
+      expect((await cache.resolve(lxt)).fromCache, isTrue);
+
+      final second = await cache.resolve(lxt2);
+      expect(second.fstPath, first.fstPath, reason: 'one shared sibling');
+      expect(second.fromCache, isFalse);
+
+      // Once run.lxt2 is converted, run.lxt is the stranger.
+      File(second.fstPath).writeAsStringSync('waveform of run.lxt2');
+      await cache.recordSuccess(sourcePath: lxt2, fstPath: second.fstPath);
+      expect((await cache.resolve(lxt2)).fromCache, isTrue);
+      expect((await cache.resolve(lxt)).fromCache, isFalse);
+    });
+
+    test('a sidecar with no source path is not a cache hit', () async {
+      final cache = buildCache();
+      final source = writeSource();
+      final decision = await cache.resolve(source);
+      File(decision.fstPath).writeAsBytesSync(const [0x00]);
+      File(
+        '${decision.fstPath}${Lxt2FstCache.sidecarSuffix}',
+      ).writeAsStringSync('{"sourceSize": 16}');
+
+      expect((await cache.resolve(source)).fromCache, isFalse);
+    });
+
     test('the app-cache filename is deterministic per source path', () async {
       final cache = buildCache();
       final a = await cache.appCacheFstPathForTest('/some/where/a.lxt2');

@@ -12,6 +12,7 @@ import 'package:wavecrux/services/waveform/lxt2fst_cache.dart'
     show
         AppCacheDirectoryResolver,
         defaultAppCacheDirectory,
+        isSameConversionSource,
         stableSourcePathHash;
 
 /// Runs an external process and returns the result.
@@ -135,8 +136,8 @@ class FsdbConversionService {
 
   /// Returns the path to a cached FST for [fsdbPath] if WaveCrux converted it
   /// earlier and the conversion is still current: the `.fst` is newer than
-  /// the FSDB file and its sidecar records the FSDB's size. The cache sits
-  /// alongside the original FSDB file, or in the app-cache directory when
+  /// the FSDB file and its sidecar records the FSDB's size and path. The
+  /// cache sits alongside the original FSDB file, or in the app-cache directory when
   /// the sibling name was taken by a file WaveCrux did not write.
   ///
   /// A `<base>.fst` beside the FSDB without the sidecar is not a cache: it is
@@ -172,7 +173,9 @@ class FsdbConversionService {
     if (!sidecar.existsSync()) return false;
     try {
       final json = jsonDecode(sidecar.readAsStringSync());
-      return json is Map && json['sourceSize'] == fsdbStat.size;
+      return json is Map &&
+          json['sourceSize'] == fsdbStat.size &&
+          isSameConversionSource(json['sourcePath'], fsdbPath);
     } on Object {
       return false;
     }

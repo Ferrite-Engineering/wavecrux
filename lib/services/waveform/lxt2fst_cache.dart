@@ -20,14 +20,21 @@
 //      WaveCrux never writes over a file it did not create.
 //   3. On open, consider a cached `.fst` *fresh* iff:
 //        a) its mtime ≥ source mtime, AND
-//        b) the sidecar `.lxt2cache.json` records a matching source size.
-//      A stale cache (source touched, copied with different size, etc.)
-//      causes reconversion.
+//        b) the sidecar `.lxt2cache.json` records a matching source size,
+//           AND
+//        c) the sidecar records this source's path.
+//      A stale cache (source touched, copied with different size, another
+//      source, etc.) causes reconversion.
 //
 // The size check matters: a file copy preserving mtime would otherwise
 // look fresh even when the underlying capture changed. SHA-256 of the
 // whole file is overkill for an archive workflow — size + mtime is a
 // strong enough fingerprint for the audience that has these files.
+//
+// The path check matters because two sources share one sibling: `run.lxt`
+// and `run.lxt2` in one directory both convert to `run.fst`. Without it, a
+// second source of equal size and older mtime would be handed the first
+// one's waveform.
 
 import 'dart:async';
 import 'dart:convert';
@@ -128,6 +135,7 @@ class Lxt2FstCache {
     if (siblingIsOurs && _isWritable(p.dirname(sibling))) {
       final fresh = _isFresh(
         fstPath: sibling,
+        sourcePath: sourcePath,
         sourceMTime: sourceMTime,
         sourceSize: sourceSize,
       );
@@ -141,6 +149,7 @@ class Lxt2FstCache {
     final fallback = await _appCacheFstPath(sourcePath);
     final fresh = _isFresh(
       fstPath: fallback,
+      sourcePath: sourcePath,
       sourceMTime: sourceMTime,
       sourceSize: sourceSize,
     );
@@ -212,6 +221,7 @@ class Lxt2FstCache {
 
   bool _isFresh({
     required String fstPath,
+    required String sourcePath,
     required DateTime sourceMTime,
     required int sourceSize,
   }) {
@@ -227,7 +237,7 @@ class Lxt2FstCache {
       if (json is! Map) return false;
       final storedSize = json['sourceSize'];
       if (storedSize is! int || storedSize != sourceSize) return false;
-      return true;
+      return isSameConversionSource(json['sourcePath'], sourcePath);
     } on Object {
       return false;
     }
@@ -255,6 +265,17 @@ class Lxt2FstCache {
     }
   }
 }
+
+/// Whether a conversion sidecar's recorded `sourcePath` ([recorded]) names
+/// [sourcePath], the file being opened now.
+///
+/// Shared by the LXT/LXT2 and FSDB convert-on-open caches: a cached
+/// conversion is reused only for the source it was made from. Anything that
+/// is not a path string (an older or hand-edited sidecar) is not a match, so
+/// the cost of doubt is one reconversion, never another file's waveform.
+bool isSameConversionSource(Object? recorded, String sourcePath) =>
+    recorded is String &&
+    p.equals(p.canonicalize(recorded), p.canonicalize(sourcePath));
 
 /// Stable 32-bit FNV-1a hash of [input], rendered as an 8-char lowercase
 /// hex string. Used as the app-cache filename for a source path so that
