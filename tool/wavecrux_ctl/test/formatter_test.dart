@@ -49,6 +49,29 @@ void main() {
       final out = Formatter.formatState(result);
       expect(out, contains('1500 ticks'));
     });
+
+    test('lists each tab with its id and file, the active one marked', () {
+      final result = <String, dynamic>{
+        'file': '/w/a.vcd',
+        'is_loaded': true,
+        'cursor': null,
+        'secondary_cursor': null,
+        'ticks_per_pixel': 1.0,
+        'signal_count': 0,
+        'tabs': [
+          {
+            'tab_id': 't-1',
+            'pane_id': 'p-1',
+            'file': '/w/a.vcd',
+            'active': true,
+          },
+          {'tab_id': 't-2', 'pane_id': 'p-1', 'file': null, 'active': false},
+        ],
+      };
+      final lines = Formatter.formatState(result).split('\n');
+      expect(lines, contains('Tab:     * t-1  /w/a.vcd'));
+      expect(lines, contains('Tab:       t-2  (none)'));
+    });
   });
 
   group('Formatter.formatItems', () {

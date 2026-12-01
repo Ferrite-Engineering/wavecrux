@@ -27,6 +27,15 @@ class Formatter {
         ' ticks/px',
       )
       ..write('Signals:   $signalCount');
+    // The workspace's tabs, the active one marked, with the id
+    // `wavecrux.setActiveTab` takes. Absent from an app that predates it.
+    final tabs = result['tabs'] as List<dynamic>? ?? const <dynamic>[];
+    for (final t in tabs.cast<Map<String, dynamic>>()) {
+      final mark = t['active'] == true ? '*' : ' ';
+      sb.write(
+        '\nTab:     $mark ${t['tab_id']}  ${t['file'] as String? ?? '(none)'}',
+      );
+    }
     return sb.toString();
   }
 

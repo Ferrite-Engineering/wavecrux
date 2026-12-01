@@ -3,9 +3,9 @@
 
 // The WCP view of what a tab displays, extracted from
 // remote_control_notifier.dart: the item registry that gives each displayed
-// row and marker its integer id, and the colour names `set_item_color`
-// accepts. A part file, so the members stay private to the notifier that
-// owns them.
+// row and marker its integer id, its sync with the tab's rows and markers,
+// and the colour names `set_item_color` accepts. A part file, so the members
+// stay private to the notifier that owns them.
 
 part of 'remote_control_notifier.dart';
 
@@ -115,5 +115,86 @@ class _DisplayedItemRegistry {
   void clear() {
     _byId.clear();
     _byKey.clear();
+  }
+}
+
+extension _WcpDisplayedItems on RemoteControlNotifier {
+  /// Reconciles the item registry with [tab]'s real displayed state, so
+  /// `get_item_list` and `get_item_info` describe what the user actually
+  /// sees: signals added through the UI receive ids on first enumeration,
+  /// registry entries whose row or marker is no longer displayed are
+  /// dropped, and an entry whose row now shows another signal is dropped and
+  /// registered again under a fresh id. Ids stay monotonic and are never
+  /// reused, so a removed-then-re-added item gets a fresh id.
+  ///
+  /// The last case is a session opened over another one: a session carries
+  /// its rows' ids, so the rows of a second session can reuse the first
+  /// one's ids, and the items kept the first session's names and paths.
+  /// A row's identity is its path ([SignalEntry.signalPath], or its
+  /// signal's path for a row saved before paths were stored), so a renamed
+  /// row keeps its id.
+  void _syncRegistryWithDisplayedState(ProviderContainer tab) {
+    final rows = _signalEntries(tab.read(signalGroupsProvider).entries);
+    final markers = tab.read(markerStateProvider).markers;
+    final live = <String>{
+      for (final row in rows) row.id,
+      for (final name in markers.keys) '$_kMarkerRefPrefix$name',
+    };
+    for (final item in _registry.allItems) {
+      if (!live.contains(item.key)) _registry.remove(item.id);
+    }
+
+    // Every variable by signal ref, built only when a row needs one: an
+    // alias shares its ref with the signals it aliases.
+    Map<String, List<Variable>>? byRef;
+    Variable? variableOf(SignalEntry row) {
+      final ref = row.signalRef;
+      if (ref == null) return null;
+      byRef ??= () {
+        final source = tab.read(waveformSourceProvider).value;
+        final map = <String, List<Variable>>{};
+        for (final v
+            in source?.findVariables(const SignalFilter()) ??
+                const <Variable>[]) {
+          (map[v.signalRef] ??= <Variable>[]).add(v);
+        }
+        return map;
+      }();
+      final candidates = byRef![ref];
+      if (candidates == null) return null;
+      for (final v in candidates) {
+        if (v.fullPath == row.signalPath) return v;
+      }
+      return candidates.first;
+    }
+
+    for (final row in rows) {
+      final existingId = _registry.idFor(row.id);
+      Variable? match;
+      var resolved = false;
+      if (existingId != null) {
+        var path = row.signalPath;
+        if (path == null) {
+          match = variableOf(row);
+          resolved = true;
+          path = match?.fullPath ?? row.signalRef ?? row.id;
+        }
+        if (_registry.byId(existingId)!.path == path) continue;
+        _registry.remove(existingId);
+      }
+      if (!resolved) match = variableOf(row);
+      _registry.register(
+        row.id,
+        match?.name ?? row.displayName ?? row.signalRef ?? row.id,
+        row.signalPath ?? match?.fullPath ?? row.signalRef ?? row.id,
+        type: _kTypeVariable,
+      );
+    }
+    for (final name in markers.keys) {
+      final ref = '$_kMarkerRefPrefix$name';
+      if (_registry.idFor(ref) == null) {
+        _registry.register(ref, name, ref, type: _kTypeMarker);
+      }
+    }
   }
 }

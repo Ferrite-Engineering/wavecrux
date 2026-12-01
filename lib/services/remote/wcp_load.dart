@@ -21,10 +21,14 @@ extension _WcpLoad on RemoteControlNotifier {
     }
     if (SessionService.isSessionFilePath(source)) {
       final waveform = await _loadSession(source);
+      // A session brings its rows' saved ids, which can be ids the registry
+      // already gave to another session's rows.
+      _syncRegistryWithDisplayedState(_activeTab);
       _server?.broadcastEvent('waveforms_loaded', {'source': waveform});
       return null;
     }
     await _loadWaveform(source);
+    _syncRegistryWithDisplayedState(_activeTab);
     _server?.broadcastEvent('waveforms_loaded', {'source': source});
     return null;
   }

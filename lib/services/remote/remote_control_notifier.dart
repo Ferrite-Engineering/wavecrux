@@ -49,6 +49,7 @@ part 'remote_control_notifier.g.dart';
 part 'wcp_decoders.dart';
 part 'wcp_displayed_items.dart';
 part 'wcp_load.dart';
+part 'wcp_tabs.dart';
 part 'wcp_transitions.dart';
 
 /// The same logger the WCP server reports its own faults on.
@@ -269,32 +270,8 @@ class RemoteControlNotifier extends _$RemoteControlNotifier {
   }
 
   // ── handlers ───────────────────────────────────────────────────────────────
-  // `load` is in wcp_load.dart; the decoder commands in wcp_decoders.dart.
-
-  /// Throws unless a viewport command on [tab] can take effect: a waveform
-  /// must be loaded and laid out in a pane. Without this the command would be
-  /// acknowledged and change nothing.
-  ///
-  /// The canvas initialises the time mapper a frame or more after the source
-  /// arrives, so a command sent straight after `load` waits a bounded moment
-  /// for it before giving up.
-  Future<void> _requireViewport(ProviderContainer tab) async {
-    if (tab.read(waveformSourceProvider).value == null) {
-      throw const WcpException('No waveform file loaded', code: 5);
-    }
-    final deadline = DateTime.now().add(const Duration(seconds: 2));
-    bool laidOut() => tab.read(timeMapperProvider.notifier).isLaidOut;
-    while (!laidOut() && DateTime.now().isBefore(deadline)) {
-      await Future<void>.delayed(const Duration(milliseconds: 16));
-    }
-    if (!laidOut()) {
-      throw const WcpException(
-        'The waveform is not displayed in a pane yet, so the viewport '
-        'cannot change',
-        code: 5,
-      );
-    }
-  }
+  // `load` is in wcp_load.dart; the decoder commands in wcp_decoders.dart;
+  // the tab list and the viewport wait in wcp_tabs.dart.
 
   /// Re-reads the current file and keeps the view: displayed items, cursors,
   /// markers and zoom survive, each item resolved against the reloaded
@@ -317,8 +294,10 @@ class RemoteControlNotifier extends _$RemoteControlNotifier {
   }
 
   Future<Map<String, dynamic>?> _handleClear() async {
-    _activeTab.read(signalGroupsProvider.notifier).clear();
+    final tab = _activeTab;
+    tab.read(signalGroupsProvider.notifier).clear();
     _registry.clear();
+    _syncRegistryWithDisplayedState(tab);
     return null;
   }
 
@@ -466,52 +445,9 @@ class RemoteControlNotifier extends _$RemoteControlNotifier {
     return {'items': _registry.allItems.map(_itemToJson).toList()};
   }
 
-  /// Reconciles the item registry with the tab's real displayed state so
-  /// `get_item_list` enumerates what the user actually sees: signals added
-  /// through the UI receive ids on first enumeration, and registry entries
-  /// whose signal or marker is no longer displayed are dropped. Ids stay
-  /// monotonic and are never reused, so a removed-then-re-added item gets a
-  /// fresh id.
-  void _syncRegistryWithDisplayedState(ProviderContainer tab) {
-    final rows = _signalEntries(tab.read(signalGroupsProvider).entries);
-    final markers = tab.read(markerStateProvider).markers;
-    final live = <String>{
-      for (final row in rows) row.id,
-      for (final name in markers.keys) '$_kMarkerRefPrefix$name',
-    };
-    for (final item in _registry.allItems) {
-      if (!live.contains(item.key)) _registry.remove(item.id);
-    }
-
-    final source = tab.read(waveformSourceProvider).value;
-    List<Variable>? allVars;
-    for (final row in rows) {
-      if (_registry.idFor(row.id) != null) continue;
-      final ref = row.signalRef;
-      allVars ??=
-          source?.findVariables(const SignalFilter()) ?? const <Variable>[];
-      Variable? match;
-      for (final v in allVars) {
-        if (v.signalRef == ref) {
-          match = v;
-          break;
-        }
-      }
-      _registry.register(
-        row.id,
-        match?.name ?? row.displayName ?? ref ?? row.id,
-        match?.fullPath ?? row.signalPath ?? ref ?? row.id,
-        type: _kTypeVariable,
-      );
-    }
-    for (final name in markers.keys) {
-      final ref = '$_kMarkerRefPrefix$name';
-      if (_registry.idFor(ref) == null) {
-        _registry.register(ref, name, ref, type: _kTypeMarker);
-      }
-    }
-  }
-
+  /// `get_item_info`: the registry is synced first, so an id whose row now
+  /// shows another signal (a session opened over another) is not answered
+  /// with the old signal's name.
   Future<Map<String, dynamic>?> _handleGetItemInfo(
     Map<String, dynamic> data,
   ) async {
@@ -519,6 +455,7 @@ class RemoteControlNotifier extends _$RemoteControlNotifier {
     if (rawIds is! List) {
       throw const WcpException('"ids" must be a list', code: 3);
     }
+    _syncRegistryWithDisplayedState(_activeTab);
     final ids = rawIds.whereType<int>().toList();
     final items = <Map<String, dynamic>>[];
     for (final id in ids) {
@@ -862,6 +799,7 @@ class RemoteControlNotifier extends _$RemoteControlNotifier {
       'pan_offset_ticks': mapper.panOffsetTicks,
       'signal_count': group.signalCount,
       'signals': refs,
+      'tabs': _tabsJson(),
     };
   }
 

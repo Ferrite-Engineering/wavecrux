@@ -87,6 +87,16 @@ is lower, and each signal cut short gives `next_from`. From a terminal:
 tab with its signals, colors and decoders, as File > Open File… does. A file it
 refuses is an error reply, and the tab keeps what it showed.
 
+Commands act on the active tab. `wavecrux.getState` lists every tab under
+`tabs`, each with its `tab_id`, `pane_id`, `file` and whether it is `active`;
+pass a `tab_id` to `wavecrux.setActiveTab` to make it the active one. A
+viewport command sent straight after (`set_viewport_range`,
+`set_viewport_to`, `zoom_to_fit`) waits up to two seconds for that tab to open
+its file and draw it; "No waveform file loaded" then means the tab has no
+file, its file did not open, or it took longer. Item ids describe the rows on
+screen: after a session is opened over another, ask `get_item_list` again,
+since an id of the earlier session's rows is no longer found (error code 6).
+
 A script can decode a bus and read the result as data, in the active tab:
 
 | Command | Takes | Returns |
