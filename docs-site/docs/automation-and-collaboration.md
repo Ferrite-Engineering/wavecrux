@@ -40,9 +40,9 @@ Broadcast events follow whichever envelope the connection most recently latched 
 
 Legacy-dialect error `code` values: `1` parse error, `2` unknown command, `3` invalid argument, `4` internal error, `5` precondition not met (for example, no file loaded), `6` item not found. Spec-envelope errors name the failure in the `error` field instead.
 
-All times are integer tick counts in the loaded trace's timescale. Commands act on the active pane's active tab; use `wavecrux.setActiveTab` to retarget first when several tabs are open.
+All times are integer tick counts in the loaded trace's timescale. Commands act on the active pane's active tab; use `wavecrux.setActiveTab` to retarget first when several tabs are open. From 2.0, `wavecrux.getState` lists the tabs with the `tab_id` it takes.
 
-From 1.1, the viewport commands (`set_viewport_range`, `set_viewport_to`, `zoom_to_fit`) return an error rather than an acknowledgment when they cannot take effect: when no waveform is loaded, or when the waveform is not yet displayed in a pane. A command sent straight after `load` waits briefly for the pane to lay the file out.
+From 1.1, the viewport commands (`set_viewport_range`, `set_viewport_to`, `zoom_to_fit`) return an error rather than an acknowledgment when they cannot take effect: when no waveform is loaded, or when the waveform is not yet displayed in a pane. A command sent straight after `load` waits briefly for the pane to lay the file out. From 2.0, a command sent straight after `wavecrux.setActiveTab` also waits, up to two seconds in all, for that tab to open its file (a tab restored with the workspace opens it when first shown); "No waveform file loaded" then means the tab has no file, its file did not open, or it took longer.
 
 ### Base commands { #wcp-base-commands }
 
@@ -56,7 +56,7 @@ These follow the shared Waveform Control Protocol vocabulary, so a client writte
 | `add_items` | `items[]` (or `paths[]` / `item_path`); `recursive` (opt) | Adds signals (or a scope's signals: its whole subtree when recursive). Returns each item's stable integer `id`; all-or-nothing if any entry fails to resolve. Each displayed row is its own item: from 1.1, adding a signal that is already shown adds a second row with its own `id`. |
 | `remove_items` | `ids[]` | Removes signals by the IDs returned from `add_items`. |
 | `get_item_list` | – | Lists every displayed signal and marker with IDs. |
-| `get_item_info` | `ids[]` | Returns name and path for specific items. |
+| `get_item_info` | `ids[]` | Returns name and path for specific items. From 2.0, an ID always describes the row on screen: after a session is opened over another, the earlier session's IDs are not found (code `6`), and `get_item_list` gives the new ones. |
 | `set_cursor` | `timestamp` | Places the primary cursor at a tick time. |
 | `set_viewport_range` | `start`, `end` | Pans and zooms to show exactly that range. |
 | `set_viewport_to` | `timestamp` | Centers the viewport on a tick time. |
@@ -80,7 +80,7 @@ These are WaveCrux-specific, namespaced under `wavecrux.` They add read-back and
 | `wavecrux.removeDecoder` | `instance` | From 2.0. Removes a decoder from the active tab. |
 | `wavecrux.getTransactions` | `instance`, `start`, `end`; `limit` (opt) | From 2.0. Returns the decoder's transactions that start in `[start, end)` with the columns of the transaction table's export (start, end, label, error and message, fields), up to `limit` (default 200), with `next_from` to continue. |
 | `wavecrux.getHierarchy` | – | Returns the full scope/signal tree (name, path, type, bit width) so a client can discover signals without parsing the file. |
-| `wavecrux.getState` | – | Snapshots the open file, cursor positions, zoom, pan offset, and displayed-signal list. |
+| `wavecrux.getState` | – | Snapshots the open file, cursor positions, zoom, pan offset, and displayed-signal list. From 2.0, `tabs` lists every workspace tab with its `tab_id`, `pane_id`, `file` and whether it is `active`. |
 | `wavecrux.setActiveTab` | `tab_id`; `pane_id` (opt) | Activates a workspace tab so later commands target it; optionally asserts the tab lives in a given pane. |
 
 A decoder command follows your edition as the app does: a Pro decoder below Pro is refused with error code 7 (in the spec envelope, `arguments` holds `licence.tier_required`), and nothing is added.
