@@ -1385,7 +1385,6 @@ void main() {
         await tester.pumpWidget(_buildApp());
         await tester.pumpAndSettle();
         final anchor = tester.element(find.byType(ViewerToolbar));
-        final l10n = L10N.of(anchor);
 
         Actions.invoke(
           anchor,
@@ -1393,11 +1392,7 @@ void main() {
         );
         await tester.pump();
         expect(
-          find.text(
-            l10n.actionRequiresWaveCruxPro(
-              ShortcutAction.debugAdvisorTogglePanel.label(l10n),
-            ),
-          ),
+          find.text('“Toggle Debug Advisor Panel” requires WaveCrux Pro.'),
           findsOneWidget,
         );
         ScaffoldMessenger.of(anchor).removeCurrentSnackBar();
@@ -1408,12 +1403,10 @@ void main() {
           const ShortcutActionIntent(ShortcutAction.convertPcapToVcd),
         );
         await tester.pump();
+        // The menu label is "Convert PCAP to VCD…"; inside the sentence it is
+        // named without the ellipsis.
         expect(
-          find.text(
-            l10n.actionRequiresWaveCruxEnterprise(
-              ShortcutAction.convertPcapToVcd.label(l10n),
-            ),
-          ),
+          find.text('“Convert PCAP to VCD” requires WaveCrux Enterprise.'),
           findsOneWidget,
         );
         expect(tester.takeException(), isNull);

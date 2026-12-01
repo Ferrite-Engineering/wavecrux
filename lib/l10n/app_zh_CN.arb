@@ -4473,11 +4473,6 @@
   "@tierBadgeEduSemantic": {
     "description": "Accessibility / screen reader label expanding the abbreviated EDU edition badge"
   },
-  "eduNoticeStatusLabel": "非商业用途",
-  "eduNoticeTooltipHolder": "{email} 的教育版许可。",
-  "eduNoticeTooltipNoHolder": "教育版许可。",
-  "eduNoticeTooltipTerms": "仅限非商业性质的教学、学习和研究使用。",
-  "eduNoticeTooltipValidUntil": "有效期至 {date}。",
   "upgradeDialogTitle": "需要升级",
   "@upgradeDialogTitle": {
     "description": "Title of the shared upgrade-required dialog shown post-beta when the user activates a Pro/Enterprise action their license tier does not include"
@@ -7302,8 +7297,8 @@
   "transactionTableRowSpokenErrorMessage": "{index}，{decoder}，{start} 到 {end}，{label}，错误：{message}",
   "transactionTableKeyboardHint": "事务列表。上下方向键在事务之间移动，按 Enter 将波形跳转到当前事务。",
   "appearanceThemeLockedByPolicy": "主题由贵组织的策略文件设定，无法在此更改。",
-  "actionRequiresWaveCruxPro": "{action}需要 WaveCrux Pro。",
-  "actionRequiresWaveCruxEnterprise": "{action}需要 WaveCrux Enterprise。",
+  "actionRequiresWaveCruxPro": "“{action}”需要 WaveCrux Pro。",
+  "actionRequiresWaveCruxEnterprise": "“{action}”需要 WaveCrux Enterprise。",
   "cruxProjectLegacyFileName": "此设计清单使用旧文件名 .crux-project，文件选择器会隐藏该文件。请将其重命名为 {fileName}。",
   "cruxProjectAmbiguousDirectory": "{directory} 包含多个设计清单（{candidates}）。每个设计文件夹只保留一个 .crux-project 文件。",
   "cocotbLogTestFilterLabel": "测试",

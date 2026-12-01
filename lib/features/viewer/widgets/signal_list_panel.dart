@@ -11,6 +11,7 @@ import 'package:crux_ide_layout/crux_ide_layout.dart'
         CruxDialogAction,
         CruxDialogActionRole,
         CruxSubmenu,
+        isCruxContextMenuKey,
         showCruxContextMenu,
         showCruxDialog,
         showCruxErrorSnack;
@@ -397,12 +398,10 @@ class SignalListPanel extends ConsumerWidget {
       return KeyEventResult.ignored;
     }
     final key = event.logicalKey;
-    // Shift+F10 and the Menu key open the selected row's context menu: the
-    // keyboard route to the commands right-click reaches.
-    if (isContextMenuKey(
-      key,
-      shiftPressed: HardwareKeyboard.instance.isShiftPressed,
-    )) {
+    // Shift+F10 and the Menu key (with or without Shift) open the selected
+    // row's context menu: the keyboard route to the commands right-click
+    // reaches.
+    if (isCruxContextMenuKey(event)) {
       return _openSelectedRowMenu(context, ref)
           ? KeyEventResult.handled
           : KeyEventResult.ignored;
@@ -421,16 +420,6 @@ class SignalListPanel extends ConsumerWidget {
         ? KeyEventResult.handled
         : KeyEventResult.ignored;
   }
-
-  /// Whether [key] (with [shiftPressed]) is the platform's keyboard request for
-  /// a context menu: Shift+F10 or the Menu key.
-  @visibleForTesting
-  static bool isContextMenuKey(
-    LogicalKeyboardKey key, {
-    required bool shiftPressed,
-  }) =>
-      (key == LogicalKeyboardKey.f10 && shiftPressed) ||
-      key == LogicalKeyboardKey.contextMenu;
 
   /// Opens the context menu of the first selected signal row that is built,
   /// under that row. False when no selected row is on screen.

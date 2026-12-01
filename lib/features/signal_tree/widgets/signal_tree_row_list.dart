@@ -4,6 +4,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:crux_ide_layout/crux_ide_layout.dart' show isCruxContextMenuKey;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -171,8 +172,8 @@ class _SignalTreeRowListState extends ConsumerState<SignalTreeRowList> {
     final alt = keyboard.isAltPressed;
 
     if (!primary && !alt) {
-      if ((shift && key == LogicalKeyboardKey.f10) ||
-          (!shift && key == LogicalKeyboardKey.contextMenu)) {
+      // Shift+F10, or the Menu key with or without Shift.
+      if (isCruxContextMenuKey(event, shiftPressed: shift)) {
         if (event is KeyDownEvent) _openContextMenu(rows, index);
         return KeyEventResult.handled;
       }

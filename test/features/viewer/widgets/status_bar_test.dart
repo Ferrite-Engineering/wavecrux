@@ -646,6 +646,29 @@ void main() {
       expect(chip.onTap, isNotNull);
     });
 
+    testWidgets('is mounted bare and reads the suite notice strings', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _wrap(
+          const StatusBar(),
+          overrides: [
+            licenseStatusProvider.overrideWithValue(status(LicenseTier.edu)),
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final bar = tester.widget<CruxStatusBar>(find.byType(CruxStatusBar));
+      // The chip itself is the trailing child: no product-side Padding, so
+      // the chip's own inset is the only space around it.
+      expect(bar.trailing.last, isA<CruxEduStatusChip>());
+      final chip = bar.trailing.last as CruxEduStatusChip;
+      // No product adapter: the chip picks the locale's set from
+      // crux_license.
+      expect(chip.strings, isNull);
+    });
+
     final silent = <String, CruxLicenseStatus>{
       'open core': CruxLicenseStatus.openCore,
       'Pro': status(LicenseTier.pro),
@@ -678,6 +701,14 @@ void main() {
       expect(find.textContaining('Non-commercial'), findsNothing);
     });
 
+    // The label each locale shows: the values WaveCrux shipped in its own
+    // ARB files before crux_license took them over.
+    const labels = <String, String>{
+      'en': 'Non-commercial use',
+      'zh': '非商业用途',
+      'ja': '非商用利用',
+      'ko': '비상업적 사용',
+    };
     for (final locale in _locales) {
       testWidgets('renders under EDU in $locale without exceptions', (
         tester,
@@ -697,6 +728,10 @@ void main() {
 
         expect(find.byType(EditionBadge), findsOneWidget);
         expect(find.textContaining(email), findsOneWidget);
+        expect(
+          find.text('${labels[locale.languageCode]} · $email'),
+          findsOneWidget,
+        );
         expect(tester.takeException(), isNull);
       });
     }

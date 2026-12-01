@@ -4655,38 +4655,6 @@
   "@tierBadgeEduSemantic": {
     "description": "Accessibility / screen reader label expanding the abbreviated EDU edition badge"
   },
-  "eduNoticeStatusLabel": "Non-commercial use",
-  "@eduNoticeStatusLabel": {
-    "description": "Status-bar text beside the EDU chip while WaveCrux runs on an educational license. The license holder's email address follows it after a middle dot."
-  },
-  "eduNoticeTooltipHolder": "Educational license for {email}.",
-  "@eduNoticeTooltipHolder": {
-    "description": "First sentence of the status-bar EDU chip's tooltip and screen-reader label: whose educational license this is.",
-    "placeholders": {
-      "email": {
-        "type": "String",
-        "example": "student@example.edu"
-      }
-    }
-  },
-  "eduNoticeTooltipNoHolder": "Educational license.",
-  "@eduNoticeTooltipNoHolder": {
-    "description": "First sentence of the status-bar EDU chip's tooltip when the license records no email address."
-  },
-  "eduNoticeTooltipTerms": "For non-commercial teaching, learning and research only.",
-  "@eduNoticeTooltipTerms": {
-    "description": "Second sentence of the status-bar EDU chip's tooltip: the educational license's terms of use."
-  },
-  "eduNoticeTooltipValidUntil": "Valid until {date}.",
-  "@eduNoticeTooltipValidUntil": {
-    "description": "Last sentence of the status-bar EDU chip's tooltip: the license's expiry date (yyyy-MM-dd).",
-    "placeholders": {
-      "date": {
-        "type": "String",
-        "example": "2027-08-02"
-      }
-    }
-  },
   "upgradeDialogTitle": "Upgrade Required",
   "@upgradeDialogTitle": {
     "description": "Title of the upgrade dialog shown when an insufficient tier activates a gated feature. Title Case, tier-neutral: the badge beside it and the body name the tier."
@@ -8421,18 +8389,18 @@
   "@appearanceThemeLockedByPolicy": {
     "description": "Lock note at the top of Settings → Appearance when the organization's policy file locks the theme. The presets, color overrides and theme packs below it are shown but cannot be changed."
   },
-  "actionRequiresWaveCruxPro": "{action} requires WaveCrux Pro.",
+  "actionRequiresWaveCruxPro": "“{action}” requires WaveCrux Pro.",
   "@actionRequiresWaveCruxPro": {
-    "description": "Snackbar shown when a Pro action (shown with its PRO badge) is chosen in a build without the Pro edition. {action} is the action's menu label.",
+    "description": "Snackbar shown when a Pro action (shown with its PRO badge) is chosen in a build without the Pro edition. {action} is the action's menu label in prose, without a trailing ellipsis, in quotation marks.",
     "placeholders": {
       "action": {
         "type": "String"
       }
     }
   },
-  "actionRequiresWaveCruxEnterprise": "{action} requires WaveCrux Enterprise.",
+  "actionRequiresWaveCruxEnterprise": "“{action}” requires WaveCrux Enterprise.",
   "@actionRequiresWaveCruxEnterprise": {
-    "description": "Snackbar shown when an Enterprise action (shown with its ENT badge) is chosen in a build without the Pro edition. {action} is the action's menu label.",
+    "description": "Snackbar shown when an Enterprise action (shown with its ENT badge) is chosen in a build without the Pro edition. {action} is the action's menu label in prose, without a trailing ellipsis, in quotation marks.",
     "placeholders": {
       "action": {
         "type": "String"

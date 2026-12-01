@@ -572,6 +572,20 @@ void main() {
       },
     );
 
+    testWidgets('Shift+Menu opens the menu too (some keyboards send Shift)', (
+      tester,
+    ) async {
+      await _pump(tester);
+      await _tabIntoTree(tester);
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.contextMenu);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Add All in Scope'), findsOneWidget);
+    });
+
     testWidgets('Escape closes the menu and focus returns to the same row', (
       tester,
     ) async {

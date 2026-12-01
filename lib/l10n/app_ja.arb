@@ -4473,11 +4473,6 @@
   "@tierBadgeEduSemantic": {
     "description": "Accessibility / screen reader label expanding the abbreviated EDU edition badge"
   },
-  "eduNoticeStatusLabel": "非商用利用",
-  "eduNoticeTooltipHolder": "{email} の教育用ライセンス。",
-  "eduNoticeTooltipNoHolder": "教育用ライセンス。",
-  "eduNoticeTooltipTerms": "非商用の教育・学習・研究目的でのみ使用できます。",
-  "eduNoticeTooltipValidUntil": "有効期限は {date} です。",
   "upgradeDialogTitle": "アップグレードが必要です",
   "@upgradeDialogTitle": {
     "description": "Title of the shared upgrade-required dialog shown post-beta when the user activates a Pro/Enterprise action their license tier does not include"
@@ -7302,8 +7297,8 @@
   "transactionTableRowSpokenErrorMessage": "{index}、{decoder}、{start} から {end}、{label}、エラー: {message}",
   "transactionTableKeyboardHint": "トランザクション一覧。上下キーでトランザクション間を移動し、Enter で波形を現在のトランザクションへ移動します。",
   "appearanceThemeLockedByPolicy": "テーマは所属組織のポリシーファイルで設定されているため、ここでは変更できません。",
-  "actionRequiresWaveCruxPro": "{action}には WaveCrux Pro が必要です。",
-  "actionRequiresWaveCruxEnterprise": "{action}には WaveCrux Enterprise が必要です。",
+  "actionRequiresWaveCruxPro": "「{action}」には WaveCrux Pro が必要です。",
+  "actionRequiresWaveCruxEnterprise": "「{action}」には WaveCrux Enterprise が必要です。",
   "cruxProjectLegacyFileName": "このデザインマニフェストは旧ファイル名 .crux-project を使用しています。この名前はファイル選択ダイアログに表示されません。{fileName} に名前を変更してください。",
   "cruxProjectAmbiguousDirectory": "{directory} に複数のデザインマニフェスト（{candidates}）があります。デザインフォルダーごとに .crux-project ファイルは 1 つにしてください。",
   "cocotbLogTestFilterLabel": "テスト",

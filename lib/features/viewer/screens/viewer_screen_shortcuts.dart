@@ -78,7 +78,9 @@ extension _ViewerScreenShortcuts on _ViewerScreenState {
     if ((tier == LicenseTier.pro || tier == LicenseTier.enterprise) &&
         !ref.read(paidTierActionsInstalledProvider)) {
       final l10n = L10N.of(context);
-      final label = action.label(l10n);
+      // The menu label in prose: "Convert PCAP to VCD…" names the action
+      // without its ellipsis inside a sentence, as the upgrade dialog does.
+      final label = cruxFeatureNameInProse(action.label(l10n));
       showCruxInfoSnack(
         context,
         tier == LicenseTier.enterprise

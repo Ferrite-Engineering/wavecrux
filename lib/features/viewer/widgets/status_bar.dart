@@ -5,7 +5,6 @@ import 'package:crux_license/crux_license.dart';
 import 'package:crux_status_bar/crux_status_bar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:wavecrux/core/license/wavecrux_edu_notice_strings.dart';
 import 'package:wavecrux/core/license/wavecrux_license_badge_strings.dart';
 import 'package:wavecrux/core/mobile_metrics.dart';
 import 'package:wavecrux/core/providers/status_bar_trailing_widgets_provider.dart';
@@ -338,9 +337,10 @@ class StatusBar extends ConsumerWidget {
         // holder's address. Renders SizedBox.shrink() for every other tier,
         // so open core (whose licenseStatusProvider is always open core) and
         // the paid tiers never see it. A click opens Settings → License.
+        // Mounted bare: the chip owns its inset and reads the locale's
+        // notice strings itself.
         CruxEduStatusChip(
           onTap: openLicenseSettings,
-          strings: WaveCruxEduNoticeStrings(l10n),
           badgeStrings: WaveCruxLicenseBadgeStrings(l10n),
           textStyle: textStyle,
         ),
