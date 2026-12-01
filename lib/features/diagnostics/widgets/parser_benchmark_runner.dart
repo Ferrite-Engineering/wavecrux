@@ -4,6 +4,8 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:crux_theme/crux_theme.dart'
+    show kCruxMonoFontFamily, kCruxMonoFontFamilyFallback;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -211,7 +213,8 @@ class _ErrorCard extends StatelessWidget {
           message,
           style: TextStyle(
             color: Theme.of(context).colorScheme.onErrorContainer,
-            fontFamily: 'monospace',
+            fontFamily: kCruxMonoFontFamily,
+            fontFamilyFallback: kCruxMonoFontFamilyFallback,
             fontSize: 12,
           ),
         ),

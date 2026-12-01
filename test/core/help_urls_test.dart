@@ -37,6 +37,7 @@ void main() {
     'stage': HelpUrls.stage,
     'translateFilters': HelpUrls.translateFilters,
     'remoteApi': HelpUrls.remoteApi,
+    'cxp': HelpUrls.cxp,
     'patternSearch': HelpUrls.patternSearch,
     'diff': HelpUrls.diff,
   };

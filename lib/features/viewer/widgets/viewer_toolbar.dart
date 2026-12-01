@@ -3,6 +3,8 @@
 
 import 'package:crux_cxp_ui/crux_cxp_ui.dart'
     show cruxCxpConnectedPeerCountProvider;
+import 'package:crux_theme/crux_theme.dart'
+    show kCruxMonoFontFamily, kCruxMonoFontFamilyFallback;
 import 'package:crux_toolbar/crux_toolbar.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -285,15 +287,17 @@ class _LiveBadgeState extends State<_LiveBadge>
             children: [
               FadeTransition(
                 opacity: _pulse,
-                child: const Icon(Icons.circle, size: 8, color: Colors.red),
+                // The theme's error role, as for every other alarm color,
+                // so high contrast and light themes keep it legible.
+                child: Icon(Icons.circle, size: 8, color: colorScheme.error),
               ),
               const SizedBox(width: 4),
               Text(
                 l10n.streamingLiveLabel,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.w700,
-                  color: Colors.red,
+                  color: colorScheme.error,
                   letterSpacing: 0.8,
                 ),
               ),
@@ -302,7 +306,8 @@ class _LiveBadgeState extends State<_LiveBadge>
                 elapsed,
                 style: TextStyle(
                   fontSize: 11,
-                  fontFamily: 'monospace',
+                  fontFamily: kCruxMonoFontFamily,
+                  fontFamilyFallback: kCruxMonoFontFamilyFallback,
                   color: colorScheme.onSurface.withValues(alpha: 0.7),
                 ),
               ),

@@ -664,7 +664,7 @@ void main() {
         expect(
           find.descendant(
             of: drawer,
-            matching: find.text('Failed to load waveform'),
+            matching: find.text('Could not load waveform'),
           ),
           findsOneWidget,
           reason: 'phone signal-tree drawer must resolve the active tab scope',
@@ -1532,7 +1532,7 @@ void main() {
       await tester.pumpAndSettle();
       // Error text appears in center pane + status bar; verify at least one.
       expect(
-        find.textContaining('Failed to load waveform'),
+        find.textContaining('Could not load waveform'),
         findsAtLeastNWidgets(1),
       );
       // No retry button: with one parser per platform any load failure is

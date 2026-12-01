@@ -5,6 +5,8 @@ import 'dart:io';
 
 import 'package:crux_a11y/crux_a11y.dart';
 import 'package:crux_ide_layout/crux_ide_layout.dart';
+import 'package:crux_theme/crux_theme.dart'
+    show kCruxMonoFontFamily, kCruxMonoFontFamilyFallback;
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
@@ -381,7 +383,8 @@ class _DirectoriesSection extends ConsumerWidget {
                   child: Text(
                     dir,
                     style: theme.textTheme.bodySmall?.copyWith(
-                      fontFamily: 'monospace',
+                      fontFamily: kCruxMonoFontFamily,
+                      fontFamilyFallback: kCruxMonoFontFamilyFallback,
                     ),
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -450,7 +453,8 @@ class _PluginRow extends ConsumerWidget {
                   Text(
                     info.filePath,
                     style: theme.textTheme.bodySmall?.copyWith(
-                      fontFamily: 'monospace',
+                      fontFamily: kCruxMonoFontFamily,
+                      fontFamilyFallback: kCruxMonoFontFamilyFallback,
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
                     overflow: TextOverflow.ellipsis,
@@ -614,7 +618,8 @@ class _StatusChip extends StatelessWidget {
           Text(
             l10n.decoderPluginsAbiVersion(major, minor),
             style: theme.textTheme.bodySmall?.copyWith(
-              fontFamily: 'monospace',
+              fontFamily: kCruxMonoFontFamily,
+              fontFamilyFallback: kCruxMonoFontFamilyFallback,
               color: theme.colorScheme.onSurfaceVariant,
             ),
           ),

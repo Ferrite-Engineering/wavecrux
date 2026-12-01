@@ -827,6 +827,18 @@ class _CxpControlsBlock extends ConsumerWidget {
           wrapControls: (context, controls) =>
               CruxPolicyLock(source: cxpAllowed.source, child: controls),
         ),
+        // The same help link the Remote Control section carries, as every
+        // other product's CXP section has one.
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: HelpLink(
+              url: HelpUrls.cxp,
+              tooltip: L10N.of(context).helpLinkLearnMore,
+            ),
+          ),
+        ),
       ],
     );
   }

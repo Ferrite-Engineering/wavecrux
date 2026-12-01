@@ -46,46 +46,25 @@ Future<List<Override>> wavecruxCxpOverrides() async {
     cruxCxpAttentionRequesterProvider.overrideWithValue(
       () => unawaited(requestUserAttention()),
     ),
-    // A directed cross-probe hands the foreground to the target. The native
-    // side is the runner's `crux_window_chrome/foreground` channel; read
-    // through the settable global at each call, so a test can swap it.
-    if (cruxCxpDesktopHost())
-      cruxCxpForegroundHandoffProvider.overrideWithValue(
-        CruxCxpForegroundHandoff(
-          yieldTo: (processId) =>
-              windowForegroundHandoff.yieldForegroundTo(processId),
-          take: (token) => windowForegroundHandoff.takeForeground(token),
-        ),
-      ),
+    // A directed cross-probe hands the foreground to the target, through the
+    // runner's `crux_window_chrome/foreground` channel (crux_cxp_ui's shared
+    // adapter; null off the desktop).
+    cruxCxpForegroundHandoffProvider.overrideWith(
+      (ref) => cruxCxpDesktopForegroundHandoff(),
+    ),
     cruxCxpServerPolicyProvider.overrideWith((ref) {
       final policy = ref.watch(cruxPolicyProvider).document;
       return ({required bool userEnabled}) =>
           resolveCxpServerPolicy(policy, userSetting: userEnabled).value;
     }),
+    // One funnel step per send that left this process (crux_cxp_ui's shared
+    // observer).
     crossProbeSendObserverProvider.overrideWith(
-      (ref) => (record) {
-        // Only a send that left this process is a cross-probe; a gate that
-        // refused, an empty selection, a server that is off and an empty peer
-        // list never reached a peer.
-        final kind = record.outcome.kind;
-        if (kind == CrossProbeOutcomeKind.denied ||
-            kind == CrossProbeOutcomeKind.nothingSelected ||
-            kind == CrossProbeOutcomeKind.serverOff ||
-            kind == CrossProbeOutcomeKind.noPeers) {
-          return;
-        }
-        ref
+      (ref) => cruxCxpCrossProbeSendObserver(
+        (name, properties) => ref
             .read(telemetryServiceProvider)
-            .record(
-              TelemetryEvent(
-                'cxp.crossprobe',
-                properties: <String, Object?>{
-                  'direction': 'outbound',
-                  'honored': kind == CrossProbeOutcomeKind.sent,
-                },
-              ),
-            );
-      },
+            .record(TelemetryEvent(name, properties: properties)),
+      ),
     ),
   ];
 }

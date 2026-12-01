@@ -41,7 +41,7 @@
   "@emptyCanvasDocsHint": {
     "description": "Helper text at the bottom of the empty-canvas state pointing to the documentation site"
   },
-  "emptyCanvasSuiteFooter": "EDACrux 제품군의 일원 — edacrux.app",
+  "emptyCanvasSuiteFooter": "EDACrux 제품군의 일원: edacrux.app",
   "@emptyCanvasSuiteFooter": {
     "description": "Suite-membership line at the foot of the empty-canvas (welcome) screen. The whole line is a link to the EDACrux suite site. \"edacrux.app\" must appear verbatim — the widget splits the sentence around it to underline the domain — but a translation that drops it still renders and is still followable, just without an underlined segment. \"EDACrux\" is one word and is never translated."
   },
@@ -667,7 +667,7 @@
       }
     }
   },
-  "signalTreeCopyPath": "신호 경로 복사",
+  "signalTreeCopyPath": "경로 복사",
   "@signalTreeCopyPath": {
     "description": "Context-menu item that copies the full hierarchical path of the signal to the clipboard"
   },
@@ -822,7 +822,7 @@
   "annotationsPanelExpandAction": "캔버스에서 펼치기",
   "annotationsPanelSetTimeAction": "앵커 시간 설정…",
   "annotationsPanelSetTimeHint": "시간(틱)",
-  "annotationsPanelSetTimeClamped": "트레이스 범위를 벗어났습니다 — 대신 {tick}에 고정했습니다",
+  "annotationsPanelSetTimeClamped": "트레이스 범위를 벗어났습니다: 대신 {tick}에 고정했습니다",
   "annotationsPanelDeleteAction": "삭제",
   "annotationsPanelNotInFileEdit": "해당 신호가 이 파일에 없어 메모를 편집할 레인이 없습니다",
   "annotationsPanelEmpty": "아직 주석이 없습니다. 신호 레인을 Option+클릭하여 추가하세요.",
@@ -833,7 +833,7 @@
   "@annotationsPanelSearchHint": {
     "description": "Placeholder in the annotation filter field."
   },
-  "annotationsPanelDriftedExplanation": "주황색은 메모를 작성할 당시와 신호 값이 달라졌음을 뜻합니다 — 그 아래에서 설계가 바뀌었습니다.",
+  "annotationsPanelDriftedExplanation": "주황색은 메모를 작성할 당시와 신호 값이 달라졌음을 뜻합니다: 그 아래에서 설계가 바뀌었습니다.",
   "annotationsPanelDriftedOnly": "변경된 항목만",
   "@annotationsPanelDriftedOnly": {
     "description": "Filter chip restricting the list to annotations whose signal changed since the note was written."
@@ -896,7 +896,7 @@
   "annotationLayerDeleteTooltip": "이 레이어와 메모 삭제",
   "annotationLayerDeletedToast": "레이어를 삭제했습니다",
   "annotationDuplicateAsMine": "내 메모로 복제",
-  "annotationReadOnlyAttribution": "세션에서 가져온 메모 — 숨기기·삭제·복제는 되지만 문구는 작성자의 것입니다",
+  "annotationReadOnlyAttribution": "세션에서 가져온 메모: 숨기기·삭제·복제는 되지만 문구는 작성자의 것입니다",
   "shortcutActionAddAnnotationAtCursor": "커서 위치에 메모 추가",
   "shortcutActionToggleAnnotationsVisible": "메모 표시",
   "shortcutActionToggleAnnotationsPanel": "메모 패널",
@@ -1034,7 +1034,7 @@
   "@packDisclosureTimeRangeLabel": {
     "description": "Section label for the time window a share pack carries."
   },
-  "packDisclosureTimeRangeAnnotated": "{start} ~ {end} — 주석이 있는 구간과 앞뒤 맥락",
+  "packDisclosureTimeRangeAnnotated": "{start} ~ {end}: 주석이 있는 구간과 앞뒤 맥락",
   "@packDisclosureTimeRangeAnnotated": {
     "description": "Time window of a share pack when it was derived from the annotated span. start and end are formatted times.",
     "placeholders": {
@@ -1046,7 +1046,7 @@
       }
     }
   },
-  "packDisclosureTimeRangeViewport": "{start} ~ {end} — 아직 주석이 없어 표시 중인 범위",
+  "packDisclosureTimeRangeViewport": "{start} ~ {end}: 아직 주석이 없어 표시 중인 범위",
   "@packDisclosureTimeRangeViewport": {
     "description": "Time window of a share pack when nothing is annotated and the visible range was used instead. start and end are formatted times.",
     "placeholders": {
@@ -1071,7 +1071,7 @@
   "@packDisclosureAuthorsLabel": {
     "description": "Section label for the author names embedded in the annotations a share pack carries."
   },
-  "packDisclosureAuthorsNone": "없음 — 이 주석에는 작성자 이름이 없습니다",
+  "packDisclosureAuthorsNone": "없음: 이 주석에는 작성자 이름이 없습니다",
   "@packDisclosureAuthorsNone": {
     "description": "Shown in place of the author list when no annotation carries an author name."
   },
@@ -1557,7 +1557,7 @@
   "@signalListCopyValue": {
     "description": "Context-menu item on a signal row in the signal list that copies the current value to clipboard"
   },
-  "signalListCopyPath": "전체 경로 복사",
+  "signalListCopyPath": "경로 복사",
   "@signalListCopyPath": {
     "description": "Context-menu item on a signal row in the signal list that copies the signal's full hierarchical path to clipboard"
   },
@@ -2053,7 +2053,7 @@
   "@stageBoardAutoBindTitle": {
     "description": "Title of the board auto-bind preview dialog"
   },
-  "stageBoardAutoBindEmpty": "파형이 로드되지 않았습니다 — 파일을 열어 자동 바인딩을 활성화하세요.",
+  "stageBoardAutoBindEmpty": "파형이 로드되지 않았습니다. 파일을 열어 자동 바인딩을 활성화하세요.",
   "@stageBoardAutoBindEmpty": {
     "description": "Empty-state message in the board auto-bind dialog when no waveform is loaded"
   },
@@ -2172,7 +2172,7 @@
   "@processFilterPickerTitle": {
     "description": "Title for the native file picker dialog used to choose the executable for a GTKWave-compatible process filter"
   },
-  "processFilterSandboxError": "샌드박스 빌드에서는 프로세스 필터를 사용할 수 없습니다. 대신 ‘번역 필터 지정…’ 기능을 사용하여 .txt 파일을 선택하세요—정적 필터는 샌드박스 내에서 작동합니다.",
+  "processFilterSandboxError": "샌드박스 빌드에서는 프로세스 필터를 사용할 수 없습니다. 대신 ‘번역 필터 지정…’ 기능을 사용하여 .txt 파일을 선택하세요. 정적 필터는 샌드박스 내에서 작동합니다.",
   "@processFilterSandboxError": {
     "description": "Error shown when the macOS app sandbox blocks the process filter from launching. Directs users to the static translate filter alternative."
   },
@@ -2394,7 +2394,7 @@
   "@decoderConfigAutoBindButtonTooltip": {
     "description": "Tooltip on the auto-bind button explaining what the algorithm uses to pick candidate signals"
   },
-  "decoderAutoBindPreviewTitle": "{decoderName} — 자동 바인딩 미리보기",
+  "decoderAutoBindPreviewTitle": "{decoderName}: 자동 바인딩 미리보기",
   "@decoderAutoBindPreviewTitle": {
     "description": "Title for the auto-bind preview dialog; decoderName is the decoder display name e.g. AXI4-Lite",
     "placeholders": {
@@ -3358,7 +3358,7 @@
   "@largeFileWarningLoadAnyway": {
     "description": "Button label in the large-file warning dialog that proceeds with loading despite the size warning"
   },
-  "memoryPressureWarningSnackbar": "메모리 사용량이 높습니다 — 유휴 신호 {count, plural, =1{1개} other{{count}개}}를 언로드했습니다",
+  "memoryPressureWarningSnackbar": "메모리 사용량이 높습니다: 유휴 신호 {count, plural, =1{1개} other{{count}개}}를 언로드했습니다",
   "@memoryPressureWarningSnackbar": {
     "description": "SnackBar message shown when the memory guard unloads idle signals due to high RSS on mobile",
     "placeholders": {
@@ -3367,7 +3367,7 @@
       }
     }
   },
-  "memoryPressureOsWarningSnackbar": "시스템 메모리 경고 — 유휴 신호 데이터를 해제했습니다",
+  "memoryPressureOsWarningSnackbar": "시스템 메모리 경고: 유휴 신호 데이터를 해제했습니다",
   "@memoryPressureOsWarningSnackbar": {
     "description": "SnackBar message shown when the OS fires a memory-pressure callback and the guard unloads signals"
   },
@@ -3720,11 +3720,11 @@
   "@stageArtyA7TrademarkDisclaimer": {
     "description": "Trademark disclaimer surfaced via the Arty A7 board widget's info-icon tooltip"
   },
-  "stageRgbLedProUpgradeHint": "RGB LED 위치 — Open Core에서는 단일 채널만 렌더링합니다. 전체 RGB 렌더링은 Pro 업그레이드가 필요합니다.",
+  "stageRgbLedProUpgradeHint": "RGB LED 위치: Open Core에서는 단일 채널만 렌더링합니다. 전체 RGB 렌더링은 Pro 업그레이드가 필요합니다.",
   "@stageRgbLedProUpgradeHint": {
     "description": "Discoverable hint shown on the bindings-pane row for an RGB-capable LED slot in an Open Core board widget. Surfaces the Pro upgrade for full RGB rendering."
   },
-  "stageRgbLedChannelNote": "RGB LED 위치 — 단일 색상 채널만 렌더링합니다.",
+  "stageRgbLedChannelNote": "RGB LED 위치: 단일 색상 채널만 렌더링합니다.",
   "@stageRgbLedChannelNote": {
     "description": "Neutral variant of stageRgbLedProUpgradeHint used on iOS/Android. States the same behavior without the 'Open Core ... only' framing or the external upgrade call-to-action, both of which read as an unfinished feature plus an outside purchase link under App Store review guidelines 2.2 and 3.1.1."
   },
@@ -3885,7 +3885,7 @@
       }
     }
   },
-  "rtlGenerateWarningsNotice": "{count, plural, =1{경고 1개와 함께 생성됨} other{경고 {count}개와 함께 생성됨}} — 일부 신호가 매핑되지 않았을 수 있습니다.",
+  "rtlGenerateWarningsNotice": "{count, plural, =1{경고 1개와 함께 생성됨} other{경고 {count}개와 함께 생성됨}}. 일부 신호가 매핑되지 않았을 수 있습니다.",
   "@rtlGenerateWarningsNotice": {
     "description": "SnackBar message when generation succeeded but produced warnings",
     "placeholders": {
@@ -3947,7 +3947,7 @@
       }
     }
   },
-  "rtlImportAstWarningsNotice": "{count, plural, =1{경고 1개와 함께 가져옴} other{경고 {count}개와 함께 가져옴}} — 일부 신호가 매핑되지 않았을 수 있습니다.",
+  "rtlImportAstWarningsNotice": "{count, plural, =1{경고 1개와 함께 가져옴} other{경고 {count}개와 함께 가져옴}}. 일부 신호가 매핑되지 않았을 수 있습니다.",
   "@rtlImportAstWarningsNotice": {
     "description": "SnackBar message when the Verilator AST import succeeded but produced warnings",
     "placeholders": {
@@ -4298,7 +4298,7 @@
   "@actionRequiresMultiPane": {
     "description": "Hint shown when a keyboard shortcut fires for an action that requires a split view (e.g. Close Pane, Focus Other Pane) while only one pane is open."
   },
-  "actionRequiresZoomOutRoom": "전체 트레이스가 이미 표시되어 있습니다 — 더 축소할 수 없습니다.",
+  "actionRequiresZoomOutRoom": "전체 트레이스가 이미 표시되어 있습니다: 더 축소할 수 없습니다.",
   "@actionRequiresZoomOutRoom": {
     "description": "Hint shown when Zoom Out fires while the viewport already shows the entire trace — the most zoomed-out state there is."
   },
@@ -4457,8 +4457,8 @@
   "@tierBadgeEnterpriseSemantic": {
     "description": "Accessibility / screen reader label expanding the abbreviated ENT tier badge"
   },
-  "editionMenuLine": "{edition} 에디션 — {identity}",
-  "editionMenuLineOrganization": "{edition} 에디션 — 조직에서 라이선스를 부여함",
+  "editionMenuLine": "{edition} 에디션: {identity}",
+  "editionMenuLineOrganization": "{edition} 에디션: 조직에서 라이선스를 부여함",
   "editionNameEducational": "교육용",
   "editionNamePro": "Pro",
   "editionNameEnterprise": "Enterprise",
@@ -6348,7 +6348,7 @@
   "@tachometerNoFile": {
     "description": "Placeholder shown when no waveform file is loaded so there are no signal samples to feed the tachometer."
   },
-  "tachometerAssetMissing": "타코미터 자산을 사용할 수 없습니다. .riv 파일이 아직 작성되지 않았습니다 — assets/stage/widgets/rive/README.md를 참조하세요.",
+  "tachometerAssetMissing": "타코미터 자산을 사용할 수 없습니다. .riv 파일이 아직 작성되지 않았습니다. assets/stage/widgets/rive/README.md를 참조하세요.",
   "@tachometerAssetMissing": {
     "description": "Placeholder shown when the bundled tachometer.riv file cannot be loaded or is empty (the placeholder shipped before a designer authors the artboard in the Rive editor)."
   },
@@ -6680,11 +6680,11 @@
   "@issueReporterPrivacyNotice": {
     "description": "Privacy callout in the Beta Issue Reporter explaining that data categories can be toggled off."
   },
-  "issueReporterOpenedToast": "GitHub 이슈가 열렸습니다 — 클립보드에서 본문에 붙여넣은 다음 스크린샷을 끌어다 놓으세요.",
+  "issueReporterOpenedToast": "GitHub 이슈가 열렸습니다. 클립보드에서 본문에 붙여넣은 다음 스크린샷을 끌어다 놓으세요.",
   "@issueReporterOpenedToast": {
     "description": "Snackbar shown after submitting an issue report, instructing the user to paste the body and attach the screenshot."
   },
-  "issueReporterOpenedToastPrefilled": "진단 정보가 미리 입력된 상태로 GitHub 이슈가 열렸습니다 — 캡처한 스크린샷이 있으면 끌어다 놓으세요.",
+  "issueReporterOpenedToastPrefilled": "진단 정보가 미리 입력된 상태로 GitHub 이슈가 열렸습니다. 캡처한 스크린샷이 있으면 끌어다 놓으세요.",
   "@issueReporterOpenedToastPrefilled": {
     "description": "Snackbar shown after submitting an issue report when the diagnostic body was pre-filled into the GitHub URL (no manual paste needed); the screenshot, if any, must still be dragged in."
   },
@@ -6700,7 +6700,7 @@
   "@issueReporterCategoryAppEnvDescription": {
     "description": "Summary of what the App and Environment category contributes to the report."
   },
-  "issueReporterCategorySessionDescription": "개수와 형식 이름만 — 파일 경로나 파일 내용은 포함되지 않습니다.",
+  "issueReporterCategorySessionDescription": "개수와 형식 이름만 (파일 경로나 파일 내용은 포함되지 않습니다).",
   "@issueReporterCategorySessionDescription": {
     "description": "Summary of what the Session State category contributes to the report."
   },
@@ -7067,7 +7067,7 @@
   "riscvCommitLoading": "RVFI 채널 로드 중…",
   "riscvCommitMissingRequired": "{channels}을(를) 바인딩하세요. 이 채널이 없으면 리타이어를 재구성할 수 없습니다.",
   "riscvCommitBoundChannels": "RVFI 채널 {total}개 중 {bound}개 바인딩됨",
-  "riscvCommitReducedBanner": "축소된 바인딩 세트 — {missing}이(가) 바인딩되지 않았습니다. 아래 뷰는 트레이스에 실제로 있는 정보만 표시하며 추정하지 않습니다.",
+  "riscvCommitReducedBanner": "축소된 바인딩 세트: {missing}이(가) 바인딩되지 않았습니다. 아래 뷰는 트레이스에 실제로 있는 정보만 표시하며 추정하지 않습니다.",
   "riscvCommitNoRetirements": "이 트레이스에서 관측된 리타이어가 없습니다.",
   "riscvCommitLogEmpty": "커서 위치 또는 그 이전에 리타이어된 명령이 없습니다.",
   "riscvCommitColumnOrder": "순서",
@@ -7157,7 +7157,7 @@
   "pipelineColumnInstruction": "명령",
   "pipelineRowUnlabelled": "명령 {id}",
   "pipelineCellTooltip": "{stage} · 사이클 {cycle}",
-  "pipelineCellMismatchTooltip": "{stage} · 사이클 {cycle} — 여기서는 트레이스가 트래커 모델과 모순됩니다. 이 셀은 트레이스를 따릅니다.",
+  "pipelineCellMismatchTooltip": "{stage} · 사이클 {cycle}: 여기서는 트레이스가 트래커 모델과 모순됩니다. 이 셀은 트레이스를 따릅니다.",
   "pipelineLowConfidenceBanner": "신뢰할 수 없음: {source} 추적이 {count, plural, =1{1개 셀} other{{count}개 셀}}에서 트레이스와 모순되었습니다. 아래는 트레이스가 말하는 내용일 뿐 재구성된 파이프라인이 아니므로 사실로 읽지 마십시오.",
   "pipelineDegradedBanner": "{source} 추적이 {count, plural, =1{1건의 모호성} other{{count}건의 모호성}}을 관례에 따라 해결했습니다. 일부 셀은 표시된 것과 다른 명령에 속할 수 있습니다.",
   "telemetryConsentTitle": "WaveCrux 개선에 참여하기",
@@ -7279,7 +7279,7 @@
   "settingsTelemetryInstallationIdCopied": "설치 ID가 복사되었습니다.",
   "settingsTelemetryInstallationIdNone": "설치 ID가 없습니다. 사용 통계 전송을 켤 때만 생성됩니다.",
   "decoderPluginStatusNotAllowlisted": "미승인",
-  "decoderPluginNotAllowlistedHelp": "조직의 정책은 승인된 플러그인을 콘텐츠 해시로 나열하며 이 파일은 포함되어 있지 않습니다. 여기서는 활성화할 수 없습니다 — 정책 파일 담당자에게 문의하세요.",
+  "decoderPluginNotAllowlistedHelp": "조직의 정책은 승인된 플러그인을 콘텐츠 해시로 나열하며 이 파일은 포함되어 있지 않습니다. 여기서는 활성화할 수 없습니다. 정책 파일 담당자에게 문의하세요.",
   "settingsShortcutsKeyboardHint": "위아래 화살표 키로 단축키 사이를 이동합니다. Enter는 변경, Delete는 제거, Shift+Delete는 기본값으로 복원합니다.",
   "settingsShortcutNotBoundSpoken": "단축키 없음",
   "a11yWaveformOpened": "{fileName}을(를) 열었습니다",

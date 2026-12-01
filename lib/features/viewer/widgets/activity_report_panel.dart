@@ -5,6 +5,8 @@ import 'dart:convert' show utf8;
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:crux_theme/crux_theme.dart'
+    show kCruxMonoFontFamily, kCruxMonoFontFamilyFallback;
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -508,12 +510,8 @@ class _SignalRow extends StatelessWidget {
                       : activity.signalPath,
                   style: TextStyle(
                     fontSize: 11,
-                    fontFamily: 'JetBrainsMono',
-                    fontFamilyFallback: const [
-                      'FiraCode',
-                      'Courier New',
-                      'monospace',
-                    ],
+                    fontFamily: kCruxMonoFontFamily,
+                    fontFamilyFallback: kCruxMonoFontFamilyFallback,
                     color: colorScheme.onSurface,
                   ),
                   overflow: TextOverflow.ellipsis,
@@ -541,7 +539,8 @@ class _SignalRow extends StatelessWidget {
                 _formatToggleRate(activity.toggleRate, timescale),
                 style: TextStyle(
                   fontSize: 11,
-                  fontFamily: 'monospace',
+                  fontFamily: kCruxMonoFontFamily,
+                  fontFamilyFallback: kCruxMonoFontFamilyFallback,
                   color: colorScheme.onSurface,
                 ),
               ),
@@ -572,7 +571,8 @@ class _SignalRow extends StatelessWidget {
                 freq,
                 style: TextStyle(
                   fontSize: 11,
-                  fontFamily: 'monospace',
+                  fontFamily: kCruxMonoFontFamily,
+                  fontFamilyFallback: kCruxMonoFontFamilyFallback,
                   color: activity.isClockCandidate
                       ? colorScheme.tertiary
                       : colorScheme.onSurfaceVariant,
@@ -589,7 +589,8 @@ class _SignalRow extends StatelessWidget {
                 dc,
                 style: TextStyle(
                   fontSize: 11,
-                  fontFamily: 'monospace',
+                  fontFamily: kCruxMonoFontFamily,
+                  fontFamilyFallback: kCruxMonoFontFamilyFallback,
                   color: colorScheme.onSurface,
                 ),
               ),

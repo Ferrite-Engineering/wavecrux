@@ -3,6 +3,8 @@
 
 import 'package:crux_ide_layout/crux_ide_layout.dart';
 import 'package:crux_issue_reporter/crux_issue_reporter.dart';
+import 'package:crux_theme/crux_theme.dart'
+    show kCruxMonoFontFamily, kCruxMonoFontFamilyFallback;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -177,7 +179,8 @@ class _LogLine extends StatelessWidget {
       child: SelectableText(
         '$stamp ${entry.level.name} $logger: ${entry.message}',
         style: theme.textTheme.bodySmall?.copyWith(
-          fontFamily: 'monospace',
+          fontFamily: kCruxMonoFontFamily,
+          fontFamilyFallback: kCruxMonoFontFamilyFallback,
           fontSize: 11,
           height: 1.35,
           color: color,

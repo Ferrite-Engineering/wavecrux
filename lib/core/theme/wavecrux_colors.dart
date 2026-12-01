@@ -1,6 +1,8 @@
 // Copyright 2026 Ferrite Engineering LLC
 // SPDX-License-Identifier: Apache-2.0
 
+import 'package:crux_theme/crux_theme.dart'
+    show kCruxMonoFontFamily, kCruxMonoFontFamilyFallback;
 import 'package:flutter/material.dart';
 
 /// Semantic color tokens for WaveCrux.
@@ -129,13 +131,13 @@ abstract final class WavecruxColors {
   // Typography — monospace for signal data, system sans-serif for UI labels
   // ---------------------------------------------------------------------------
 
-  /// Primary monospace font for signal values, names, and time displays.
-  static const String monoFontFamily = 'JetBrainsMono';
+  /// Primary monospace font for signal values, names, and time displays:
+  /// the suite's technical-value face, JetBrains Mono as `crux_theme` bundles
+  /// it ([kCruxMonoFontFamily]).
+  static const String monoFontFamily = kCruxMonoFontFamily;
 
-  /// Fallback fonts used when [monoFontFamily] is not available.
-  static const List<String> monoFontFamilyFallback = [
-    'FiraCode',
-    'Courier New',
-    'monospace',
-  ];
+  /// Fallback fonts for a character [monoFontFamily] does not draw: the
+  /// shared [kCruxMonoFontFamilyFallback].
+  static const List<String> monoFontFamilyFallback =
+      kCruxMonoFontFamilyFallback;
 }

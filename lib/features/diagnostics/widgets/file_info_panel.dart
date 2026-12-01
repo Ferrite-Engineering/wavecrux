@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import 'package:crux_ide_layout/crux_ide_layout.dart' show showCruxInfoSnack;
+import 'package:crux_theme/crux_theme.dart'
+    show kCruxMonoFontFamily, kCruxMonoFontFamilyFallback;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -343,7 +345,8 @@ class _MetricsCardRow extends StatelessWidget {
       textAlign: TextAlign.end,
       style: Theme.of(context).textTheme.bodySmall?.copyWith(
         fontWeight: FontWeight.w600,
-        fontFamily: 'monospace',
+        fontFamily: kCruxMonoFontFamily,
+        fontFamilyFallback: kCruxMonoFontFamilyFallback,
       ),
     );
     final tooltipText = row.tooltipText;
@@ -414,7 +417,8 @@ class _MetricsCardRow extends StatelessWidget {
           child: Text(
             fullText,
             style: TextStyle(
-              fontFamily: 'monospace',
+              fontFamily: kCruxMonoFontFamily,
+              fontFamilyFallback: kCruxMonoFontFamilyFallback,
               fontSize: 11,
               color: colorScheme.onSurfaceVariant,
             ),

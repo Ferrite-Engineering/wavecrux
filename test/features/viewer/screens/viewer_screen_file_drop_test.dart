@@ -241,7 +241,7 @@ void main() {
                   .hasError,
           reason: 'the parse failure is shown in the tab, as for any open',
         );
-        expect(find.text('Failed to load waveform'), findsWidgets);
+        expect(find.text('Could not load waveform'), findsWidgets);
       });
     },
   );

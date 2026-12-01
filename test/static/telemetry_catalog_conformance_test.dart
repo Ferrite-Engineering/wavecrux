@@ -46,6 +46,7 @@
 
 import 'dart:io';
 
+import 'package:crux_cxp_ui/crux_cxp_ui.dart' show kCruxCxpCrossProbeEvent;
 import 'package:crux_license/crux_license.dart';
 import 'package:crux_mcp/crux_mcp.dart'
     show kMcpDurationBuckets, kMcpToolCallEvent, kMcpToolCallOutcomes;
@@ -90,6 +91,13 @@ final _anyConstruction = RegExp(r'TelemetryEvent\(');
 /// literal instead and are matched by [_recordedEvent].
 const String _indirectConstructionSite =
     'lib/features/workspace/providers/workspace_provider.dart';
+
+/// The second, also by design: the CXP send observer, whose event name comes
+/// from crux_cxp_ui (`kCruxCxpCrossProbeEvent`, one name for the four
+/// products). The test 'the shared cross-probe event is in the catalog' pins
+/// that name instead.
+const String _sharedCxpObserverSite =
+    'lib/services/remote/cxp/wavecrux_cxp_overrides.dart';
 
 /// Pipeline files that construct a [TelemetryEvent] from stored data rather
 /// than recording one: the model's own declaration and the queue's decoder,
@@ -489,16 +497,27 @@ void main() {
       // The closure property that makes "every recorded name is in the
       // catalog" mean something: an event constructed from a variable is an
       // event this file cannot see, and so an event that could ship
-      // undocumented. One such indirection exists by design.
+      // undocumented. Two such indirections exist by design.
       expect(
-        opaqueConstructions,
-        <String>[_indirectConstructionSite],
+        opaqueConstructions..sort(),
+        <String>[_indirectConstructionSite, _sharedCxpObserverSite]..sort(),
         reason:
             'A TelemetryEvent built from a non-literal name is invisible to '
             'the catalog check. Spell the name as a literal at the call site, '
             'or — if a new thin wrapper is genuinely warranted — teach '
             '_recordedEvent to read its callers and list it here.',
       );
+    });
+
+    test('the shared cross-probe event is in the catalog', () {
+      // The observer in wavecrux_cxp_overrides.dart records crux_cxp_ui's
+      // event name, which this scan cannot read as a literal.
+      expect(
+        File(_sharedCxpObserverSite).readAsStringSync(),
+        contains('cruxCxpCrossProbeSendObserver('),
+      );
+      expect(kWavecruxEventNames, contains(kCruxCxpCrossProbeEvent));
+      expect(kCruxCxpCrossProbeEvent, 'cxp.crossprobe');
     });
 
     test('every recorded event name is in the catalog', () {

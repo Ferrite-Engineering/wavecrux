@@ -8,6 +8,8 @@ import 'package:crux_ide_layout/crux_ide_layout.dart'
     show CruxPopUpButton, CruxPopUpItem, announceCrux;
 import 'package:crux_policy/crux_policy.dart' show PolicySource;
 import 'package:crux_settings_ui/crux_settings_ui.dart';
+import 'package:crux_theme/crux_theme.dart'
+    show kCruxMonoFontFamily, kCruxMonoFontFamilyFallback;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -499,7 +501,10 @@ class _SignalBindingRow extends StatelessWidget {
         ],
         placeholder: l10n.decoderConfigSelectSignal,
         expand: true,
-        valueStyle: const TextStyle(fontFamily: 'monospace'),
+        valueStyle: const TextStyle(
+          fontFamily: kCruxMonoFontFamily,
+          fontFamilyFallback: kCruxMonoFontFamilyFallback,
+        ),
         onChanged: onChanged,
       ),
     );

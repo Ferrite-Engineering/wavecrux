@@ -1252,7 +1252,7 @@ FST and GHW are binary formats that cannot be hand-crafted:
 ### 9.2 Design Tokens
 
 - **Color palette:** Dark background (near-black), muted panel borders, high-contrast signal colors. Signal color defaults (`WavecruxColors`): green, cyan, yellow, magenta, orange, white. x-values in red hatching. z-values as a centered dashed line on 1-bit signals and a dashed outline plus midline on buses. Colors resolve through the named-token theme engine (`crux_theme`, §10).
-- **Typography:** Monospace for signal values, names, and time displays — `WavecruxColors.monoFontFamily` (`JetBrainsMono`, falling back to `FiraCode`, `Courier New`, `monospace`). No font files are bundled, so the fallback applies unless the font is installed. System sans-serif for UI labels.
+- **Typography:** Monospace for signal values, names, and time displays: JetBrains Mono, bundled once in `crux-shared` by `crux_theme` (`kCruxMonoFontFamily`, with `kCruxMonoFontFamilyFallback` for characters it does not draw). `WavecruxColors.monoFontFamily` names the same family, and every technical-value style in `lib/` uses it; `test/static/technical_value_font_guard_test.dart` fails on a family named by hand. `bootstrap()` calls `cruxRegisterBundledFontLicenses()` so the font's SIL Open Font License is on the license page, and `NOTICES` §4 carries it. System sans-serif for UI labels.
 - **Spacing:** 4dp grid for dense panels. 8dp grid for settings/dialogs.
 - **Elevation:** Minimal. Panel boundaries via subtle borders, not shadows.
 - **Motion:** Minimal — smooth zoom transitions and cursor movement. No decorative animation.

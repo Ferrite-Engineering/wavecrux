@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import 'package:crux_ide_layout/crux_ide_layout.dart' show CruxDesktopTokens;
+import 'package:crux_theme/crux_theme.dart' show kCruxMonoFontFamily;
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
@@ -207,7 +208,9 @@ void main() {
         (s) => s.text == 'code',
       );
       expect(loud.style?.fontWeight, FontWeight.bold);
-      expect(code.style?.fontFamily, 'monospace');
+      // The suite's technical-value face, JetBrains Mono as crux_theme
+      // bundles it.
+      expect(code.style?.fontFamily, kCruxMonoFontFamily);
     });
 
     testWidgets('a plain note reads exactly as it was written', (tester) async {

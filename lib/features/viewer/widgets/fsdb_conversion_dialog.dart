@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import 'package:crux_ide_layout/crux_ide_layout.dart';
+import 'package:crux_theme/crux_theme.dart'
+    show kCruxMonoFontFamily, kCruxMonoFontFamilyFallback;
 import 'package:flutter/material.dart';
 import 'package:wavecrux/l10n/generated/l10n.dart';
 import 'package:wavecrux/services/waveform/fsdb_conversion_service.dart';
@@ -159,7 +161,8 @@ class _FsdbConversionDialogState extends State<FsdbConversionDialog> {
             child: Text(
               l10n.fsdbConversionToolInfo(widget.toolPath),
               style: theme.textTheme.bodySmall?.copyWith(
-                fontFamily: 'monospace',
+                fontFamily: kCruxMonoFontFamily,
+                fontFamilyFallback: kCruxMonoFontFamilyFallback,
               ),
             ),
           ),

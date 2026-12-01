@@ -324,7 +324,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
-      expect(find.textContaining('Failed to load waveform'), findsOneWidget);
+      expect(find.textContaining('Could not load waveform'), findsOneWidget);
     });
 
     // ── phone — condensed view ─────────────────────────────────────────────────

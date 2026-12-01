@@ -8,6 +8,8 @@ import 'dart:math';
 import 'package:crux_a11y/crux_a11y.dart';
 import 'package:crux_ide_layout/crux_ide_layout.dart';
 import 'package:crux_settings_ui/crux_settings_ui.dart';
+import 'package:crux_theme/crux_theme.dart'
+    show kCruxMonoFontFamily, kCruxMonoFontFamilyFallback;
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -289,7 +291,8 @@ class _GenerateTestVcdDialogState extends ConsumerState<GenerateTestVcdDialog> {
                   _destinationPath ?? l10n.toolsGenerateTestVcdNoDestination,
                   key: const Key('generate_test_vcd_destination_text'),
                   style: theme.textTheme.bodySmall?.copyWith(
-                    fontFamily: 'monospace',
+                    fontFamily: kCruxMonoFontFamily,
+                    fontFamilyFallback: kCruxMonoFontFamilyFallback,
                     color: hasDestination
                         ? theme.colorScheme.onSurface
                         : theme.colorScheme.onSurfaceVariant,

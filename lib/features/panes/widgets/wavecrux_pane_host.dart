@@ -198,7 +198,8 @@ class WaveCruxPaneHost extends ConsumerWidget {
           child: Text(
             filePath,
             style: TextStyle(
-              fontFamily: 'monospace',
+              fontFamily: kCruxMonoFontFamily,
+              fontFamilyFallback: kCruxMonoFontFamilyFallback,
               fontSize: 11,
               color: colorScheme.onSurfaceVariant,
             ),

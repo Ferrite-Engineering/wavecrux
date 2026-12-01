@@ -1,6 +1,8 @@
 // Copyright 2026 Ferrite Engineering LLC
 // SPDX-License-Identifier: Apache-2.0
 
+import 'package:crux_theme/crux_theme.dart'
+    show kCruxMonoFontFamily, kCruxMonoFontFamilyFallback;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:wavecrux/domain/enums/display_format.dart';
@@ -125,7 +127,8 @@ class BusReadoutStageRenderer extends ConsumerWidget {
             child: Text(
               fullText,
               style: TextStyle(
-                fontFamily: 'monospace',
+                fontFamily: kCruxMonoFontFamily,
+                fontFamilyFallback: kCruxMonoFontFamilyFallback,
                 fontSize: 28,
                 fontWeight: FontWeight.w600,
                 color: result.isError

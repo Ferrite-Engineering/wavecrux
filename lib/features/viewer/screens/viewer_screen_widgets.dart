@@ -434,7 +434,8 @@ class _RemoveMarkerDialog extends StatelessWidget {
                 child: Text(
                   letter,
                   style: TextStyle(
-                    fontFamily: 'monospace',
+                    fontFamily: kCruxMonoFontFamily,
+                    fontFamilyFallback: kCruxMonoFontFamilyFallback,
                     fontWeight: FontWeight.w600,
                     color: colorScheme.onSurface,
                   ),

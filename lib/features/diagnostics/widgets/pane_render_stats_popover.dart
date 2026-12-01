@@ -4,6 +4,8 @@
 import 'dart:async';
 
 import 'package:crux_ide_layout/crux_ide_layout.dart';
+import 'package:crux_theme/crux_theme.dart'
+    show kCruxMonoFontFamily, kCruxMonoFontFamilyFallback;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -410,7 +412,8 @@ class _StatsTable extends StatelessWidget {
                     textAlign: TextAlign.end,
                     style: theme.textTheme.bodySmall?.copyWith(
                       fontWeight: FontWeight.w600,
-                      fontFamily: 'monospace',
+                      fontFamily: kCruxMonoFontFamily,
+                      fontFamilyFallback: kCruxMonoFontFamilyFallback,
                     ),
                   ),
                 ),

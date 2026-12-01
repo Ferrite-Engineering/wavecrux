@@ -138,4 +138,37 @@ void main() {
       );
     }
   });
+
+  test('en: no em dash in a value (a lone dash glyph aside)', () {
+    // A dash standing for an empty value ("—", "Last read: —") is a glyph;
+    // between two halves a colon, comma, full stop or brackets join them.
+    final glyph = RegExp(r'^(.*: )?—$');
+    final offenders = <String>[
+      for (final key in _messageKeys(arbs['en']!))
+        if (arbs['en']![key] case final String value
+            when value.contains('—') && !glyph.hasMatch(value))
+          key,
+    ];
+    expect(offenders, isEmpty, reason: offenders.join('\n'));
+  });
+
+  test('en: no value is spelled the British way', () {
+    // Decision 1 (American English): license, organization, analyze,
+    // canceled, recognize, honor, behavior, color, gray, labeled.
+    final british = RegExp(
+      r'\b(?:[Ll]icences?|[Oo]rganis(?:e|ed|es|ing|ation|ations)|'
+      '[Aa]nalys(?:e|ed|ing)|[Cc]ancell(?:ed|ing)|[Rr]ecognis(?:e|ed|es|ing)|'
+      '[Hh]onour(?:ed|ing|s)?|[Bb]ehaviours?|[Cc]olours?|[Gg]rey(?:ed)?|'
+      '[Ll]abell(?:ed|ing)|[Cc]atalogue[ds]?|[Aa]uthoris(?:e|ed|es|ing)|'
+      '[Cc]ent(?:re|red|ring)|(?:[Uu]n)?[Ii]nitialis(?:e|ed|es|ing)|'
+      r'[Vv]isualis(?:e|ed|es|ing|ation)|[Aa]rtefacts?)\b',
+    );
+    final offenders = <String>[
+      for (final key in _messageKeys(arbs['en']!))
+        if (arbs['en']![key] case final String value
+            when british.hasMatch(value))
+          '$key: ${british.firstMatch(value)![0]}',
+    ];
+    expect(offenders, isEmpty, reason: offenders.join('\n'));
+  });
 }

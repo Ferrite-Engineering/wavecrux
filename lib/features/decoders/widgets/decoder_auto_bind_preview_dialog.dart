@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import 'package:crux_ide_layout/crux_ide_layout.dart';
+import 'package:crux_theme/crux_theme.dart'
+    show kCruxMonoFontFamily, kCruxMonoFontFamilyFallback;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:wavecrux/core/mobile_metrics.dart';
@@ -353,7 +355,10 @@ class _AmbiguousPrefixBanner extends StatelessWidget {
                   onChanged: onSelected,
                   expand: true,
                   semanticLabel: l10n.decoderAutoBindPrefixDropdownLabel,
-                  valueStyle: const TextStyle(fontFamily: 'monospace'),
+                  valueStyle: const TextStyle(
+                    fontFamily: kCruxMonoFontFamily,
+                    fontFamilyFallback: kCruxMonoFontFamilyFallback,
+                  ),
                 ),
               ),
             ],
@@ -423,7 +428,8 @@ class _BindingPreviewRow extends StatelessWidget {
                         binding.name,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.bodyMedium?.copyWith(
-                          fontFamily: 'monospace',
+                          fontFamily: kCruxMonoFontFamily,
+                          fontFamilyFallback: kCruxMonoFontFamilyFallback,
                           fontSize: metrics.monoText,
                         ),
                       ),
@@ -450,7 +456,8 @@ class _BindingPreviewRow extends StatelessWidget {
                 resolvedPath,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontFamily: 'monospace',
+                  fontFamily: kCruxMonoFontFamily,
+                  fontFamilyFallback: kCruxMonoFontFamilyFallback,
                   fontSize: metrics.monoText,
                   color: signalRef == null
                       ? scheme.onSurface.withValues(alpha: 0.6)

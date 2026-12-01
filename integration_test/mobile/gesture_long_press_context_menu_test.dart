@@ -13,7 +13,7 @@
 //
 // The test loads a fixture, adds the first signal to the viewer, long-
 // presses its signal-list row, and asserts the expected menu items appear:
-// Change Color and Copy Full Path.
+// Change Color and Copy Path.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -68,7 +68,7 @@ void main() {
       // Try long-press first; on desktop-host + desktop-class
       // PlatformContextMenu only listens to right-click, so fall back.
       await longPress(tester, row);
-      if (find.text('Copy Full Path').evaluate().isEmpty) {
+      if (find.text('Copy Path').evaluate().isEmpty) {
         await rightClick(tester, row);
       }
 
@@ -79,9 +79,9 @@ void main() {
         reason: 'context menu must contain Change Color item',
       );
       expect(
-        find.text('Copy Full Path'),
+        find.text('Copy Path'),
         findsOneWidget,
-        reason: 'context menu must contain Copy Full Path item',
+        reason: 'context menu must contain Copy Path item',
       );
 
       drainTransientLayoutExceptions(tester);

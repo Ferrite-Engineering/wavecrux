@@ -85,11 +85,11 @@ void main() {
     test('the memory-pressure snackbar', () {
       expect(
         l10n.memoryPressureWarningSnackbar(1),
-        'Memory usage is high — 1 idle signal unloaded',
+        'Memory usage is high: 1 idle signal unloaded',
       );
       expect(
         l10n.memoryPressureWarningSnackbar(6),
-        'Memory usage is high — 6 idle signals unloaded',
+        'Memory usage is high: 6 idle signals unloaded',
       );
     });
 

@@ -175,7 +175,7 @@ CliArgs parseCliArgs(List<String> args) {
 /// positional argument. Surfaced by `wavecrux --help` and embedded in user
 /// guide reference material.
 String cliHelpText() => '''
-WaveCrux — modern waveform viewer
+WaveCrux: modern waveform viewer
 
 Usage:
   wavecrux [options] [files...]
@@ -198,7 +198,7 @@ Options:
                       per-tab sessions, legacy manifest) and launch empty.
                       Settings, keymap, and recent files are kept.
   --reset-eula        Testing aid. Forget this installation's acceptance of
-                      the licence agreement so it is presented again on this
+                      the license agreement so it is presented again on this
                       launch.
   --reset-telemetry-consent
                       Testing aid. Forget this installation's telemetry

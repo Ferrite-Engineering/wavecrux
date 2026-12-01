@@ -1,6 +1,8 @@
 // Copyright 2026 Ferrite Engineering LLC
 // SPDX-License-Identifier: Apache-2.0
 
+import 'package:crux_theme/crux_theme.dart'
+    show kCruxMonoFontFamily, kCruxMonoFontFamilyFallback;
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
@@ -110,7 +112,8 @@ class IsaTablesPanel extends ConsumerWidget {
                       issue.message,
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: theme.colorScheme.error,
-                        fontFamily: 'monospace',
+                        fontFamily: kCruxMonoFontFamily,
+                        fontFamilyFallback: kCruxMonoFontFamilyFallback,
                       ),
                     ),
                   ),
@@ -174,7 +177,8 @@ class _DirectoryRow extends StatelessWidget {
             child: Text(
               path,
               style: theme.textTheme.bodySmall?.copyWith(
-                fontFamily: 'monospace',
+                fontFamily: kCruxMonoFontFamily,
+                fontFamilyFallback: kCruxMonoFontFamilyFallback,
               ),
               overflow: TextOverflow.ellipsis,
             ),

@@ -322,10 +322,10 @@ void main() {
       }
 
       await openMenu(entry);
-      expect(find.text('Render as analog'), findsOneWidget);
-      expect(find.text('Render as digital'), findsNothing);
+      expect(find.text('Render as Analog'), findsOneWidget);
+      expect(find.text('Render as Digital'), findsNothing);
 
-      await tester.tap(find.text('Render as analog'));
+      await tester.tap(find.text('Render as Analog'));
       await tester.pumpAndSettle();
 
       final updated = container.read(signalGroupsProvider).entries.first;
@@ -336,10 +336,10 @@ void main() {
 
       // The label flips, so the same entry is the way back out.
       await openMenu(updated);
-      expect(find.text('Render as digital'), findsOneWidget);
-      expect(find.text('Render as analog'), findsNothing);
+      expect(find.text('Render as Digital'), findsOneWidget);
+      expect(find.text('Render as Analog'), findsNothing);
 
-      await tester.tap(find.text('Render as digital'));
+      await tester.tap(find.text('Render as Digital'));
       await tester.pumpAndSettle();
       expect(
         container.read(signalGroupsProvider).entries.first.renderAsAnalog,

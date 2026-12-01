@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import 'package:crux_ide_layout/crux_ide_layout.dart';
+import 'package:crux_theme/crux_theme.dart'
+    show kCruxMonoFontFamily, kCruxMonoFontFamilyFallback;
 import 'package:flutter/material.dart';
 import 'package:wavecrux/l10n/generated/l10n.dart';
 import 'package:wavecrux/services/session/gtkw_import_service.dart';
@@ -138,7 +140,8 @@ class _IssueList extends StatelessWidget {
                 child: Text(
                   rows[i],
                   style: theme.textTheme.bodySmall?.copyWith(
-                    fontFamily: 'monospace',
+                    fontFamily: kCruxMonoFontFamily,
+                    fontFamilyFallback: kCruxMonoFontFamilyFallback,
                     color: theme.colorScheme.error,
                   ),
                 ),

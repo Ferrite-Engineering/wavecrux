@@ -4,6 +4,8 @@
 import 'dart:async';
 
 import 'package:crux_ide_layout/crux_ide_layout.dart';
+import 'package:crux_theme/crux_theme.dart'
+    show kCruxMonoFontFamily, kCruxMonoFontFamilyFallback;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
@@ -469,7 +471,8 @@ class _MetricsCard extends StatelessWidget {
                           style: Theme.of(context).textTheme.bodySmall
                               ?.copyWith(
                                 fontWeight: FontWeight.w600,
-                                fontFamily: 'monospace',
+                                fontFamily: kCruxMonoFontFamily,
+                                fontFamilyFallback: kCruxMonoFontFamilyFallback,
                               ),
                         ),
                       ),

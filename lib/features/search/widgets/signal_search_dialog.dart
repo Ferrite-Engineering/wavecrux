@@ -5,6 +5,8 @@ import 'package:crux_ide_layout/crux_ide_layout.dart'
     show CruxSegment, CruxSegmentedControl, showCruxDialog;
 import 'package:crux_settings_ui/crux_settings_ui.dart' show CruxFormRow;
 import 'package:crux_telemetry/crux_telemetry.dart';
+import 'package:crux_theme/crux_theme.dart'
+    show kCruxMonoFontFamily, kCruxMonoFontFamilyFallback;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -260,12 +262,8 @@ class _SearchBar extends ConsumerWidget {
               onChanged: (v) =>
                   ref.read(searchDialogFilterProvider.notifier).setQuery(v),
               style: theme.textTheme.bodyMedium?.copyWith(
-                fontFamily: 'JetBrainsMono',
-                fontFamilyFallback: const [
-                  'FiraCode',
-                  'Courier New',
-                  'monospace',
-                ],
+                fontFamily: kCruxMonoFontFamily,
+                fontFamilyFallback: kCruxMonoFontFamilyFallback,
               ),
               decoration: InputDecoration(
                 hintText: l10n.searchDialogSearchHint,
@@ -502,12 +500,8 @@ class _AdvancedFilterRow extends ConsumerWidget {
             child: TextField(
               controller: scopeController,
               style: theme.textTheme.bodySmall?.copyWith(
-                fontFamily: 'JetBrainsMono',
-                fontFamilyFallback: const [
-                  'FiraCode',
-                  'Courier New',
-                  'monospace',
-                ],
+                fontFamily: kCruxMonoFontFamily,
+                fontFamilyFallback: kCruxMonoFontFamilyFallback,
               ),
               onChanged: notifier.setScopePath,
               decoration: InputDecoration(
@@ -739,12 +733,8 @@ class _ResultRow extends StatelessWidget {
                   name: v.name,
                   result: result,
                   baseStyle: theme.textTheme.bodySmall?.copyWith(
-                    fontFamily: 'JetBrainsMono',
-                    fontFamilyFallback: const [
-                      'FiraCode',
-                      'Courier New',
-                      'monospace',
-                    ],
+                    fontFamily: kCruxMonoFontFamily,
+                    fontFamilyFallback: kCruxMonoFontFamilyFallback,
                   ),
                   highlightColor: theme.colorScheme.primary.withValues(
                     alpha: 0.28,
@@ -760,12 +750,8 @@ class _ResultRow extends StatelessWidget {
                   v.scopePath,
                   style: theme.textTheme.labelSmall?.copyWith(
                     color: theme.colorScheme.onSurface.withValues(alpha: 0.45),
-                    fontFamily: 'JetBrainsMono',
-                    fontFamilyFallback: const [
-                      'FiraCode',
-                      'Courier New',
-                      'monospace',
-                    ],
+                    fontFamily: kCruxMonoFontFamily,
+                    fontFamilyFallback: kCruxMonoFontFamilyFallback,
                   ),
                   overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.end,

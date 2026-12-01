@@ -1,6 +1,8 @@
 // Copyright 2026 Ferrite Engineering LLC
 // SPDX-License-Identifier: Apache-2.0
 
+import 'package:crux_theme/crux_theme.dart'
+    show kCruxMonoFontFamily, kCruxMonoFontFamilyFallback;
 import 'package:flutter/material.dart';
 
 /// Floating chip rendered under the cursor while a signal is being
@@ -40,12 +42,8 @@ class SignalDragChip extends StatelessWidget {
                 child: Text(
                   text,
                   style: theme.textTheme.labelSmall?.copyWith(
-                    fontFamily: 'JetBrainsMono',
-                    fontFamilyFallback: const [
-                      'FiraCode',
-                      'Courier New',
-                      'monospace',
-                    ],
+                    fontFamily: kCruxMonoFontFamily,
+                    fontFamilyFallback: kCruxMonoFontFamilyFallback,
                     color: theme.colorScheme.onPrimaryContainer,
                   ),
                   overflow: TextOverflow.ellipsis,

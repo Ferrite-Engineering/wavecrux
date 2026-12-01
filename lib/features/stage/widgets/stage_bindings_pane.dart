@@ -1,6 +1,8 @@
 // Copyright 2026 Ferrite Engineering LLC
 // SPDX-License-Identifier: Apache-2.0
 
+import 'package:crux_theme/crux_theme.dart'
+    show kCruxMonoFontFamily, kCruxMonoFontFamilyFallback;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -398,7 +400,8 @@ class StageBindingRow extends ConsumerWidget {
                         Text(
                           pinName,
                           style: theme.textTheme.labelSmall?.copyWith(
-                            fontFamily: 'monospace',
+                            fontFamily: kCruxMonoFontFamily,
+                            fontFamilyFallback: kCruxMonoFontFamilyFallback,
                           ),
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -427,7 +430,10 @@ class StageBindingRow extends ConsumerWidget {
                         fontStyle: isUnbound
                             ? FontStyle.italic
                             : FontStyle.normal,
-                        fontFamily: isUnbound ? null : 'monospace',
+                        fontFamily: isUnbound ? null : kCruxMonoFontFamily,
+                        fontFamilyFallback: isUnbound
+                            ? null
+                            : kCruxMonoFontFamilyFallback,
                       ),
                     ),
                   ),

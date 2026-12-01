@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import 'package:crux_ide_layout/crux_ide_layout.dart';
+import 'package:crux_theme/crux_theme.dart'
+    show kCruxMonoFontFamily, kCruxMonoFontFamilyFallback;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -189,7 +191,10 @@ class _SignalRow extends StatelessWidget {
             Expanded(
               child: Text(
                 entry.fullPath,
-                style: const TextStyle(fontFamily: 'monospace'),
+                style: const TextStyle(
+                  fontFamily: kCruxMonoFontFamily,
+                  fontFamilyFallback: kCruxMonoFontFamilyFallback,
+                ),
                 overflow: TextOverflow.ellipsis,
               ),
             ),

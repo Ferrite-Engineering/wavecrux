@@ -1,6 +1,8 @@
 // Copyright 2026 Ferrite Engineering LLC
 // SPDX-License-Identifier: Apache-2.0
 
+import 'package:crux_theme/crux_theme.dart'
+    show kCruxMonoFontFamily, kCruxMonoFontFamilyFallback;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:wavecrux/domain/enums/stage_widget_category.dart';
@@ -142,7 +144,8 @@ class LedStageRenderer extends ConsumerWidget {
                     label,
                     semanticsLabel: l10n.stageLedSemanticLabel(label),
                     style: TextStyle(
-                      fontFamily: 'monospace',
+                      fontFamily: kCruxMonoFontFamily,
+                      fontFamilyFallback: kCruxMonoFontFamilyFallback,
                       fontWeight: FontWeight.bold,
                       fontSize: 14,
                       color: visual == LedVisualState.on

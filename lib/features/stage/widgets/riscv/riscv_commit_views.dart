@@ -1,6 +1,8 @@
 // Copyright 2026 Ferrite Engineering LLC
 // SPDX-License-Identifier: Apache-2.0
 
+import 'package:crux_theme/crux_theme.dart'
+    show kCruxMonoFontFamily, kCruxMonoFontFamilyFallback;
 import 'package:flutter/material.dart';
 import 'package:wavecrux/features/stage/providers/riscv_commit_landing_provider.dart';
 import 'package:wavecrux/features/stage/widgets/riscv/riscv_commit_messages.dart';
@@ -21,7 +23,8 @@ const double kRiscvCommitTouchTarget = 44;
 /// column of addresses stays readable.
 TextStyle? _mono(BuildContext context, {Color? color, FontWeight? weight}) =>
     Theme.of(context).textTheme.bodySmall?.copyWith(
-      fontFamily: 'monospace',
+      fontFamily: kCruxMonoFontFamily,
+      fontFamilyFallback: kCruxMonoFontFamilyFallback,
       color: color,
       fontWeight: weight,
     );

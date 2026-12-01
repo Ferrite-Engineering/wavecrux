@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import 'package:crux_ide_layout/crux_ide_layout.dart';
+import 'package:crux_theme/crux_theme.dart'
+    show kCruxMonoFontFamily, kCruxMonoFontFamilyFallback;
 import 'package:flutter/material.dart';
 import 'package:wavecrux/domain/models/board_auto_bind_candidate.dart';
 import 'package:wavecrux/domain/models/stage_signal_binding.dart';
@@ -270,7 +272,8 @@ class _PreviewRow extends StatelessWidget {
             child: Text(
               label,
               style: theme.textTheme.labelMedium?.copyWith(
-                fontFamily: 'monospace',
+                fontFamily: kCruxMonoFontFamily,
+                fontFamilyFallback: kCruxMonoFontFamilyFallback,
               ),
               overflow: TextOverflow.ellipsis,
             ),
@@ -282,7 +285,8 @@ class _PreviewRow extends StatelessWidget {
               child: Text(
                 signalLabel,
                 style: theme.textTheme.bodySmall?.copyWith(
-                  fontFamily: 'monospace',
+                  fontFamily: kCruxMonoFontFamily,
+                  fontFamilyFallback: kCruxMonoFontFamilyFallback,
                   color: c.binding == null
                       ? theme.colorScheme.onSurfaceVariant
                       : theme.colorScheme.onSurface,

@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import 'package:crux_ide_layout/crux_ide_layout.dart';
+import 'package:crux_theme/crux_theme.dart'
+    show kCruxMonoFontFamily, kCruxMonoFontFamilyFallback;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:wavecrux/domain/models/signal_integrity_report.dart';
@@ -314,7 +316,8 @@ class _ClocksGroup extends StatelessWidget {
                 title: SelectableText(
                   c.signalPath,
                   style: const TextStyle(
-                    fontFamily: 'monospace',
+                    fontFamily: kCruxMonoFontFamily,
+                    fontFamilyFallback: kCruxMonoFontFamilyFallback,
                     fontSize: 12,
                   ),
                 ),
@@ -383,7 +386,11 @@ class _PathTile extends StatelessWidget {
       dense: true,
       title: SelectableText(
         path,
-        style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+        style: const TextStyle(
+          fontFamily: kCruxMonoFontFamily,
+          fontFamilyFallback: kCruxMonoFontFamilyFallback,
+          fontSize: 12,
+        ),
       ),
       trailing: trailing != null
           ? Text(

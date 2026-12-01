@@ -86,6 +86,9 @@ abstract final class HelpUrls {
   /// Connecting to the WCP remote control server.
   static const remoteApi = '$_base/automation-and-collaboration#wcp-connect';
 
+  /// CXP, cross-probing between the suite's apps (Settings ▸ CXP).
+  static const cxp = '$_base/automation-and-collaboration#cxp';
+
   /// Multi-signal pattern search expression syntax.
   static const patternSearch = '$_base/analysis#pattern-search';
 

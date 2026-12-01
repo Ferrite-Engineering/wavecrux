@@ -1,6 +1,8 @@
 // Copyright 2026 Ferrite Engineering LLC
 // SPDX-License-Identifier: Apache-2.0
 
+import 'package:crux_theme/crux_theme.dart'
+    show kCruxMonoFontFamily, kCruxMonoFontFamilyFallback;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:wavecrux/domain/enums/display_format.dart';
@@ -358,7 +360,8 @@ class _SourceViewState extends ConsumerState<_SourceView> {
                   source.path,
                   style: TextStyle(
                     fontSize: 11,
-                    fontFamily: 'monospace',
+                    fontFamily: kCruxMonoFontFamily,
+                    fontFamilyFallback: kCruxMonoFontFamilyFallback,
                     color: colorScheme.onSurfaceVariant,
                   ),
                   overflow: TextOverflow.ellipsis,
@@ -397,7 +400,8 @@ class _SourceViewState extends ConsumerState<_SourceView> {
                   l10n.rtlSourceCurrentValue(formattedValue),
                   style: TextStyle(
                     fontSize: 11,
-                    fontFamily: 'monospace',
+                    fontFamily: kCruxMonoFontFamily,
+                    fontFamilyFallback: kCruxMonoFontFamilyFallback,
                     color: colorScheme.primary,
                   ),
                 ),
@@ -588,7 +592,8 @@ class _SourceLine extends StatelessWidget {
               textAlign: TextAlign.right,
               style: TextStyle(
                 fontSize: 11,
-                fontFamily: 'monospace',
+                fontFamily: kCruxMonoFontFamily,
+                fontFamilyFallback: kCruxMonoFontFamilyFallback,
                 color: colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
               ),
             ),
@@ -609,7 +614,8 @@ class _SourceLine extends StatelessWidget {
   TextStyle _styleFor(RtlTokenKind kind, ColorScheme cs) {
     final base = TextStyle(
       fontSize: 12,
-      fontFamily: 'monospace',
+      fontFamily: kCruxMonoFontFamily,
+      fontFamilyFallback: kCruxMonoFontFamilyFallback,
       height: 1.3,
       color: cs.onSurface,
     );

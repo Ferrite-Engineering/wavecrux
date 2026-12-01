@@ -5,6 +5,8 @@ import 'dart:async';
 
 import 'package:crux_ide_layout/crux_ide_layout.dart'
     show announceCrux, showCruxErrorSnack, showCruxInfoSnack;
+import 'package:crux_theme/crux_theme.dart'
+    show kCruxMonoFontFamily, kCruxMonoFontFamilyFallback;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -161,12 +163,8 @@ class VariableTreeLeaf extends ConsumerWidget {
             child: Text(
               variable.name,
               style: theme.textTheme.bodySmall?.copyWith(
-                fontFamily: 'JetBrainsMono',
-                fontFamilyFallback: const [
-                  'FiraCode',
-                  'Courier New',
-                  'monospace',
-                ],
+                fontFamily: kCruxMonoFontFamily,
+                fontFamilyFallback: kCruxMonoFontFamilyFallback,
               ),
               overflow: TextOverflow.ellipsis,
             ),
@@ -311,12 +309,8 @@ class VariableTreeLeaf extends ConsumerWidget {
             child: Text(
               '${variable.name} = $paramValue',
               style: theme.textTheme.bodySmall?.copyWith(
-                fontFamily: 'JetBrainsMono',
-                fontFamilyFallback: const [
-                  'FiraCode',
-                  'Courier New',
-                  'monospace',
-                ],
+                fontFamily: kCruxMonoFontFamily,
+                fontFamilyFallback: kCruxMonoFontFamilyFallback,
               ),
             ),
           ),
@@ -495,12 +489,8 @@ class _ParamValueBadge extends StatelessWidget {
           child: Text(
             '= $value',
             style: theme.textTheme.labelSmall?.copyWith(
-              fontFamily: 'JetBrainsMono',
-              fontFamilyFallback: const [
-                'FiraCode',
-                'Courier New',
-                'monospace',
-              ],
+              fontFamily: kCruxMonoFontFamily,
+              fontFamilyFallback: kCruxMonoFontFamilyFallback,
               color: theme.colorScheme.primary.withValues(alpha: 0.75),
               fontSize: 10,
             ),
@@ -524,8 +514,8 @@ class _BitWidthBadge extends StatelessWidget {
     return Text(
       '[${bitWidth - 1}:0]',
       style: theme.textTheme.labelSmall?.copyWith(
-        fontFamily: 'JetBrainsMono',
-        fontFamilyFallback: const ['FiraCode', 'Courier New', 'monospace'],
+        fontFamily: kCruxMonoFontFamily,
+        fontFamilyFallback: kCruxMonoFontFamilyFallback,
         color: theme.colorScheme.onSurface.withValues(alpha: 0.45),
         fontSize: 10,
       ),

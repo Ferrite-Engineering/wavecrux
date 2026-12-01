@@ -3,6 +3,8 @@
 
 import 'dart:math' as math;
 
+import 'package:crux_theme/crux_theme.dart'
+    show kCruxMonoFontFamily, kCruxMonoFontFamilyFallback;
 import 'package:flutter/material.dart';
 import 'package:wavecrux/features/stage/widgets/pipeline/pipeline_view_data.dart';
 import 'package:wavecrux/l10n/generated/l10n.dart';
@@ -186,7 +188,8 @@ class _LabelColumn extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodySmall?.copyWith(
-                        fontFamily: 'monospace',
+                        fontFamily: kCruxMonoFontFamily,
+                        fontFamilyFallback: kCruxMonoFontFamilyFallback,
                         color: row.hasMismatch ? theme.colorScheme.error : null,
                       ),
                     ),
@@ -196,7 +199,8 @@ class _LabelColumn extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.labelSmall?.copyWith(
-                          fontFamily: 'monospace',
+                          fontFamily: kCruxMonoFontFamily,
+                          fontFamilyFallback: kCruxMonoFontFamilyFallback,
                           color: theme.colorScheme.onSurfaceVariant,
                         ),
                       ),

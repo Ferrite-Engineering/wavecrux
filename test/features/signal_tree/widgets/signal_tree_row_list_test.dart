@@ -531,7 +531,7 @@ void main() {
     );
 
     testWidgets(
-      'the Menu key opens a signal menu; Copy Signal Path works from the '
+      'the Menu key opens a signal menu; Copy Path works from the '
       'keyboard',
       (tester) async {
         final handle = tester.ensureSemantics();
@@ -560,10 +560,10 @@ void main() {
 
         await tester.sendKeyEvent(LogicalKeyboardKey.contextMenu);
         await tester.pumpAndSettle();
-        expect(find.text('Copy Signal Path'), findsOneWidget);
+        expect(find.text('Copy Path'), findsOneWidget);
         expectFocusAnnounced(tester, named: 'Add to Viewer');
 
-        await choose(tester, 'Copy Signal Path');
+        await choose(tester, 'Copy Path');
 
         expect(copied, 'top.rst');
         expect(_treeFocused, isTrue);

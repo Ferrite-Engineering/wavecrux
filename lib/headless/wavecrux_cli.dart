@@ -293,6 +293,11 @@ class WaveCruxCli {
     }
     try {
       await server.serve(input ?? stdin, output ?? stdout);
+    } on Object catch (e) {
+      // A broken stdin ends the session: the server has answered the
+      // requests it already read. Say so and fail, never exit 0.
+      err.writeln('${program.name} mcp: the input failed: $e');
+      return exitCodes.engineError;
     } finally {
       await commandContext.cache.closeAll();
     }

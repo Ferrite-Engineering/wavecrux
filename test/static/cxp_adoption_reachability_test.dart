@@ -57,13 +57,13 @@ void main() {
       'cruxCxpRequestHandlerProvider.overrideWith(WaveCruxCxpRequestHandler.new)',
       'cruxCxpProductVersionProvider.overrideWith',
       'cruxCxpAttentionRequesterProvider.overrideWithValue',
-      'cruxCxpForegroundHandoffProvider.overrideWithValue',
-      'windowForegroundHandoff.yieldForegroundTo(',
-      'windowForegroundHandoff.takeForeground(',
+      // crux_cxp_ui's shared foreground hand-off and send observer.
+      'cruxCxpForegroundHandoffProvider.overrideWith',
+      'cruxCxpDesktopForegroundHandoff()',
       'cruxCxpServerPolicyProvider.overrideWith',
       'resolveCxpServerPolicy(',
       'crossProbeSendObserverProvider.overrideWith',
-      "'cxp.crossprobe'",
+      'cruxCxpCrossProbeSendObserver(',
     ]) {
       expect(
         overrides,

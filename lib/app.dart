@@ -332,13 +332,16 @@ Future<bool> bootstrap({
   // Over X forwarding from XQuartz the engine reads Backspace, Escape, Return
   // and Tab as printable keys; this turns them back into the control keys.
   installLinuxKeyEventRepair();
-  // file_picker's Linux dialogs need a desktop session's DBus portal, which a
-  // remotely displayed host often lacks; the runner draws them with GTK.
-  useGtkFileDialogsOnLinux();
-  // On Windows file_picker shows a dialog with no owner unless a call asks
-  // for one, and the dialog can open behind the window; own every dialog
-  // (crux_file_dialogs).
-  useOwnedFileDialogsOnWindows();
+  // crux_file_dialogs' one bootstrap call. On Linux file_picker's dialogs need
+  // a desktop session's DBus portal, which a remotely displayed host often
+  // lacks, so the runner draws them with GTK. On Windows file_picker shows a
+  // dialog with no owner unless a call asks for one, and the dialog can open
+  // behind the window, so every dialog is owned by the app window.
+  useCruxFileDialogs();
+  // JetBrains Mono, the technical-value face crux_theme bundles, ships under
+  // the SIL Open Font License, which asks for its text beside every copy: put
+  // it on the license page (About ▸ Acknowledgments).
+  cruxRegisterBundledFontLicenses();
 
   // `--reset-eula` and `--reset-telemetry-consent` put this installation back
   // to "never answered" for the licence agreement and the telemetry

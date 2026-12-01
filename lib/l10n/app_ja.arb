@@ -41,7 +41,7 @@
   "@emptyCanvasDocsHint": {
     "description": "Helper text at the bottom of the empty-canvas state pointing to the documentation site"
   },
-  "emptyCanvasSuiteFooter": "EDACrux 製品スイートの一員 — edacrux.app",
+  "emptyCanvasSuiteFooter": "EDACrux 製品スイートの一員：edacrux.app",
   "@emptyCanvasSuiteFooter": {
     "description": "Suite-membership line at the foot of the empty-canvas (welcome) screen. The whole line is a link to the EDACrux suite site. \"edacrux.app\" must appear verbatim — the widget splits the sentence around it to underline the domain — but a translation that drops it still renders and is still followable, just without an underlined segment. \"EDACrux\" is one word and is never translated."
   },
@@ -667,7 +667,7 @@
       }
     }
   },
-  "signalTreeCopyPath": "信号パスをコピー",
+  "signalTreeCopyPath": "パスをコピー",
   "@signalTreeCopyPath": {
     "description": "Context-menu item that copies the full hierarchical path of the signal to the clipboard"
   },
@@ -896,7 +896,7 @@
   "annotationLayerDeleteTooltip": "このレイヤーとメモを削除",
   "annotationLayerDeletedToast": "レイヤーを削除しました",
   "annotationDuplicateAsMine": "自分のメモとして複製",
-  "annotationReadOnlyAttribution": "セッションから取り込んだメモ — 非表示・削除・複製はできますが、文言は作成者のものです",
+  "annotationReadOnlyAttribution": "セッションから取り込んだメモ：非表示・削除・複製はできますが、文言は作成者のものです",
   "shortcutActionAddAnnotationAtCursor": "カーソル位置にメモを追加",
   "shortcutActionToggleAnnotationsVisible": "メモを表示",
   "shortcutActionToggleAnnotationsPanel": "メモパネル",
@@ -1034,7 +1034,7 @@
   "@packDisclosureTimeRangeLabel": {
     "description": "Section label for the time window a share pack carries."
   },
-  "packDisclosureTimeRangeAnnotated": "{start} 〜 {end} — 注釈のある範囲と、その前後の文脈",
+  "packDisclosureTimeRangeAnnotated": "{start} 〜 {end}：注釈のある範囲と、その前後の文脈",
   "@packDisclosureTimeRangeAnnotated": {
     "description": "Time window of a share pack when it was derived from the annotated span. start and end are formatted times.",
     "placeholders": {
@@ -1046,7 +1046,7 @@
       }
     }
   },
-  "packDisclosureTimeRangeViewport": "{start} 〜 {end} — まだ注釈がないため、表示中の範囲",
+  "packDisclosureTimeRangeViewport": "{start} 〜 {end}：まだ注釈がないため、表示中の範囲",
   "@packDisclosureTimeRangeViewport": {
     "description": "Time window of a share pack when nothing is annotated and the visible range was used instead. start and end are formatted times.",
     "placeholders": {
@@ -1071,7 +1071,7 @@
   "@packDisclosureAuthorsLabel": {
     "description": "Section label for the author names embedded in the annotations a share pack carries."
   },
-  "packDisclosureAuthorsNone": "なし — これらの注釈に作成者名はありません",
+  "packDisclosureAuthorsNone": "なし：これらの注釈に作成者名はありません",
   "@packDisclosureAuthorsNone": {
     "description": "Shown in place of the author list when no annotation carries an author name."
   },
@@ -1557,7 +1557,7 @@
   "@signalListCopyValue": {
     "description": "Context-menu item on a signal row in the signal list that copies the current value to clipboard"
   },
-  "signalListCopyPath": "フルパスをコピー",
+  "signalListCopyPath": "パスをコピー",
   "@signalListCopyPath": {
     "description": "Context-menu item on a signal row in the signal list that copies the signal's full hierarchical path to clipboard"
   },
@@ -2053,7 +2053,7 @@
   "@stageBoardAutoBindTitle": {
     "description": "Title of the board auto-bind preview dialog"
   },
-  "stageBoardAutoBindEmpty": "波形が読み込まれていません — ファイルを開いて自動バインドを有効化してください。",
+  "stageBoardAutoBindEmpty": "波形が読み込まれていません。ファイルを開いて自動バインドを有効化してください。",
   "@stageBoardAutoBindEmpty": {
     "description": "Empty-state message in the board auto-bind dialog when no waveform is loaded"
   },
@@ -2172,7 +2172,7 @@
   "@processFilterPickerTitle": {
     "description": "Title for the native file picker dialog used to choose the executable for a GTKWave-compatible process filter"
   },
-  "processFilterSandboxError": "サンドボックスビルドではプロセスフィルタは使用できません。代わりに「翻訳フィルタを割り当てる…」で .txt ファイルを使用してください—静的フィルタはサンドボックス内で動作します。",
+  "processFilterSandboxError": "サンドボックスビルドではプロセスフィルタは使用できません。代わりに「翻訳フィルタを割り当てる…」で .txt ファイルを使用してください。静的フィルタはサンドボックス内で動作します。",
   "@processFilterSandboxError": {
     "description": "Error shown when the macOS app sandbox blocks the process filter from launching. Directs users to the static translate filter alternative."
   },
@@ -2394,7 +2394,7 @@
   "@decoderConfigAutoBindButtonTooltip": {
     "description": "Tooltip on the auto-bind button explaining what the algorithm uses to pick candidate signals"
   },
-  "decoderAutoBindPreviewTitle": "{decoderName} — 自動バインドプレビュー",
+  "decoderAutoBindPreviewTitle": "{decoderName}：自動バインドプレビュー",
   "@decoderAutoBindPreviewTitle": {
     "description": "Title for the auto-bind preview dialog; decoderName is the decoder display name e.g. AXI4-Lite",
     "placeholders": {
@@ -3358,7 +3358,7 @@
   "@largeFileWarningLoadAnyway": {
     "description": "Button label in the large-file warning dialog that proceeds with loading despite the size warning"
   },
-  "memoryPressureWarningSnackbar": "メモリ使用率が高くなっています — {count, plural, =1{1 個のアイドル信号} other{{count} 個のアイドル信号}}をアンロードしました",
+  "memoryPressureWarningSnackbar": "メモリ使用率が高くなっています：{count, plural, =1{1 個のアイドル信号} other{{count} 個のアイドル信号}}をアンロードしました",
   "@memoryPressureWarningSnackbar": {
     "description": "SnackBar message shown when the memory guard unloads idle signals due to high RSS on mobile",
     "placeholders": {
@@ -3367,7 +3367,7 @@
       }
     }
   },
-  "memoryPressureOsWarningSnackbar": "システムメモリ警告 — アイドル信号データを解放しました",
+  "memoryPressureOsWarningSnackbar": "システムメモリ警告：アイドル信号データを解放しました",
   "@memoryPressureOsWarningSnackbar": {
     "description": "SnackBar message shown when the OS fires a memory-pressure callback and the guard unloads signals"
   },
@@ -3720,11 +3720,11 @@
   "@stageArtyA7TrademarkDisclaimer": {
     "description": "Trademark disclaimer surfaced via the Arty A7 board widget's info-icon tooltip"
   },
-  "stageRgbLedProUpgradeHint": "RGB LED 位置 — Open Core では単一チャンネルのみレンダリングします。完全な RGB レンダリングには Pro へのアップグレードが必要です。",
+  "stageRgbLedProUpgradeHint": "RGB LED 位置：Open Core では単一チャンネルのみレンダリングします。完全な RGB レンダリングには Pro へのアップグレードが必要です。",
   "@stageRgbLedProUpgradeHint": {
     "description": "Discoverable hint shown on the bindings-pane row for an RGB-capable LED slot in an Open Core board widget. Surfaces the Pro upgrade for full RGB rendering."
   },
-  "stageRgbLedChannelNote": "RGB LED の位置 — 単一のカラーチャンネルのみを描画します。",
+  "stageRgbLedChannelNote": "RGB LED の位置：単一のカラーチャンネルのみを描画します。",
   "@stageRgbLedChannelNote": {
     "description": "Neutral variant of stageRgbLedProUpgradeHint used on iOS/Android. States the same behavior without the 'Open Core ... only' framing or the external upgrade call-to-action, both of which read as an unfinished feature plus an outside purchase link under App Store review guidelines 2.2 and 3.1.1."
   },
@@ -3885,7 +3885,7 @@
       }
     }
   },
-  "rtlGenerateWarningsNotice": "{count, plural, =1{警告 1 件付きで生成しました} other{警告 {count} 件付きで生成しました}} — 一部の信号が未マッピングの可能性があります。",
+  "rtlGenerateWarningsNotice": "{count, plural, =1{警告 1 件付きで生成しました} other{警告 {count} 件付きで生成しました}}。一部の信号が未マッピングの可能性があります。",
   "@rtlGenerateWarningsNotice": {
     "description": "SnackBar message when generation succeeded but produced warnings",
     "placeholders": {
@@ -3947,7 +3947,7 @@
       }
     }
   },
-  "rtlImportAstWarningsNotice": "{count, plural, =1{警告 1 件付きでインポートしました} other{警告 {count} 件付きでインポートしました}} — 一部の信号が未マッピングの可能性があります。",
+  "rtlImportAstWarningsNotice": "{count, plural, =1{警告 1 件付きでインポートしました} other{警告 {count} 件付きでインポートしました}}。一部の信号が未マッピングの可能性があります。",
   "@rtlImportAstWarningsNotice": {
     "description": "SnackBar message when the Verilator AST import succeeded but produced warnings",
     "placeholders": {
@@ -4298,7 +4298,7 @@
   "@actionRequiresMultiPane": {
     "description": "Hint shown when a keyboard shortcut fires for an action that requires a split view (e.g. Close Pane, Focus Other Pane) while only one pane is open."
   },
-  "actionRequiresZoomOutRoom": "トレース全体がすでに表示されています — これ以上縮小できません。",
+  "actionRequiresZoomOutRoom": "トレース全体がすでに表示されています：これ以上縮小できません。",
   "@actionRequiresZoomOutRoom": {
     "description": "Hint shown when Zoom Out fires while the viewport already shows the entire trace — the most zoomed-out state there is."
   },
@@ -4457,8 +4457,8 @@
   "@tierBadgeEnterpriseSemantic": {
     "description": "Accessibility / screen reader label expanding the abbreviated ENT tier badge"
   },
-  "editionMenuLine": "{edition} エディション — {identity}",
-  "editionMenuLineOrganization": "{edition} エディション — 組織によるライセンス",
+  "editionMenuLine": "{edition} エディション：{identity}",
+  "editionMenuLineOrganization": "{edition} エディション：組織によるライセンス",
   "editionNameEducational": "教育",
   "editionNamePro": "Pro",
   "editionNameEnterprise": "Enterprise",
@@ -6348,7 +6348,7 @@
   "@tachometerNoFile": {
     "description": "Placeholder shown when no waveform file is loaded so there are no signal samples to feed the tachometer."
   },
-  "tachometerAssetMissing": "タコメーターのアセットを利用できません。.riv ファイルがまだ作成されていません — assets/stage/widgets/rive/README.md を参照してください。",
+  "tachometerAssetMissing": "タコメーターのアセットを利用できません。.riv ファイルがまだ作成されていません。assets/stage/widgets/rive/README.md を参照してください。",
   "@tachometerAssetMissing": {
     "description": "Placeholder shown when the bundled tachometer.riv file cannot be loaded or is empty (the placeholder shipped before a designer authors the artboard in the Rive editor)."
   },
@@ -6680,11 +6680,11 @@
   "@issueReporterPrivacyNotice": {
     "description": "Privacy callout in the Beta Issue Reporter explaining that data categories can be toggled off."
   },
-  "issueReporterOpenedToast": "GitHub の Issue を開きました — クリップボードから本文に貼り付け、スクリーンショットをドラッグしてください。",
+  "issueReporterOpenedToast": "GitHub の Issue を開きました。クリップボードから本文に貼り付け、スクリーンショットをドラッグしてください。",
   "@issueReporterOpenedToast": {
     "description": "Snackbar shown after submitting an issue report, instructing the user to paste the body and attach the screenshot."
   },
-  "issueReporterOpenedToastPrefilled": "診断情報を事前入力した状態で GitHub の Issue を開きました — スクリーンショットがある場合はドラッグして添付してください。",
+  "issueReporterOpenedToastPrefilled": "診断情報を事前入力した状態で GitHub の Issue を開きました。スクリーンショットがある場合はドラッグして添付してください。",
   "@issueReporterOpenedToastPrefilled": {
     "description": "Snackbar shown after submitting an issue report when the diagnostic body was pre-filled into the GitHub URL (no manual paste needed); the screenshot, if any, must still be dragged in."
   },
@@ -6700,7 +6700,7 @@
   "@issueReporterCategoryAppEnvDescription": {
     "description": "Summary of what the App and Environment category contributes to the report."
   },
-  "issueReporterCategorySessionDescription": "件数と形式名のみ — ファイルパスやファイルの内容は含まれません。",
+  "issueReporterCategorySessionDescription": "件数と形式名のみ（ファイルパスやファイルの内容は含まれません）。",
   "@issueReporterCategorySessionDescription": {
     "description": "Summary of what the Session State category contributes to the report."
   },
@@ -7067,7 +7067,7 @@
   "riscvCommitLoading": "RVFI チャネルを読み込み中…",
   "riscvCommitMissingRequired": "{channels} をバインドしてください。これらがないとリタイアを一切再構成できません。",
   "riscvCommitBoundChannels": "RVFI チャネル {total} 個中 {bound} 個をバインド済み",
-  "riscvCommitReducedBanner": "縮小バインドセット — {missing} は未バインドです。以下のビューはトレースが実際に持つ情報のみを表示し、推測は行いません。",
+  "riscvCommitReducedBanner": "縮小バインドセット：{missing} は未バインドです。以下のビューはトレースが実際に持つ情報のみを表示し、推測は行いません。",
   "riscvCommitNoRetirements": "このトレースではリタイアが観測されませんでした。",
   "riscvCommitLogEmpty": "カーソル位置またはそれ以前にリタイアした命令はありません。",
   "riscvCommitColumnOrder": "順序",
@@ -7157,7 +7157,7 @@
   "pipelineColumnInstruction": "命令",
   "pipelineRowUnlabelled": "命令 {id}",
   "pipelineCellTooltip": "{stage} · サイクル {cycle}",
-  "pipelineCellMismatchTooltip": "{stage} · サイクル {cycle} — ここではトレースがトラッカーのモデルと矛盾します。このセルはトレースに従っています。",
+  "pipelineCellMismatchTooltip": "{stage} · サイクル {cycle}：ここではトレースがトラッカーのモデルと矛盾します。このセルはトレースに従っています。",
   "pipelineLowConfidenceBanner": "信頼できません：{source} トラッキングは {count, plural, =1{1 個のセル} other{{count} 個のセル}}でトレースと矛盾しました。以下はトレースの内容そのものであり、再構成されたパイプラインではありません。事実として読まないでください。",
   "pipelineDegradedBanner": "{source} トラッキングは {count, plural, =1{1 件の曖昧さ} other{{count} 件の曖昧さ}}を規約に従って解決しました。一部のセルは表示とは別の命令に属している可能性があります。",
   "telemetryConsentTitle": "WaveCrux の改善にご協力ください",
@@ -7279,7 +7279,7 @@
   "settingsTelemetryInstallationIdCopied": "インストール ID をコピーしました。",
   "settingsTelemetryInstallationIdNone": "インストール ID はありません。使用統計の送信をオンにしたときにのみ作成されます。",
   "decoderPluginStatusNotAllowlisted": "未承認",
-  "decoderPluginNotAllowlistedHelp": "所属組織のポリシーは承認済みプラグインをコンテンツハッシュで列挙しており、このファイルは含まれていません。ここでは有効化できません——ポリシーファイルの管理者にお問い合わせください。",
+  "decoderPluginNotAllowlistedHelp": "所属組織のポリシーは承認済みプラグインをコンテンツハッシュで列挙しており、このファイルは含まれていません。ここでは有効化できません。ポリシーファイルの管理者にお問い合わせください。",
   "settingsShortcutsKeyboardHint": "上下キーでショートカット間を移動します。Enter で変更、Delete で削除、Shift+Delete で既定値に戻します。",
   "settingsShortcutNotBoundSpoken": "ショートカットなし",
   "a11yWaveformOpened": "{fileName} を開きました",

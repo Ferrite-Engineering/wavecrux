@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import 'dart:async';
+import 'package:crux_theme/crux_theme.dart'
+    show kCruxMonoFontFamily, kCruxMonoFontFamilyFallback;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:wavecrux/domain/interfaces/compound_stage_widget.dart';
@@ -527,7 +529,8 @@ class _BoardSlotLabel extends StatelessWidget {
           child: Text(
             picked,
             style: theme.textTheme.labelSmall?.copyWith(
-              fontFamily: 'monospace',
+              fontFamily: kCruxMonoFontFamily,
+              fontFamilyFallback: kCruxMonoFontFamilyFallback,
               color: Colors.white70,
               fontSize: 14,
             ),

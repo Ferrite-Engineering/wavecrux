@@ -29,7 +29,7 @@
   "@emptyCanvasOpenSample": {
     "description": "Action button on the empty-canvas state that opens the waveform bundled with the app. Present on every platform, and the only way a first-run mobile user can see the app do anything, since a phone cannot produce a VCD file locally."
   },
-  "emptyCanvasSampleFailed": "Couldn't open the sample waveform.",
+  "emptyCanvasSampleFailed": "Could not open the sample waveform.",
   "@emptyCanvasSampleFailed": {
     "description": "Snackbar shown when the bundled sample waveform fails to load, e.g. the asset could not be copied out of the app bundle"
   },
@@ -41,7 +41,7 @@
   "@emptyCanvasDocsHint": {
     "description": "Helper text at the bottom of the empty-canvas state pointing to the documentation site"
   },
-  "emptyCanvasSuiteFooter": "A member of the EDACrux suite of products — edacrux.app",
+  "emptyCanvasSuiteFooter": "A member of the EDACrux suite of products: edacrux.app",
   "@emptyCanvasSuiteFooter": {
     "description": "Suite-membership line at the foot of the empty-canvas (welcome) screen. The whole line is a link to the EDACrux suite site. \"edacrux.app\" must appear verbatim — the widget splits the sentence around it to underline the domain — but a translation that drops it still renders and is still followable, just without an underlined segment. \"EDACrux\" is one word and is never translated."
   },
@@ -358,7 +358,7 @@
   "@toolsGenerateTestVcdSavePickerTitle": {
     "description": "Title shown by the OS save dialog when the user picks a destination path for the generated VCD"
   },
-  "toolsGenerateTestVcdGenerateError": "Failed to generate test VCD: {reason}",
+  "toolsGenerateTestVcdGenerateError": "Could not generate test VCD: {reason}",
   "@toolsGenerateTestVcdGenerateError": {
     "description": "Snackbar message shown when writing the generated VCD or appending the new tab fails",
     "placeholders": {
@@ -593,7 +593,7 @@
   "@signalTreeLoading": {
     "description": "Status message shown in the signal tree while a waveform file is being parsed"
   },
-  "signalTreeError": "Failed to load waveform",
+  "signalTreeError": "Could not load waveform",
   "@signalTreeError": {
     "description": "Error message shown in the signal tree when a waveform file fails to parse"
   },
@@ -667,7 +667,7 @@
       }
     }
   },
-  "signalTreeCopyPath": "Copy Signal Path",
+  "signalTreeCopyPath": "Copy Path",
   "@signalTreeCopyPath": {
     "description": "Context-menu item that copies the full hierarchical path of the signal to the clipboard"
   },
@@ -837,7 +837,7 @@
   "@annotationsPanelSetTimeHint": {
     "description": "Label of the field taking an annotation anchor position in simulation ticks."
   },
-  "annotationsPanelSetTimeClamped": "Outside the trace — anchored at {tick} instead",
+  "annotationsPanelSetTimeClamped": "Outside the trace: anchored at {tick} instead",
   "@annotationsPanelSetTimeClamped": {
     "description": "Snackbar shown when a typed anchor tick fell outside the loaded trace and was clamped to its nearest end.",
     "placeholders": {
@@ -862,7 +862,7 @@
   "@annotationsPanelSearchHint": {
     "description": "Placeholder in the annotation filter field."
   },
-  "annotationsPanelDriftedExplanation": "Amber marks a note whose signal no longer reads what it did when the note was written — the design changed under it.",
+  "annotationsPanelDriftedExplanation": "Amber marks a note whose signal no longer reads what it did when the note was written: the design changed under it.",
   "@annotationsPanelDriftedExplanation": {
     "description": "Tooltip on the Drifted-only filter chip explaining what the amber annotation colour means."
   },
@@ -988,7 +988,7 @@
   "@annotationDuplicateAsMine": {
     "description": "Action on an adopted annotation that makes an editable copy attributed to the local user."
   },
-  "annotationReadOnlyAttribution": "Adopted from a session — hide, delete or duplicate it, but its words stay its author's",
+  "annotationReadOnlyAttribution": "Adopted from a session: hide, delete or duplicate it, but its words stay its author's",
   "@annotationReadOnlyAttribution": {
     "description": "Tooltip explaining why an adopted annotation's text cannot be edited."
   },
@@ -1167,7 +1167,7 @@
   "@packDisclosureTimeRangeLabel": {
     "description": "Section label for the time window a share pack carries."
   },
-  "packDisclosureTimeRangeAnnotated": "{start} to {end} — the annotated span, with context on either side",
+  "packDisclosureTimeRangeAnnotated": "{start} to {end}: the annotated span, with context on either side",
   "@packDisclosureTimeRangeAnnotated": {
     "description": "Time window of a share pack when it was derived from the annotated span. start and end are formatted times.",
     "placeholders": {
@@ -1179,7 +1179,7 @@
       }
     }
   },
-  "packDisclosureTimeRangeViewport": "{start} to {end} — the visible range, since nothing is annotated yet",
+  "packDisclosureTimeRangeViewport": "{start} to {end}: the visible range, since nothing is annotated yet",
   "@packDisclosureTimeRangeViewport": {
     "description": "Time window of a share pack when nothing is annotated and the visible range was used instead. start and end are formatted times.",
     "placeholders": {
@@ -1204,7 +1204,7 @@
   "@packDisclosureAuthorsLabel": {
     "description": "Section label for the author names embedded in the annotations a share pack carries."
   },
-  "packDisclosureAuthorsNone": "None — these annotations carry no author name",
+  "packDisclosureAuthorsNone": "None: these annotations carry no author name",
   "@packDisclosureAuthorsNone": {
     "description": "Shown in place of the author list when no annotation carries an author name."
   },
@@ -1424,7 +1424,7 @@
   "@sessionSaveSuccess": {
     "description": "Snackbar message shown after the session is successfully saved"
   },
-  "sessionSaveError": "Failed to save session: {error}",
+  "sessionSaveError": "Could not save session: {error}",
   "@sessionSaveError": {
     "description": "Snackbar error message shown when saving a session fails",
     "placeholders": {
@@ -1433,7 +1433,7 @@
       }
     }
   },
-  "sessionLoadError": "Failed to load session: {error}",
+  "sessionLoadError": "Could not load session: {error}",
   "@sessionLoadError": {
     "description": "Snackbar error message shown when loading a session fails",
     "placeholders": {
@@ -1543,7 +1543,7 @@
   "@gtkwImportClose": {
     "description": "Close button label in the GTKWave import summary dialog"
   },
-  "gtkwImportError": "Failed to import GTKWave session: {error}",
+  "gtkwImportError": "Could not import GTKWave session: {error}",
   "@gtkwImportError": {
     "description": "Snackbar error message shown when a GTKWave .gtkw session import fails",
     "placeholders": {
@@ -1690,7 +1690,7 @@
   "@signalListCopyValue": {
     "description": "Context-menu item on a signal row in the signal list that copies the current value to clipboard"
   },
-  "signalListCopyPath": "Copy Full Path",
+  "signalListCopyPath": "Copy Path",
   "@signalListCopyPath": {
     "description": "Context-menu item on a signal row in the signal list that copies the signal's full hierarchical path to clipboard"
   },
@@ -1909,7 +1909,7 @@
       }
     }
   },
-  "settingsShortcutConflictShadowed": "Won't fire — shadowed by {winner}",
+  "settingsShortcutConflictShadowed": "Won't fire: shadowed by {winner}",
   "@settingsShortcutConflictShadowed": {
     "description": "Conflict warning on a shadowed row whose shortcut will not fire because another action holds the same chord; names the winning action",
     "placeholders": {
@@ -2066,7 +2066,7 @@
       }
     }
   },
-  "waveformCenterLoadError": "Failed to load waveform",
+  "waveformCenterLoadError": "Could not load waveform",
   "@waveformCenterLoadError": {
     "description": "Error heading shown in the waveform center pane when a file fails to load"
   },
@@ -2186,7 +2186,7 @@
   "@stageBoardAutoBindTitle": {
     "description": "Title of the board auto-bind preview dialog"
   },
-  "stageBoardAutoBindEmpty": "No waveform loaded — open a file to enable auto-bind.",
+  "stageBoardAutoBindEmpty": "No waveform loaded. Open a file to enable auto-bind.",
   "@stageBoardAutoBindEmpty": {
     "description": "Empty-state message in the board auto-bind dialog when no waveform is loaded"
   },
@@ -2305,7 +2305,7 @@
   "@processFilterPickerTitle": {
     "description": "Title for the native file picker dialog used to choose the executable for a GTKWave-compatible process filter"
   },
-  "processFilterSandboxError": "Process filters are not available in the sandboxed build. Use ‘Assign Translate Filter…’ with a .txt file instead — static filters work within the sandbox.",
+  "processFilterSandboxError": "Process filters are not available in the sandboxed build. Use ‘Assign Translate Filter…’ with a .txt file instead. Static filters work within the sandbox.",
   "@processFilterSandboxError": {
     "description": "Error shown when the macOS app sandbox blocks the process filter from launching. Directs users to the static translate filter alternative."
   },
@@ -2527,7 +2527,7 @@
   "@decoderConfigAutoBindButtonTooltip": {
     "description": "Tooltip on the auto-bind button explaining what the algorithm uses to pick candidate signals"
   },
-  "decoderAutoBindPreviewTitle": "{decoderName} — Auto-bind Preview",
+  "decoderAutoBindPreviewTitle": "{decoderName}: Auto-bind Preview",
   "@decoderAutoBindPreviewTitle": {
     "description": "Title for the auto-bind preview dialog; decoderName is the decoder display name e.g. AXI4-Lite",
     "placeholders": {
@@ -3353,7 +3353,7 @@
   "@webFileSizeWarningContinue": {
     "description": "Confirm button label in the large-file warning dialog"
   },
-  "urlFileLoadError": "Failed to load file from URL: {reason}",
+  "urlFileLoadError": "Could not load file from URL: {reason}",
   "@urlFileLoadError": {
     "description": "Error shown when WaveCrux fails to fetch a waveform file from a ?file=https://... URL",
     "placeholders": {
@@ -3500,7 +3500,7 @@
   "@largeFileWarningLoadAnyway": {
     "description": "Button label in the large-file warning dialog that proceeds with loading despite the size warning"
   },
-  "memoryPressureWarningSnackbar": "Memory usage is high — {count, plural, =1{1 idle signal} other{{count} idle signals}} unloaded",
+  "memoryPressureWarningSnackbar": "Memory usage is high: {count, plural, =1{1 idle signal} other{{count} idle signals}} unloaded",
   "@memoryPressureWarningSnackbar": {
     "description": "SnackBar message shown when the memory guard unloads idle signals due to high RSS on mobile",
     "placeholders": {
@@ -3509,7 +3509,7 @@
       }
     }
   },
-  "memoryPressureOsWarningSnackbar": "System memory warning — idle signal data released",
+  "memoryPressureOsWarningSnackbar": "System memory warning: idle signal data released",
   "@memoryPressureOsWarningSnackbar": {
     "description": "SnackBar message shown when the OS fires a memory-pressure callback (iOS didReceiveMemoryWarning / Android onTrimMemory) and the guard unloads signals"
   },
@@ -3862,11 +3862,11 @@
   "@stageArtyA7TrademarkDisclaimer": {
     "description": "Trademark disclaimer surfaced via the Arty A7 board widget's info-icon tooltip"
   },
-  "stageRgbLedProUpgradeHint": "RGB LED position — Open Core renders one channel only. Upgrade to Pro for full RGB rendering.",
+  "stageRgbLedProUpgradeHint": "RGB LED position: Open Core renders one channel only. Upgrade to Pro for full RGB rendering.",
   "@stageRgbLedProUpgradeHint": {
     "description": "Discoverable hint shown on the bindings-pane row for an RGB-capable LED slot in an Open Core board widget. Surfaces the Pro upgrade for full RGB rendering."
   },
-  "stageRgbLedChannelNote": "RGB LED position — renders a single color channel.",
+  "stageRgbLedChannelNote": "RGB LED position: renders a single color channel.",
   "@stageRgbLedChannelNote": {
     "description": "Neutral variant of stageRgbLedProUpgradeHint used on iOS/Android. States the same behavior without the 'Open Core ... only' framing or the external upgrade call-to-action, both of which read as an unfinished feature plus an outside purchase link under App Store review guidelines 2.2 and 3.1.1."
   },
@@ -3940,7 +3940,7 @@
   "@rtlGenerateDialogTitle": {
     "description": "Title of the dialog that generates a stems file from HDL sources"
   },
-  "rtlGenerateDialogDescription": "Parse a Verilog/SystemVerilog or VHDL source tree to produce a stems file that maps signals to their source locations — no GTKWave required.",
+  "rtlGenerateDialogDescription": "Parse a Verilog/SystemVerilog or VHDL source tree to produce a stems file that maps signals to their source locations, no GTKWave required.",
   "@rtlGenerateDialogDescription": {
     "description": "Explanatory lede in the Generate RTL Stems dialog"
   },
@@ -4027,7 +4027,7 @@
       }
     }
   },
-  "rtlGenerateWarningsNotice": "{count, plural, =1{Generated with 1 warning} other{Generated with {count} warnings}} — some signals may be unmapped.",
+  "rtlGenerateWarningsNotice": "{count, plural, =1{Generated with 1 warning} other{Generated with {count} warnings}}. Some signals may be unmapped.",
   "@rtlGenerateWarningsNotice": {
     "description": "SnackBar message when generation succeeded but produced warnings",
     "placeholders": {
@@ -4044,7 +4044,7 @@
   "@rtlImportAstDialogTitle": {
     "description": "Title of the Import Verilator AST dialog"
   },
-  "rtlImportAstDialogDescription": "Convert a Verilator AST dump into a stems file. Run verilator --json-only on your design, then pick the V<top>.tree.json it emits — the fully elaborated hierarchy (generate loops unrolled) maps signals to source locations that match the waveform exactly.",
+  "rtlImportAstDialogDescription": "Convert a Verilator AST dump into a stems file. Run verilator --json-only on your design, then pick the V<top>.tree.json it emits: the fully elaborated hierarchy (generate loops unrolled) maps signals to source locations that match the waveform exactly.",
   "@rtlImportAstDialogDescription": {
     "description": "Body text at the top of the Import Verilator AST dialog explaining what it does. 'verilator --json-only' and 'V<top>.tree.json' are literal tool syntax and stay untranslated."
   },
@@ -4089,7 +4089,7 @@
       }
     }
   },
-  "rtlImportAstWarningsNotice": "{count, plural, =1{Imported with 1 warning} other{Imported with {count} warnings}} — some signals may be unmapped.",
+  "rtlImportAstWarningsNotice": "{count, plural, =1{Imported with 1 warning} other{Imported with {count} warnings}}. Some signals may be unmapped.",
   "@rtlImportAstWarningsNotice": {
     "description": "SnackBar message when the Verilator AST import succeeded but produced warnings",
     "placeholders": {
@@ -4440,7 +4440,7 @@
   "@actionRequiresMultiPane": {
     "description": "Hint shown when a keyboard shortcut fires for an action that requires a split view (e.g. Close Pane, Focus Other Pane) while only one pane is open."
   },
-  "actionRequiresZoomOutRoom": "The whole trace is already visible — zoom out is at its limit.",
+  "actionRequiresZoomOutRoom": "The whole trace is already visible: zoom out is at its limit.",
   "@actionRequiresZoomOutRoom": {
     "description": "Hint shown when Zoom Out fires while the viewport already shows the entire trace — the most zoomed-out state there is."
   },
@@ -4545,7 +4545,7 @@
   "@cocotbLogFilePickerTitle": {
     "description": "Title of the file picker dialog opened when the user loads a cocotb log file"
   },
-  "cocotbLogLoadError": "Failed to load cocotb log: {error}",
+  "cocotbLogLoadError": "Could not load cocotb log: {error}",
   "@cocotbLogLoadError": {
     "description": "Snackbar message shown when loading or parsing a cocotb log file fails",
     "placeholders": {
@@ -4599,7 +4599,7 @@
   "@tierBadgeEnterpriseSemantic": {
     "description": "Accessibility / screen reader label expanding the abbreviated ENT tier badge"
   },
-  "editionMenuLine": "{edition} edition — {identity}",
+  "editionMenuLine": "{edition} edition: {identity}",
   "@editionMenuLine": {
     "description": "macOS application-menu line stating the edition in force and who it is licensed to. Shown disabled above About.",
     "placeholders": {
@@ -4613,7 +4613,7 @@
       }
     }
   },
-  "editionMenuLineOrganization": "{edition} edition — licensed by your organization",
+  "editionMenuLineOrganization": "{edition} edition: licensed by your organization",
   "@editionMenuLineOrganization": {
     "description": "macOS application-menu line when the licence names no individual — an Enterprise seat licensed from a policy file has no user email by construction.",
     "placeholders": {
@@ -4788,7 +4788,7 @@
   "@decoderPluginsListHeader": {
     "description": "Section header above the per-plugin row list."
   },
-  "decoderPluginsLoadFailed": "Failed to load plugins: {error}",
+  "decoderPluginsLoadFailed": "Could not load plugins: {error}",
   "@decoderPluginsLoadFailed": {
     "description": "Error banner shown when plugin discovery itself threw — distinct from per-plugin load errors which are shown inline on each row.",
     "placeholders": {
@@ -5503,7 +5503,7 @@
   "@riscvDecoderDescription": {
     "description": "Short description of the RISC-V decoder shown below its name in the decoder picker dialog"
   },
-  "riscvSignalClk": "Instruction-fetch clock — sampled on rising edges",
+  "riscvSignalClk": "Instruction-fetch clock: sampled on rising edges",
   "@riscvSignalClk": {
     "description": "Description for the RISC-V CLK signal binding shown in the decoder config dialog"
   },
@@ -6093,7 +6093,7 @@
   "@appearanceConfirmUninstallConfirmLabel": {
     "description": "Destructive confirm action on the uninstall confirmation dialog"
   },
-  "appearanceImportFailedMessage": "Failed to import theme pack: {reason}",
+  "appearanceImportFailedMessage": "Could not import theme pack: {reason}",
   "@appearanceImportFailedMessage": {
     "description": "Snackbar shown when importing a theme pack fails",
     "placeholders": {
@@ -6120,7 +6120,7 @@
       }
     }
   },
-  "appearanceExportFailedMessage": "Failed to export theme: {reason}",
+  "appearanceExportFailedMessage": "Could not export theme: {reason}",
   "@appearanceExportFailedMessage": {
     "description": "Snackbar shown when exporting the active theme fails",
     "placeholders": {
@@ -6309,7 +6309,7 @@
   "@newWorkspaceSavePickerTitle": {
     "description": "Title of the OS save dialog opened by the New Workspace command, which writes the current arrangement to a named .wavecrux-workspace file before resetting"
   },
-  "newWorkspaceSaveError": "Couldn't save workspace: {reason}",
+  "newWorkspaceSaveError": "Could not save workspace: {reason}",
   "@newWorkspaceSaveError": {
     "description": "Snackbar shown when the New Workspace flow fails to write the named workspace file",
     "placeholders": {
@@ -6326,7 +6326,7 @@
   "@saveWorkspaceAsSuccess": {
     "description": "Snackbar confirmation that the Save Workspace As command wrote the named file"
   },
-  "saveWorkspaceAsError": "Couldn't save workspace: {reason}",
+  "saveWorkspaceAsError": "Could not save workspace: {reason}",
   "@saveWorkspaceAsError": {
     "description": "Snackbar shown when the Save Workspace As flow fails to write the named workspace file",
     "placeholders": {
@@ -6351,7 +6351,7 @@
   "@openWorkspaceDialogCancel": {
     "description": "Cancel button on the Open Workspace dialog"
   },
-  "openWorkspaceError": "Couldn't open workspace: {reason}",
+  "openWorkspaceError": "Could not open workspace: {reason}",
   "@openWorkspaceError": {
     "description": "Snackbar shown when the Open Workspace flow fails to load the named workspace file",
     "placeholders": {
@@ -6463,7 +6463,7 @@
   "@customStageWidgetsErrorFileMissing": {
     "description": "Localized message for WidgetBundleFailureKind.fileMissing — the bundle file no longer exists at the recorded path."
   },
-  "customStageWidgetsErrorIo": "Failed to read the bundle file.",
+  "customStageWidgetsErrorIo": "Could not read the bundle file.",
   "@customStageWidgetsErrorIo": {
     "description": "Localized message for WidgetBundleFailureKind.ioError — generic I/O failure that is not a missing file."
   },
@@ -6495,7 +6495,7 @@
   "@customStageWidgetsErrorRuntimeAssetMissing": {
     "description": "Localized message for WidgetBundleFailureKind.runtimeAssetMissing."
   },
-  "customStageWidgetsErrorSection": "Failed to load",
+  "customStageWidgetsErrorSection": "Could not load",
   "@customStageWidgetsErrorSection": {
     "description": "Section header above the list of bundles whose load attempt failed."
   },
@@ -6560,7 +6560,7 @@
   "@tachometerNoFile": {
     "description": "Placeholder shown when no waveform file is loaded so there are no signal samples to feed the tachometer."
   },
-  "tachometerAssetMissing": "Tachometer asset is unavailable. The .riv file has not yet been authored — see assets/stage/widgets/rive/README.md.",
+  "tachometerAssetMissing": "Tachometer asset is unavailable. The .riv file has not yet been authored. See assets/stage/widgets/rive/README.md.",
   "@tachometerAssetMissing": {
     "description": "Placeholder shown when the bundled tachometer.riv file cannot be loaded or is empty (the placeholder shipped before a designer authors the artboard in the Rive editor)."
   },
@@ -6776,11 +6776,11 @@
       }
     }
   },
-  "valueColumnRenderAsAnalog": "Render as analog",
+  "valueColumnRenderAsAnalog": "Render as Analog",
   "@valueColumnRenderAsAnalog": {
     "description": "Value-column context-menu item that switches a digital bus to an analog curve. The bus's numeric format (hex, Q4.12, IEEE 754 …) is unchanged — the format decides what number the bits are, this decides how it is drawn. Mirrors GTKWave's Data Format -> Analog."
   },
-  "valueColumnRenderAsDigital": "Render as digital",
+  "valueColumnRenderAsDigital": "Render as Digital",
   "@valueColumnRenderAsDigital": {
     "description": "Value-column context-menu item shown in place of valueColumnRenderAsAnalog when the row is already drawn as an analog curve; switches it back to the normal digital lane."
   },
@@ -6892,11 +6892,11 @@
   "@issueReporterPrivacyNotice": {
     "description": "Privacy callout in the Beta Issue Reporter explaining that data categories can be toggled off."
   },
-  "issueReporterOpenedToast": "GitHub issue opened — paste from the clipboard into the body, then drag in the screenshot.",
+  "issueReporterOpenedToast": "GitHub issue opened. Paste from the clipboard into the body, then drag in the screenshot.",
   "@issueReporterOpenedToast": {
     "description": "Snackbar shown after submitting an issue report, instructing the user to paste the body and attach the screenshot."
   },
-  "issueReporterOpenedToastPrefilled": "GitHub issue opened with the diagnostic details pre-filled — drag in the screenshot if one was captured.",
+  "issueReporterOpenedToastPrefilled": "GitHub issue opened with the diagnostic details pre-filled. Drag in the screenshot if one was captured.",
   "@issueReporterOpenedToastPrefilled": {
     "description": "Snackbar shown after submitting an issue report when the diagnostic body was pre-filled into the GitHub URL (no manual paste needed); the screenshot, if any, must still be dragged in."
   },
@@ -6912,7 +6912,7 @@
   "@issueReporterCategoryAppEnvDescription": {
     "description": "Summary of what the App and Environment category contributes to the report."
   },
-  "issueReporterCategorySessionDescription": "Counts and format names only — never file paths or file contents.",
+  "issueReporterCategorySessionDescription": "Counts and format names only (never file paths or file contents).",
   "@issueReporterCategorySessionDescription": {
     "description": "Summary of what the Session State category contributes to the report."
   },
@@ -7012,7 +7012,7 @@
       }
     }
   },
-  "updateCheckFailed": "Couldn't check for updates.",
+  "updateCheckFailed": "Could not check for updates.",
   "@updateCheckFailed": {
     "description": "Non-fatal message shown when a manual update check fails (network or malformed manifest)."
   },
@@ -7436,7 +7436,7 @@
   "@riscvCommitLoading": {
     "description": "Placeholder shown while the bound RVFI signals are still being lazily loaded from the trace"
   },
-  "riscvCommitMissingRequired": "Bind {channels} — without them no retirement can be reconstructed.",
+  "riscvCommitMissingRequired": "Bind {channels}. Without them no retirement can be reconstructed.",
   "@riscvCommitMissingRequired": {
     "description": "Shown when one of the three required RVFI channels (valid / insn / pc_rdata) is unbound",
     "placeholders": {
@@ -7457,7 +7457,7 @@
       }
     }
   },
-  "riscvCommitReducedBanner": "Reduced binding set — {missing} not bound. The views below show only what the trace carries; nothing is inferred.",
+  "riscvCommitReducedBanner": "Reduced binding set: {missing} not bound. The views below show only what the trace carries; nothing is inferred.",
   "@riscvCommitReducedBanner": {
     "description": "Banner naming which RVFI channels are missing, so the user knows which views are degraded",
     "placeholders": {
@@ -7514,7 +7514,7 @@
       }
     }
   },
-  "riscvCommitRegisterUnwritten": "never written in this trace — the architectural value is unknown, which is not the same as zero",
+  "riscvCommitRegisterUnwritten": "never written in this trace: the architectural value is unknown, which is not the same as zero",
   "@riscvCommitRegisterUnwritten": {
     "description": "Tooltip on a register cell the replay never observed a write to"
   },
@@ -7791,7 +7791,7 @@
       }
     }
   },
-  "riscvCommitViolationMemoryMaskHole": "rvfi_mem_rmask | rvfi_mem_wmask is {mask}, which is not a contiguous byte range — no single load or store can produce it.",
+  "riscvCommitViolationMemoryMaskHole": "rvfi_mem_rmask | rvfi_mem_wmask is {mask}, which is not a contiguous byte range: no single load or store can produce it.",
   "@riscvCommitViolationMemoryMaskHole": {
     "description": "Violation message: the combined byte mask has a hole in it",
     "placeholders": {
@@ -7827,7 +7827,7 @@
       }
     }
   },
-  "riscvCommitViolationOrderGap": "rvfi_order jumped from {previous} to {current} — {missing} retirement(s) are missing from the trace.",
+  "riscvCommitViolationOrderGap": "rvfi_order jumped from {previous} to {current}: {missing} retirement(s) are missing from the trace.",
   "@riscvCommitViolationOrderGap": {
     "description": "Violation message: the retirement counter skipped forward",
     "placeholders": {
@@ -7854,7 +7854,7 @@
       }
     }
   },
-  "riscvCommitViolationTrapNoRedirect": "rvfi_trap is set at {pc}, but rvfi_pc_wdata is {pcNext} — the sequential next PC, not a trap vector.",
+  "riscvCommitViolationTrapNoRedirect": "rvfi_trap is set at {pc}, but rvfi_pc_wdata is {pcNext}: the sequential next PC, not a trap vector.",
   "@riscvCommitViolationTrapNoRedirect": {
     "description": "Violation message: a trapping retirement that did not redirect to a trap vector",
     "placeholders": {
@@ -7866,7 +7866,7 @@
       }
     }
   },
-  "riscvCommitViolationTrapNoHandler": "rvfi_trap is set and rvfi_pc_wdata is {pcNext}, but the next retirement does not assert rvfi_intr — the trace never shows the handler being entered.",
+  "riscvCommitViolationTrapNoHandler": "rvfi_trap is set and rvfi_pc_wdata is {pcNext}, but the next retirement does not assert rvfi_intr: the trace never shows the handler being entered.",
   "@riscvCommitViolationTrapNoHandler": {
     "description": "Violation message: a trap whose successor does not assert rvfi_intr",
     "placeholders": {
@@ -7963,7 +7963,7 @@
   "@pipelineLoading": {
     "description": "Pipeline Diagram state while its bound signals are still being lazily loaded"
   },
-  "pipelineNoClock": "Bind clk. Cycles are its rising edges — a waveform has no cycle domain of its own, so without a clock there is nothing to index the columns by.",
+  "pipelineNoClock": "Bind clk. Cycles are its rising edges: a waveform has no cycle domain of its own, so without a clock there is nothing to index the columns by.",
   "@pipelineNoClock": {
     "description": "Pipeline Diagram state when the required clock pin is unbound"
   },
@@ -8036,7 +8036,7 @@
       }
     }
   },
-  "pipelineCellMismatchTooltip": "{stage} · cycle {cycle} — the trace contradicts the tracker here. This cell follows the trace.",
+  "pipelineCellMismatchTooltip": "{stage} · cycle {cycle}: the trace contradicts the tracker here. This cell follows the trace.",
   "@pipelineCellMismatchTooltip": {
     "description": "Pipeline Diagram cell tooltip for a cell the tracker flagged as an occupancy mismatch",
     "placeholders": {
@@ -8048,7 +8048,7 @@
       }
     }
   },
-  "pipelineLowConfidenceBanner": "Not trustworthy: {source} tracking contradicted the trace in {count, plural, =1{1 cell} other{{count} cells}}. What follows is what the trace says, not a reconstructed pipeline — do not read it as one.",
+  "pipelineLowConfidenceBanner": "Not trustworthy: {source} tracking contradicted the trace in {count, plural, =1{1 cell} other{{count} cells}}. What follows is what the trace says, not a reconstructed pipeline. Do not read it as one.",
   "@pipelineLowConfidenceBanner": {
     "description": "Pipeline Diagram banner shown when the identity tracker reports low confidence. The hard requirement of this widget: a diagram that silently mis-attributes is worse than no diagram",
     "placeholders": {
@@ -8130,7 +8130,7 @@
   "@editorHostStageTitle": {
     "description": "Title of the Stage empty state shown when WaveCrux is running inside an editor panel. The panel is deliberately present and empty rather than hidden — an absent feature teaches nothing."
   },
-  "editorHostStageMessage": "Stage widgets are laid out for a full application window, and custom widget bundles are loaded from disk — which an editor panel has no filesystem to read. The panel is here so you can see what Stage is; build one in the WaveCrux desktop app and it will be waiting when you open the same waveform there.",
+  "editorHostStageMessage": "Stage widgets are laid out for a full application window, and custom widget bundles are loaded from disk, which an editor panel has no filesystem to read. The panel is here so you can see what Stage is; build one in the WaveCrux desktop app and it will be waiting when you open the same waveform there.",
   "@editorHostStageMessage": {
     "description": "Body of the Stage editor-panel empty state, in the fsdbWebUnsupportedMessage voice."
   },
@@ -8242,7 +8242,7 @@
   "@decoderPluginStatusNotAllowlisted": {
     "description": "Chip label for a plugin refused because it is not in the organization's approved-plugin list."
   },
-  "decoderPluginNotAllowlistedHelp": "Your organization's policy lists approved plugins by content hash, and this file is not among them. It cannot be enabled here — ask whoever maintains the policy file.",
+  "decoderPluginNotAllowlistedHelp": "Your organization's policy lists approved plugins by content hash, and this file is not among them. It cannot be enabled here. Ask whoever maintains the policy file.",
   "@decoderPluginNotAllowlistedHelp": {
     "description": "Explains a policy refusal, and that Settings cannot override it."
   },

@@ -9,6 +9,8 @@ import 'package:crux_ide_layout/crux_ide_layout.dart'
         CruxSegmentedControl,
         showCruxDialog;
 import 'package:crux_settings_ui/crux_settings_ui.dart' show CruxFormRow;
+import 'package:crux_theme/crux_theme.dart'
+    show kCruxMonoFontFamily, kCruxMonoFontFamilyFallback;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:wavecrux/core/help_urls.dart';
@@ -507,7 +509,11 @@ class _PatternSearchDialogState extends ConsumerState<PatternSearchDialog> {
         border: const OutlineInputBorder(),
         contentPadding: const EdgeInsets.all(10),
       ),
-      style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+      style: const TextStyle(
+        fontFamily: kCruxMonoFontFamily,
+        fontFamilyFallback: kCruxMonoFontFamilyFallback,
+        fontSize: 12,
+      ),
     );
   }
 

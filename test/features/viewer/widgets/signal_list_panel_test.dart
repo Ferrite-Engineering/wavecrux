@@ -1899,7 +1899,7 @@ void main() {
         },
       );
 
-      testWidgets('Copy Full Path menu action invokes the path export', (
+      testWidgets('Copy Path menu action invokes the path export', (
         tester,
       ) async {
         final container = ProviderContainer(

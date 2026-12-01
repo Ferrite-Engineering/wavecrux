@@ -4,6 +4,8 @@
 import 'dart:async';
 
 import 'package:crux_menu_bar/crux_menu_bar.dart';
+import 'package:crux_theme/crux_theme.dart'
+    show kCruxMonoFontFamily, kCruxMonoFontFamilyFallback;
 import 'package:flutter/gestures.dart'
     show computePanSlop, kDoubleTapSlop, kDoubleTapTimeout, kPrimaryButton;
 import 'package:flutter/material.dart';
@@ -126,7 +128,8 @@ class _AnnotationMarkdownState extends State<AnnotationMarkdown> {
     final theme = Theme.of(context);
     final base = theme.textTheme.bodyMedium?.copyWith(fontSize: 12);
     final mono = base?.copyWith(
-      fontFamily: 'monospace',
+      fontFamily: kCruxMonoFontFamily,
+      fontFamilyFallback: kCruxMonoFontFamilyFallback,
       fontSize: 11,
       backgroundColor: theme.colorScheme.onSurface.withValues(alpha: 0.08),
     );

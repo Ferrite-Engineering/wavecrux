@@ -3,6 +3,8 @@
 
 import 'package:crux_a11y/crux_a11y.dart';
 import 'package:crux_settings_ui/crux_settings_ui.dart';
+import 'package:crux_theme/crux_theme.dart'
+    show kCruxMonoFontFamily, kCruxMonoFontFamilyFallback;
 import 'package:flutter/material.dart';
 import 'package:wavecrux/domain/models/q_format_config.dart';
 import 'package:wavecrux/l10n/generated/l10n.dart';
@@ -60,7 +62,8 @@ class QFormatForm extends StatelessWidget {
         Text(
           l10n.qFormatConfigPreview(value.notation),
           style: TextStyle(
-            fontFamily: 'monospace',
+            fontFamily: kCruxMonoFontFamily,
+            fontFamilyFallback: kCruxMonoFontFamilyFallback,
             fontSize: 13,
             color: theme.colorScheme.primary,
           ),

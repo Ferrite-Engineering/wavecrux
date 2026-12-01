@@ -6,6 +6,8 @@ import 'dart:convert' show utf8;
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:crux_theme/crux_theme.dart'
+    show kCruxMonoFontFamily, kCruxMonoFontFamilyFallback;
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart' show immutable, kIsWeb;
 import 'package:flutter/material.dart';
@@ -358,7 +360,11 @@ class _RowWidget extends StatelessWidget {
                 ),
                 errorText: invalid ? l10n.namedEnumEditorInvalidValue : null,
               ),
-              style: const TextStyle(fontSize: 12, fontFamily: 'monospace'),
+              style: const TextStyle(
+                fontSize: 12,
+                fontFamily: kCruxMonoFontFamily,
+                fontFamilyFallback: kCruxMonoFontFamilyFallback,
+              ),
             ),
           ),
           const SizedBox(width: 8),

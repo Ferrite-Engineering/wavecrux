@@ -6,7 +6,7 @@ Down: ARADDR, [31:0] button
 Enter: ARADDR, [31:0] button selected
   announced: ARADDR added to the viewer
 Shift+F10: [Popup menu grouping] Add to Viewer button
-Down: Copy Signal Path button
+Down: Copy Path button
 Escape: [Browser dock Signals grouping] [Signal browser Signal Tree grouping] [Signal hierarchy. Up and Down move between rows, Right and Left expand and collapse scopes, and Enter adds a signal to the viewer. grouping] ARADDR, [31:0] button selected
 Up: ACLK button
 Shift+Down: ARADDR, [31:0] button selected

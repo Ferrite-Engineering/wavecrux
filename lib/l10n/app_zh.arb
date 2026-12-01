@@ -41,7 +41,7 @@
   "@emptyCanvasDocsHint": {
     "description": "Helper text at the bottom of the empty-canvas state pointing to the documentation site"
   },
-  "emptyCanvasSuiteFooter": "EDACrux 产品套件成员之一 — edacrux.app",
+  "emptyCanvasSuiteFooter": "EDACrux 产品套件成员之一：edacrux.app",
   "@emptyCanvasSuiteFooter": {
     "description": "Suite-membership line at the foot of the empty-canvas (welcome) screen. The whole line is a link to the EDACrux suite site. \"edacrux.app\" must appear verbatim — the widget splits the sentence around it to underline the domain — but a translation that drops it still renders and is still followable, just without an underlined segment. \"EDACrux\" is one word and is never translated."
   },
@@ -667,7 +667,7 @@
       }
     }
   },
-  "signalTreeCopyPath": "复制信号路径",
+  "signalTreeCopyPath": "复制路径",
   "@signalTreeCopyPath": {
     "description": "Context-menu item that copies the full hierarchical path of the signal to the clipboard"
   },
@@ -822,7 +822,7 @@
   "annotationsPanelExpandAction": "在画布上展开",
   "annotationsPanelSetTimeAction": "设置锚点时间…",
   "annotationsPanelSetTimeHint": "时间（时钟节拍）",
-  "annotationsPanelSetTimeClamped": "超出波形范围 — 已改为锚定到 {tick}",
+  "annotationsPanelSetTimeClamped": "超出波形范围：已改为锚定到 {tick}",
   "annotationsPanelDeleteAction": "删除",
   "annotationsPanelNotInFileEdit": "该信号不在此文件中，因此没有可编辑该批注的通道",
   "annotationsPanelEmpty": "尚无批注。按住 Option 单击信号通道即可添加。",
@@ -833,7 +833,7 @@
   "@annotationsPanelSearchHint": {
     "description": "Placeholder in the annotation filter field."
   },
-  "annotationsPanelDriftedExplanation": "琥珀色表示该批注所依据的信号值已与写下时不同——设计在其下发生了变化。",
+  "annotationsPanelDriftedExplanation": "琥珀色表示该批注所依据的信号值已与写下时不同：设计在其下发生了变化。",
   "annotationsPanelDriftedOnly": "仅已变化",
   "@annotationsPanelDriftedOnly": {
     "description": "Filter chip restricting the list to annotations whose signal changed since the note was written."
@@ -896,7 +896,7 @@
   "annotationLayerDeleteTooltip": "删除此图层及其批注",
   "annotationLayerDeletedToast": "已删除图层",
   "annotationDuplicateAsMine": "复制为我的批注",
-  "annotationReadOnlyAttribution": "从会话采纳的批注 — 可隐藏、删除或复制，但文字仍属其作者",
+  "annotationReadOnlyAttribution": "从会话采纳的批注：可隐藏、删除或复制，但文字仍属其作者",
   "shortcutActionAddAnnotationAtCursor": "在光标处添加批注",
   "shortcutActionToggleAnnotationsVisible": "显示批注",
   "shortcutActionToggleAnnotationsPanel": "批注面板",
@@ -1034,7 +1034,7 @@
   "@packDisclosureTimeRangeLabel": {
     "description": "Section label for the time window a share pack carries."
   },
-  "packDisclosureTimeRangeAnnotated": "{start} 至 {end} — 有批注的区间及其前后上下文",
+  "packDisclosureTimeRangeAnnotated": "{start} 至 {end}：有批注的区间及其前后上下文",
   "@packDisclosureTimeRangeAnnotated": {
     "description": "Time window of a share pack when it was derived from the annotated span. start and end are formatted times.",
     "placeholders": {
@@ -1046,7 +1046,7 @@
       }
     }
   },
-  "packDisclosureTimeRangeViewport": "{start} 至 {end} — 尚无批注，因此使用当前可见范围",
+  "packDisclosureTimeRangeViewport": "{start} 至 {end}：尚无批注，因此使用当前可见范围",
   "@packDisclosureTimeRangeViewport": {
     "description": "Time window of a share pack when nothing is annotated and the visible range was used instead. start and end are formatted times.",
     "placeholders": {
@@ -1071,7 +1071,7 @@
   "@packDisclosureAuthorsLabel": {
     "description": "Section label for the author names embedded in the annotations a share pack carries."
   },
-  "packDisclosureAuthorsNone": "无 — 这些批注不含作者姓名",
+  "packDisclosureAuthorsNone": "无：这些批注不含作者姓名",
   "@packDisclosureAuthorsNone": {
     "description": "Shown in place of the author list when no annotation carries an author name."
   },
@@ -1557,7 +1557,7 @@
   "@signalListCopyValue": {
     "description": "Context-menu item on a signal row in the signal list that copies the current value to clipboard"
   },
-  "signalListCopyPath": "复制完整路径",
+  "signalListCopyPath": "复制路径",
   "@signalListCopyPath": {
     "description": "Context-menu item on a signal row in the signal list that copies the signal's full hierarchical path to clipboard"
   },
@@ -1776,7 +1776,7 @@
       }
     }
   },
-  "settingsShortcutConflictShadowed": "不会触发 —— 被 {winner} 屏蔽",
+  "settingsShortcutConflictShadowed": "不会触发：被 {winner} 屏蔽",
   "@settingsShortcutConflictShadowed": {
     "description": "Conflict warning on a shadowed row whose shortcut will not fire because another action holds the same chord; names the winning action",
     "placeholders": {
@@ -2053,7 +2053,7 @@
   "@stageBoardAutoBindTitle": {
     "description": "Title of the board auto-bind preview dialog"
   },
-  "stageBoardAutoBindEmpty": "未加载波形 — 请先打开文件以启用自动绑定。",
+  "stageBoardAutoBindEmpty": "未加载波形。请先打开文件以启用自动绑定。",
   "@stageBoardAutoBindEmpty": {
     "description": "Empty-state message in the board auto-bind dialog when no waveform is loaded"
   },
@@ -2172,7 +2172,7 @@
   "@processFilterPickerTitle": {
     "description": "Title for the native file picker dialog used to choose the executable for a GTKWave-compatible process filter"
   },
-  "processFilterSandboxError": "沙盒构建中不支持进程过滤器。请改用“分配翻译过滤器…”功能并选择 .txt 文件——静态过滤器在沙盒中可正常使用。",
+  "processFilterSandboxError": "沙盒构建中不支持进程过滤器。请改用“分配翻译过滤器…”功能并选择 .txt 文件。静态过滤器在沙盒中可正常使用。",
   "@processFilterSandboxError": {
     "description": "Error shown when the macOS app sandbox blocks the process filter from launching. Directs users to the static translate filter alternative."
   },
@@ -2394,7 +2394,7 @@
   "@decoderConfigAutoBindButtonTooltip": {
     "description": "Tooltip on the auto-bind button explaining what the algorithm uses to pick candidate signals"
   },
-  "decoderAutoBindPreviewTitle": "{decoderName} — 自动绑定预览",
+  "decoderAutoBindPreviewTitle": "{decoderName}：自动绑定预览",
   "@decoderAutoBindPreviewTitle": {
     "description": "Title for the auto-bind preview dialog; decoderName is the decoder display name e.g. AXI4-Lite",
     "placeholders": {
@@ -3358,7 +3358,7 @@
   "@largeFileWarningLoadAnyway": {
     "description": "Button label in the large-file warning dialog that proceeds with loading despite the size warning"
   },
-  "memoryPressureWarningSnackbar": "内存使用率较高——已卸载 {count, plural, =1{1 个空闲信号} other{{count} 个空闲信号}}",
+  "memoryPressureWarningSnackbar": "内存使用率较高：已卸载 {count, plural, =1{1 个空闲信号} other{{count} 个空闲信号}}",
   "@memoryPressureWarningSnackbar": {
     "description": "SnackBar message shown when the memory guard unloads idle signals due to high RSS on mobile",
     "placeholders": {
@@ -3367,7 +3367,7 @@
       }
     }
   },
-  "memoryPressureOsWarningSnackbar": "系统内存警告——已释放空闲信号数据",
+  "memoryPressureOsWarningSnackbar": "系统内存警告：已释放空闲信号数据",
   "@memoryPressureOsWarningSnackbar": {
     "description": "SnackBar message shown when the OS fires a memory-pressure callback and the guard unloads signals"
   },
@@ -3720,11 +3720,11 @@
   "@stageArtyA7TrademarkDisclaimer": {
     "description": "Trademark disclaimer surfaced via the Arty A7 board widget's info-icon tooltip"
   },
-  "stageRgbLedProUpgradeHint": "RGB LED 位置 — Open Core 仅渲染单一通道。升级到 Pro 以获得完整 RGB 渲染。",
+  "stageRgbLedProUpgradeHint": "RGB LED 位置：Open Core 仅渲染单一通道。升级到 Pro 以获得完整 RGB 渲染。",
   "@stageRgbLedProUpgradeHint": {
     "description": "Discoverable hint shown on the bindings-pane row for an RGB-capable LED slot in an Open Core board widget. Surfaces the Pro upgrade for full RGB rendering."
   },
-  "stageRgbLedChannelNote": "RGB LED 位置 — 仅渲染单个颜色通道。",
+  "stageRgbLedChannelNote": "RGB LED 位置：仅渲染单个颜色通道。",
   "@stageRgbLedChannelNote": {
     "description": "Neutral variant of stageRgbLedProUpgradeHint used on iOS/Android. States the same behavior without the 'Open Core ... only' framing or the external upgrade call-to-action, both of which read as an unfinished feature plus an outside purchase link under App Store review guidelines 2.2 and 3.1.1."
   },
@@ -3798,7 +3798,7 @@
   "@rtlGenerateDialogTitle": {
     "description": "Title of the dialog that generates a stems file from HDL sources"
   },
-  "rtlGenerateDialogDescription": "解析 Verilog/SystemVerilog 或 VHDL 源代码树，生成将信号映射到源代码位置的 stems 文件 —— 无需 GTKWave。",
+  "rtlGenerateDialogDescription": "解析 Verilog/SystemVerilog 或 VHDL 源代码树，生成将信号映射到源代码位置的 stems 文件，无需 GTKWave。",
   "@rtlGenerateDialogDescription": {
     "description": "Explanatory lede in the Generate RTL Stems dialog"
   },
@@ -3885,7 +3885,7 @@
       }
     }
   },
-  "rtlGenerateWarningsNotice": "{count, plural, =1{生成完成，但有 1 条警告} other{生成完成，但有 {count} 条警告}} —— 部分信号可能未映射。",
+  "rtlGenerateWarningsNotice": "{count, plural, =1{生成完成，但有 1 条警告} other{生成完成，但有 {count} 条警告}}。部分信号可能未映射。",
   "@rtlGenerateWarningsNotice": {
     "description": "SnackBar message when generation succeeded but produced warnings",
     "placeholders": {
@@ -3902,7 +3902,7 @@
   "@rtlImportAstDialogTitle": {
     "description": "Title of the Import Verilator AST dialog"
   },
-  "rtlImportAstDialogDescription": "将 Verilator AST 转储转换为 stems 文件。对设计运行 verilator --json-only，然后选择其输出的 V<top>.tree.json —— 完全展开的层级结构（generate 循环已展开）会将信号映射到与波形完全一致的源码位置。",
+  "rtlImportAstDialogDescription": "将 Verilator AST 转储转换为 stems 文件。对设计运行 verilator --json-only，然后选择其输出的 V<top>.tree.json：完全展开的层级结构（generate 循环已展开）会将信号映射到与波形完全一致的源码位置。",
   "@rtlImportAstDialogDescription": {
     "description": "Body text at the top of the Import Verilator AST dialog explaining what it does. 'verilator --json-only' and 'V<top>.tree.json' are literal tool syntax and stay untranslated."
   },
@@ -3947,7 +3947,7 @@
       }
     }
   },
-  "rtlImportAstWarningsNotice": "{count, plural, =1{导入完成，但有 1 条警告} other{导入完成，但有 {count} 条警告}} —— 部分信号可能未映射。",
+  "rtlImportAstWarningsNotice": "{count, plural, =1{导入完成，但有 1 条警告} other{导入完成，但有 {count} 条警告}}。部分信号可能未映射。",
   "@rtlImportAstWarningsNotice": {
     "description": "SnackBar message when the Verilator AST import succeeded but produced warnings",
     "placeholders": {
@@ -4298,7 +4298,7 @@
   "@actionRequiresMultiPane": {
     "description": "Hint shown when a keyboard shortcut fires for an action that requires a split view (e.g. Close Pane, Focus Other Pane) while only one pane is open."
   },
-  "actionRequiresZoomOutRoom": "已显示完整波形 — 无法再缩小。",
+  "actionRequiresZoomOutRoom": "已显示完整波形：无法再缩小。",
   "@actionRequiresZoomOutRoom": {
     "description": "Hint shown when Zoom Out fires while the viewport already shows the entire trace — the most zoomed-out state there is."
   },
@@ -4457,8 +4457,8 @@
   "@tierBadgeEnterpriseSemantic": {
     "description": "Accessibility / screen reader label expanding the abbreviated ENT tier badge"
   },
-  "editionMenuLine": "{edition} 版 — {identity}",
-  "editionMenuLineOrganization": "{edition} 版 — 由您的组织授权",
+  "editionMenuLine": "{edition} 版：{identity}",
+  "editionMenuLineOrganization": "{edition} 版：由您的组织授权",
   "editionNameEducational": "教育",
   "editionNamePro": "Pro",
   "editionNameEnterprise": "Enterprise",
@@ -5294,7 +5294,7 @@
   "@riscvDecoderDescription": {
     "description": "Short description of the RISC-V decoder shown below its name in the decoder picker dialog"
   },
-  "riscvSignalClk": "取指时钟——在上升沿采样",
+  "riscvSignalClk": "取指时钟：在上升沿采样",
   "@riscvSignalClk": {
     "description": "Description for the RISC-V CLK signal binding shown in the decoder config dialog"
   },
@@ -6348,7 +6348,7 @@
   "@tachometerNoFile": {
     "description": "Placeholder shown when no waveform file is loaded so there are no signal samples to feed the tachometer."
   },
-  "tachometerAssetMissing": "转速表素材不可用。.riv 文件尚未制作 — 请参见 assets/stage/widgets/rive/README.md。",
+  "tachometerAssetMissing": "转速表素材不可用。.riv 文件尚未制作。请参见 assets/stage/widgets/rive/README.md。",
   "@tachometerAssetMissing": {
     "description": "Placeholder shown when the bundled tachometer.riv file cannot be loaded or is empty (the placeholder shipped before a designer authors the artboard in the Rive editor)."
   },
@@ -6680,11 +6680,11 @@
   "@issueReporterPrivacyNotice": {
     "description": "Privacy callout in the Beta Issue Reporter explaining that data categories can be toggled off."
   },
-  "issueReporterOpenedToast": "已打开 GitHub 问题页 — 请从剪贴板粘贴到正文，然后拖入屏幕截图。",
+  "issueReporterOpenedToast": "已打开 GitHub 问题页。请从剪贴板粘贴到正文，然后拖入屏幕截图。",
   "@issueReporterOpenedToast": {
     "description": "Snackbar shown after submitting an issue report, instructing the user to paste the body and attach the screenshot."
   },
-  "issueReporterOpenedToastPrefilled": "已打开 GitHub 问题页并预填诊断详情 — 如已截图，请拖入屏幕截图。",
+  "issueReporterOpenedToastPrefilled": "已打开 GitHub 问题页并预填诊断详情。如已截图，请拖入屏幕截图。",
   "@issueReporterOpenedToastPrefilled": {
     "description": "Snackbar shown after submitting an issue report when the diagnostic body was pre-filled into the GitHub URL (no manual paste needed); the screenshot, if any, must still be dragged in."
   },
@@ -6700,7 +6700,7 @@
   "@issueReporterCategoryAppEnvDescription": {
     "description": "Summary of what the App and Environment category contributes to the report."
   },
-  "issueReporterCategorySessionDescription": "仅包含数量和格式名称 — 绝不包含文件路径或文件内容。",
+  "issueReporterCategorySessionDescription": "仅包含数量和格式名称（绝不包含文件路径或文件内容）。",
   "@issueReporterCategorySessionDescription": {
     "description": "Summary of what the Session State category contributes to the report."
   },
@@ -7065,9 +7065,9 @@
   "riscvCommitUnbound": "绑定 rvfi_* 通道即可查看已退休指令。绑定面板中的自动绑定可一次映射整个通道束。",
   "riscvCommitNoFile": "未加载波形",
   "riscvCommitLoading": "正在加载 RVFI 通道…",
-  "riscvCommitMissingRequired": "请绑定 {channels}——缺少它们就无法重建任何退休记录。",
+  "riscvCommitMissingRequired": "请绑定 {channels}。缺少它们就无法重建任何退休记录。",
   "riscvCommitBoundChannels": "已绑定 {total} 个 RVFI 通道中的 {bound} 个",
-  "riscvCommitReducedBanner": "精简绑定集——{missing} 未绑定。以下视图只显示轨迹中确实存在的内容，不做任何推断。",
+  "riscvCommitReducedBanner": "精简绑定集：{missing} 未绑定。以下视图只显示轨迹中确实存在的内容，不做任何推断。",
   "riscvCommitNoRetirements": "此轨迹中未观察到任何退休。",
   "riscvCommitLogEmpty": "光标处或之前没有指令退休。",
   "riscvCommitColumnOrder": "序号",
@@ -7078,7 +7078,7 @@
   "riscvCommitRegistersEmpty": "光标处或之前没有写入任何架构寄存器。",
   "riscvCommitRegistersUnavailable": "绑定 rvfi_rd_addr 与 rvfi_rd_wdata 才能重建寄存器堆。",
   "riscvCommitRegistersHeader": "已写入 {total} 个寄存器中的 {count} 个",
-  "riscvCommitRegisterUnwritten": "此轨迹中从未写入——架构值未知，这与“为零”不同",
+  "riscvCommitRegisterUnwritten": "此轨迹中从未写入：架构值未知，这与“为零”不同",
   "riscvCommitPcLabel": "架构 PC",
   "riscvCommitMemoryEmpty": "光标处或之前没有内存访问。",
   "riscvCommitMemoryUnavailable": "绑定 rvfi_mem_* 通道即可查看内存访问日志。",
@@ -7121,13 +7121,13 @@
   "riscvCommitViolationRdMismatch": "{what} 编码的 rd = {encoded}，但 rvfi_rd_addr 报告的是 {reported}。",
   "riscvCommitViolationMemorySize": "{what} 访问 {needed} 个字节，但 rvfi_mem 字节掩码只覆盖 {covered} 个。",
   "riscvCommitViolationMemoryMisaligned": "{address} 处的 {size} 字节访问未自然对齐。仅当内核实现非对齐访问而非触发陷阱时才合法。",
-  "riscvCommitViolationMemoryMaskHole": "rvfi_mem_rmask | rvfi_mem_wmask 为 {mask}，不是连续的字节范围——任何单条加载或存储都无法产生它。",
+  "riscvCommitViolationMemoryMaskHole": "rvfi_mem_rmask | rvfi_mem_wmask 为 {mask}，不是连续的字节范围：任何单条加载或存储都无法产生它。",
   "riscvCommitViolationMemoryMissing": "{what} 执行 {size} 字节访问，但 rvfi_mem_rmask 与 rvfi_mem_wmask 均未置位。",
   "riscvCommitViolationMemoryUnexpected": "{what} 不访问内存，但轨迹报告 rvfi_mem_rmask 为 {rmask}、rvfi_mem_wmask 为 {wmask}。",
-  "riscvCommitViolationOrderGap": "rvfi_order 从 {previous} 跳到 {current}——轨迹中缺少 {missing} 条退休记录。",
+  "riscvCommitViolationOrderGap": "rvfi_order 从 {previous} 跳到 {current}：轨迹中缺少 {missing} 条退休记录。",
   "riscvCommitViolationOrderRegression": "rvfi_order 从 {previous} 退回到 {current}。退休计数器每次退休必须恰好加一。",
-  "riscvCommitViolationTrapNoRedirect": "rvfi_trap 在 {pc} 处置位，但 rvfi_pc_wdata 为 {pcNext}——这是顺序下一条 PC，而非陷阱向量。",
-  "riscvCommitViolationTrapNoHandler": "rvfi_trap 已置位且 rvfi_pc_wdata 为 {pcNext}，但下一次退休并未置位 rvfi_intr——轨迹从未显示进入处理程序。",
+  "riscvCommitViolationTrapNoRedirect": "rvfi_trap 在 {pc} 处置位，但 rvfi_pc_wdata 为 {pcNext}：这是顺序下一条 PC，而非陷阱向量。",
+  "riscvCommitViolationTrapNoHandler": "rvfi_trap 已置位且 rvfi_pc_wdata 为 {pcNext}，但下一次退休并未置位 rvfi_intr：轨迹从未显示进入处理程序。",
   "riscvCommitViolationTrapPrivilegeDrop": "陷阱在特权级 {fromPrivilege} 上触发，但下一次退休运行在 {toPrivilege}。陷阱绝不会被投递到更低的特权级。",
   "stagePipelineDisplayName": "流水线图",
   "pipelineGroupPipeline": "流水线",
@@ -7148,7 +7148,7 @@
   "pipelineParamStage8Name": "阶段 8 名称",
   "pipelineNoFile": "未加载波形",
   "pipelineLoading": "正在加载流水线信号…",
-  "pipelineNoClock": "请绑定 clk。周期由其上升沿定义——波形本身没有周期域，缺少时钟就无法为列编号。",
+  "pipelineNoClock": "请绑定 clk。周期由其上升沿定义：波形本身没有周期域，缺少时钟就无法为列编号。",
   "pipelineNoStageBindings": "请至少绑定一个阶段的 valid 信号。当前配置了 {stages} 个阶段，每个阶段都需要各自的 valid 引脚。",
   "pipelineTrackerUnavailable": "此版本没有“{source}”指令跟踪器，因此不会绘制无法负责的流水线图。",
   "pipelineNoCycles": "绑定的时钟在本波形中从未出现上升沿，因此没有可绘制的周期。",
@@ -7157,7 +7157,7 @@
   "pipelineColumnInstruction": "指令",
   "pipelineRowUnlabelled": "指令 {id}",
   "pipelineCellTooltip": "{stage} · 周期 {cycle}",
-  "pipelineCellMismatchTooltip": "{stage} · 周期 {cycle} —— 此处波形与跟踪器模型矛盾，本单元格以波形为准。",
+  "pipelineCellMismatchTooltip": "{stage} · 周期 {cycle}：此处波形与跟踪器模型矛盾，本单元格以波形为准。",
   "pipelineLowConfidenceBanner": "不可信：{source} 跟踪在 {count, plural, =1{1 个单元格} other{{count} 个单元格}}上与波形矛盾。下方显示的是波形的原始内容，而非重建出的流水线，请勿据此下结论。",
   "pipelineDegradedBanner": "{source} 跟踪按约定处理了 {count, plural, =1{1 处歧义} other{{count} 处歧义}}，部分单元格所属的指令可能与显示的不同。",
   "telemetryConsentTitle": "帮助改进 WaveCrux",
@@ -7279,7 +7279,7 @@
   "settingsTelemetryInstallationIdCopied": "已复制安装 ID。",
   "settingsTelemetryInstallationIdNone": "暂无安装 ID。仅在开启使用统计信息发送后才会创建。",
   "decoderPluginStatusNotAllowlisted": "未批准",
-  "decoderPluginNotAllowlistedHelp": "贵组织的策略按内容哈希列出已批准的插件，此文件不在其中。无法在此处启用——请联系维护策略文件的人员。",
+  "decoderPluginNotAllowlistedHelp": "贵组织的策略按内容哈希列出已批准的插件，此文件不在其中。无法在此处启用。请联系维护策略文件的人员。",
   "settingsShortcutsKeyboardHint": "使用上下方向键在快捷键之间移动。按 Enter 更改所选快捷键，按 Delete 移除，按 Shift+Delete 恢复默认值。",
   "settingsShortcutNotBoundSpoken": "无快捷键",
   "a11yWaveformOpened": "已打开 {fileName}",

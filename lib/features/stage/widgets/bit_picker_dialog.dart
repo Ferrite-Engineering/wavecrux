@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import 'package:crux_ide_layout/crux_ide_layout.dart';
+import 'package:crux_theme/crux_theme.dart'
+    show kCruxMonoFontFamily, kCruxMonoFontFamilyFallback;
 import 'package:flutter/material.dart';
 import 'package:wavecrux/l10n/generated/l10n.dart';
 
@@ -81,7 +83,10 @@ class BitPickerDialog extends StatelessWidget {
                     dense: true,
                     title: Text(
                       l10n.stageBitPickerBitLabel(bit),
-                      style: const TextStyle(fontFamily: 'monospace'),
+                      style: const TextStyle(
+                        fontFamily: kCruxMonoFontFamily,
+                        fontFamilyFallback: kCruxMonoFontFamilyFallback,
+                      ),
                     ),
                     onTap: () =>
                         Navigator.of(context).pop(BitPickerResult.bit(bit)),

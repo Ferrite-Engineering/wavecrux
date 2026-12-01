@@ -10,6 +10,7 @@ library;
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:crux_mcp/crux_mcp.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -109,6 +110,23 @@ void main() {
         err: StringBuffer(),
       );
       expect(out.toString(), contains('Read by another edition.'));
+    });
+
+    test('mcp fails with exit 3 and a stderr line when stdin breaks', () async {
+      final output = StreamController<List<int>>();
+      final written = output.stream.toList();
+      final err = StringBuffer();
+      final code = await WaveCruxCli(telemetry: () => null).run(
+        <String>['mcp', '--root', p.dirname(dump)],
+        out: StringBuffer(),
+        err: err,
+        input: Stream<List<int>>.error(const FileSystemException('closed')),
+        output: output.sink,
+      );
+      await output.close();
+      await written;
+      expect(code, 3, reason: 'a broken input is not a clean exit');
+      expect(err.toString(), contains('wavecrux mcp: the input failed:'));
     });
 
     test('a command run from the command line reads no server licence', () {

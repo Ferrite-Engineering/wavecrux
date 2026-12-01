@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import 'package:crux_ide_layout/crux_ide_layout.dart' show announceCrux;
+import 'package:crux_theme/crux_theme.dart'
+    show kCruxMonoFontFamily, kCruxMonoFontFamilyFallback;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:wavecrux/features/viewer/providers/time_providers.dart';
@@ -306,7 +308,8 @@ class _NodeTile extends StatelessWidget {
                     node.signalPath,
                     style: TextStyle(
                       fontSize: 11,
-                      fontFamily: 'monospace',
+                      fontFamily: kCruxMonoFontFamily,
+                      fontFamilyFallback: kCruxMonoFontFamilyFallback,
                       fontWeight: isRoot ? FontWeight.w600 : FontWeight.normal,
                       color: colorScheme.onSurface,
                     ),
@@ -326,7 +329,8 @@ class _NodeTile extends StatelessWidget {
                       previousLabel!,
                       style: TextStyle(
                         fontSize: 10,
-                        fontFamily: 'monospace',
+                        fontFamily: kCruxMonoFontFamily,
+                        fontFamilyFallback: kCruxMonoFontFamilyFallback,
                         color: colorScheme.onSurfaceVariant,
                       ),
                     ),
