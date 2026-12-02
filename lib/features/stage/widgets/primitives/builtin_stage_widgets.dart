@@ -1,6 +1,7 @@
 // Copyright 2026 Ferrite Engineering LLC
 // SPDX-License-Identifier: Apache-2.0
 
+import 'package:wavecrux/features/stage/widgets/boards/alhambra_ii_stage_widget.dart';
 import 'package:wavecrux/features/stage/widgets/boards/arty_a7_stage_widget.dart';
 import 'package:wavecrux/features/stage/widgets/boards/basys3_stage_widget.dart';
 import 'package:wavecrux/features/stage/widgets/boards/de10_lite_stage_widget.dart';
@@ -84,6 +85,12 @@ void registerBuiltinStageWidgets() {
   renderers.register(
     De10LiteStageWidget.widgetId,
     (context, instance) => De10LiteStageRenderer(instance: instance),
+  );
+
+  stage.register(const AlhambraIIStageWidget());
+  renderers.register(
+    AlhambraIIStageWidget.widgetId,
+    (context, instance) => AlhambraIIStageRenderer(instance: instance),
   );
 
   stage.register(const NexysA7StageWidget());

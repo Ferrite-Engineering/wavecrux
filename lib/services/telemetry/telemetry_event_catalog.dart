@@ -235,6 +235,7 @@ kWavecruxEventCatalog = <TelemetryCatalogEvent>[
         'signal_graph',
         'basys3',
         'de10_lite',
+        'alhambra_ii',
         'nexysa7',
         'artya7',
         'tachometer',

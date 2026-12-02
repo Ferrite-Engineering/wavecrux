@@ -3834,6 +3834,14 @@
   "@stageDe10LiteTrademarkDisclaimer": {
     "description": "Trademark disclaimer surfaced via the DE10-Lite board widget's info-icon tooltip"
   },
+  "stageAlhambraIIDisplayName": "Alhambra II",
+  "@stageAlhambraIIDisplayName": {
+    "description": "Display name for the Alhambra II open-hardware iCE40 FPGA board widget"
+  },
+  "stageAlhambraIITrademarkDisclaimer": "Alhambra II is an open-hardware board by FPGAwars. This widget is not affiliated with or endorsed by FPGAwars or Lattice Semiconductor.",
+  "@stageAlhambraIITrademarkDisclaimer": {
+    "description": "Disclaimer surfaced via the Alhambra II board widget's info-icon tooltip"
+  },
   "stageNexysA7DisplayName": "Digilent Nexys A7",
   "@stageNexysA7DisplayName": {
     "description": "Display name for the Nexys A7 educational FPGA board widget"
