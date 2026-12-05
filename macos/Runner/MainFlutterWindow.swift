@@ -7,7 +7,9 @@ class MainFlutterWindow: NSWindow {
   private var windowForegroundPlugin: WindowForegroundPlugin?
 
   override func awakeFromNib() {
-    let flutterViewController = FlutterViewController()
+    // Skia on Intel Macs, Impeller elsewhere. See `IntelSkiaDartProject`.
+    IntelSkiaDartProject.warnIfEngineStoppedAsking()
+    let flutterViewController = FlutterViewController(project: IntelSkiaDartProject())
     let windowFrame = self.frame
     self.contentViewController = flutterViewController
     self.setFrame(windowFrame, display: true)
@@ -57,5 +59,42 @@ class MainFlutterWindow: NSWindow {
     guard NSScreen.screens.contains(where: { $0.visibleFrame.intersects(frame) })
     else { return nil }
     return frame
+  }
+}
+
+/// The Flutter project WaveCrux starts with: Skia on Intel Macs, Impeller
+/// everywhere else.
+///
+/// On an Intel Iris Plus 655 MacBook Pro, WaveCrux under Impeller made the
+/// whole display flash with lines and bars for about a second, the pattern of a
+/// GPU restart in Apple's Intel Metal driver. The same build with Impeller off
+/// stopped it (wavecrux#122). Apple Silicon is unaffected and keeps Impeller.
+///
+/// The `FLTEnableImpeller` Info.plist key would switch every machine, because a
+/// universal app has one Info.plist for both slices. Instead this overrides the
+/// getter the macOS engine reads that key through (`-[FlutterDartProject
+/// enableImpeller]`), and the choice is made by which slice is running. The
+/// getter is not in Flutter's public headers: if a Flutter upgrade renames it,
+/// the override goes quiet and Intel Macs fall back to Impeller, so
+/// [warnIfEngineStoppedAsking] says so on stderr and stops debug builds.
+///
+/// Remove it when WaveCrux stops supporting Intel Macs.
+final class IntelSkiaDartProject: FlutterDartProject {
+  @objc var enableImpeller: Bool {
+    #if arch(x86_64)
+      return false
+    #else
+      return true
+    #endif
+  }
+
+  static func warnIfEngineStoppedAsking() {
+    let getter = NSSelectorFromString("enableImpeller")
+    guard !FlutterDartProject.instancesRespond(to: getter) else { return }
+    let message =
+      "WaveCrux: FlutterDartProject no longer has -enableImpeller, so Intel Macs "
+      + "are rendering with Impeller again (wavecrux#122).\n"
+    FileHandle.standardError.write(message.data(using: .utf8)!)
+    assertionFailure(message)
   }
 }
