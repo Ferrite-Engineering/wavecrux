@@ -71,7 +71,8 @@ Variable? resolveSignal(
 /// [limit] of them, in hierarchy order.
 @immutable
 class SignalSearchAnswer {
-  /// Searches every variable under [rootScopes] by name.
+  /// Searches every variable under [rootScopes] by leaf name, by hierarchical
+  /// path, and by the scopes it sits under.
   factory SignalSearchAnswer.search({
     required List<Scope> rootScopes,
     required String query,
@@ -82,6 +83,7 @@ class SignalSearchAnswer {
       variables: SignalSearchService.flattenVariables(rootScopes),
       query: query,
       mode: mode,
+      matchHierarchy: true,
     );
     return SignalSearchAnswer._(
       query,

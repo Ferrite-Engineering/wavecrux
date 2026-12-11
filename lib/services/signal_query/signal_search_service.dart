@@ -75,6 +75,13 @@ class SignalSearchService {
   ///   variables whose [VarDirection] maps to one of the selected
   ///   [SignalDirection] values. Null or empty = no direction restriction.
   ///   Overridden by a direction prefix in [query] when one is present.
+  /// - [matchHierarchy]: also match [query] against the dotted hierarchical
+  ///   path, as the command line and the assistant do. A substring matches a
+  ///   signal whose full path holds it, or whose scope chain names a scope
+  ///   exactly (a scope name lists the signals under it). A glob that holds a
+  ///   `.` is tried on the full path and on the path from just below the top
+  ///   scope; a glob without one tests the leaf name only. Off, only the leaf
+  ///   name is tested, as the search dialog does.
   static List<SearchResult> search({
     required List<Variable> variables,
     required String query,
@@ -84,6 +91,7 @@ class SignalSearchService {
     int? maxBitWidth,
     String? scopePath,
     Set<SignalDirection>? selectedDirections,
+    bool matchHierarchy = false,
   }) {
     final (effectiveQuery, prefixDirections) = _parseDirectionPrefix(query);
     final effectiveDirections =
@@ -99,7 +107,10 @@ class SignalSearchService {
 
     final results = <SearchResult>[];
     for (final v in variables) {
-      if (!_nameMatches(v.name, effectiveQuery, mode)) continue;
+      if (!_nameMatches(v.name, effectiveQuery, mode) &&
+          !(matchHierarchy && _pathMatches(v, effectiveQuery, mode))) {
+        continue;
+      }
       if (!_varTypeMatches(v.varType, effectiveVarTypes)) continue;
       if (!_bitWidthMatches(v.bitWidth, minBitWidth, maxBitWidth)) continue;
       if (!_scopePathMatches(v.scopePath, trimmedScope)) continue;
@@ -153,6 +164,23 @@ class SignalSearchService {
       SearchMode.substring => name.toLowerCase().contains(query.toLowerCase()),
       SearchMode.glob => _buildGlobRegex(query).hasMatch(name),
     };
+  }
+
+  static bool _pathMatches(Variable v, String query, SearchMode mode) {
+    final path = v.fullPath;
+    switch (mode) {
+      case SearchMode.substring:
+        final q = query.toLowerCase();
+        if (path.toLowerCase().contains(q) && query.contains('.')) return true;
+        return v.scopePath.isNotEmpty &&
+            v.scopePath.toLowerCase().split('.').contains(q);
+      case SearchMode.glob:
+        if (!query.contains('.')) return false;
+        final re = _buildGlobRegex(query);
+        if (re.hasMatch(path)) return true;
+        final dot = path.indexOf('.');
+        return dot >= 0 && re.hasMatch(path.substring(dot + 1));
+    }
   }
 
   static bool _varTypeMatches(VarType type, Set<VarType>? allowed) {
