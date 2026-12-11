@@ -128,6 +128,25 @@ void main() {
       },
     );
 
+    testWidgets(
+      'a focus a peer applied is not sent back, and a click on that row '
+      'afterwards still is',
+      (tester) async {
+        final container = _container();
+        final sent = await _pumpPanel(tester, container: container);
+
+        // How the inbound cross-probe handler applies a peer's selection.
+        container.read(selectedSignalProvider.notifier).selectFromPeer(_clkRef);
+        await tester.pumpAndSettle();
+        expect(sent, isEmpty);
+
+        await _clickClkRow(tester);
+
+        expect(sent, hasLength(1));
+        expect(sent.single.elements.single.path, 'top.clk');
+      },
+    );
+
     testWidgets('clicking the same row again sends again', (tester) async {
       final container = _container();
       final sent = await _pumpPanel(tester, container: container);

@@ -47,6 +47,11 @@ typedef CxpSelectionSink = void Function(CxpMessage message, {String? summary});
 /// * [markerStateProvider] — emit on marker create / update / delete with
 ///   `ElementKind.marker`.
 ///
+/// Only the user's own selections go out. A focus or cursor that WaveCrux
+/// applied because a peer asked for it (written through
+/// `SelectedSignalNotifier.selectFromPeer` or `placePrimary(fromPeer: true)`)
+/// is not re-broadcast as WaveCrux's own.
+///
 /// All emissions go through the [CxpSelectionSink]. On desktop that is
 /// `CruxCxpRuntime.broadcast`, which routes the message only to peers whose
 /// `Subscribe` filters match the `notify_selection` kind — silent peers never
@@ -124,7 +129,7 @@ class CxpSelectionEmitter {
     if (container != null) {
       _cursorSub = container.listen<CursorState>(
         cursorStateProvider,
-        (_, next) => _scheduleCursorBroadcast(next),
+        (_, next) => _onCursorChanged(next),
       );
       _markerSub = container.listen<MarkerState>(
         markerStateProvider,
@@ -135,7 +140,7 @@ class CxpSelectionEmitter {
       // a flat test container still drives the emitter.
       _cursorSub = _ref.listen<CursorState>(
         cursorStateProvider,
-        (_, next) => _scheduleCursorBroadcast(next),
+        (_, next) => _onCursorChanged(next),
       );
       _markerSub = _ref.listen<MarkerState>(
         markerStateProvider,
@@ -193,6 +198,13 @@ class CxpSelectionEmitter {
   void _onSelectionChanged(String? previous, String? next) {
     _lastSelection = next;
     if (next == null) return;
+    // A selection applied because a peer asked for it (an inbound
+    // `notify_selection` or `request_highlight`) is not WaveCrux's own and is
+    // not sent back out. Two apps that both echoed what they received kept a
+    // multi-element selection bouncing between them without end. The check is
+    // the write's origin mark, not a comparison with the last inbound value,
+    // so a user pick of the same signal afterwards still goes out.
+    if (_ref.read(selectedSignalProvider.notifier).appliedFromPeer) return;
     if (!_autoBroadcastEnabled) return;
     // `next` is a backend-local `signalRef` — meaningless to any peer. Emit the
     // canonical hierarchical PATH instead so a receiver can leaf-match it
@@ -235,6 +247,22 @@ class CxpSelectionEmitter {
   }
 
   // ── Cursor (debounced) ─────────────────────────────────────────────────────
+
+  /// A cursor a peer's request placed (`request_highlight` with a time or a
+  /// stream coordinate) is not broadcast, for the same reason as a peer's
+  /// selection; it also drops a pending broadcast of an earlier local move,
+  /// which the peer's placement has replaced.
+  void _onCursorChanged(CursorState next) {
+    final container = _activeContainer;
+    final notifier = container != null
+        ? container.read(cursorStateProvider.notifier)
+        : _ref.read(cursorStateProvider.notifier);
+    if (notifier.appliedFromPeer) {
+      _cursorDebounce.cancel();
+      return;
+    }
+    _scheduleCursorBroadcast(next);
+  }
 
   void _scheduleCursorBroadcast(CursorState next) {
     _cursorDebounce.run(() {

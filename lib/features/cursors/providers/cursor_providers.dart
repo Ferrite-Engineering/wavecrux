@@ -36,24 +36,39 @@ class CursorStateNotifier extends _$CursorStateNotifier {
     return time.clamp(lo, hi);
   }
 
+  bool _appliedFromPeer = false;
+
+  /// Whether the last cursor change came from [placePrimary] with `fromPeer`,
+  /// that is, a cross-probe peer's request moved the cursor. The CXP
+  /// selection emitter does not broadcast such a move as WaveCrux's own.
+  bool get appliedFromPeer => _appliedFromPeer;
+
   /// Places the primary cursor at [time]. Clamped to `[startTime, endTime]`.
-  void placePrimary(int time) {
+  ///
+  /// Pass [fromPeer] when a cross-probe peer's request placed it (an inbound
+  /// `request_highlight` with a time or a stream coordinate), so the CXP
+  /// selection emitter does not send the move back out.
+  void placePrimary(int time, {bool fromPeer = false}) {
+    _appliedFromPeer = fromPeer;
     state = state.copyWith(primaryCursorTime: _clampToWaveformRange(time));
   }
 
   /// Places the secondary (delta-measurement) cursor at [time].
   /// Clamped to `[startTime, endTime]`.
   void placeSecondary(int time) {
+    _appliedFromPeer = false;
     state = state.copyWith(secondaryCursorTime: _clampToWaveformRange(time));
   }
 
   /// Removes the secondary cursor; primary cursor is unaffected.
   void clearSecondary() {
+    _appliedFromPeer = false;
     state = state.copyWith(secondaryCursorTime: null);
   }
 
   /// Removes both cursors.
   void clearAll() {
+    _appliedFromPeer = false;
     state = const CursorState();
   }
 }

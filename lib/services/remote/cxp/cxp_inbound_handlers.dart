@@ -172,7 +172,10 @@ CruxCxpHandlerResult _applyTimeMetadata(
   if (tick == null) {
     return CruxCxpHandlerResult(honored: true, reason: resolution.reason);
   }
-  readActive(ref, cursorStateProvider.notifier).placePrimary(tick);
+  readActive(
+    ref,
+    cursorStateProvider.notifier,
+  ).placePrimary(tick, fromPeer: true);
   _scrollTimeIntoView(ref, tick);
   if (resolution.reason == null) return elementResult;
   return CruxCxpHandlerResult(honored: true, reason: resolution.reason);
@@ -268,7 +271,10 @@ Future<CruxCxpHandlerResult> _applyStreamCoordinate(
   // as current, so placing the cursor exactly on the retirement's tick
   // selects that retirement, folds the register file to it, and scopes the
   // memory and trap logs to it — one move, five consistent views.
-  readActive(ref, cursorStateProvider.notifier).placePrimary(time);
+  readActive(
+    ref,
+    cursorStateProvider.notifier,
+  ).placePrimary(time, fromPeer: true);
   _scrollTimeIntoView(ref, time);
   // …but a tab this hand-off opened a moment ago has no Stage panel, so there
   // is no Commit Inspector for the cursor to select *in*, and no banner to
@@ -325,7 +331,10 @@ Future<CruxCxpHandlerResult> _applyFormalCoordinate(
     _announceFormalLanding((l10n) => l10n.formalTraceStepDeclined);
     return CruxCxpHandlerResult(honored: true, reason: resolution.reason);
   }
-  readActive(ref, cursorStateProvider.notifier).placePrimary(time);
+  readActive(
+    ref,
+    cursorStateProvider.notifier,
+  ).placePrimary(time, fromPeer: true);
   // A step past the visible range would otherwise land off-screen while the
   // toast says the cursor is on it; pan to it, keeping the zoom.
   _scrollTimeIntoView(ref, time);
@@ -724,10 +733,13 @@ Future<CruxCxpHandlerResult> _highlightSignalLike(
   if (!alreadyPresent) {
     readActive(ref, signalGroupsProvider.notifier).addSignals([match]);
   }
-  // selectedSignalProvider is the CXP server's own global focus — genuinely
-  // root-scoped, so it is read off the root ref. The selection emitter reads
-  // it to re-broadcast, so it must keep being written.
-  ref.read(selectedSignalProvider.notifier).select(match.signalRef);
+  // selectedSignalProvider is the CXP server's own global focus, genuinely
+  // root-scoped, so it is read off the root ref. It must keep being written
+  // (the Cross-Probe panel's per-peer send and a later cursor broadcast read
+  // it), but as a peer's write: the selection emitter does not send a
+  // selection a peer asked for back out as WaveCrux's own. Two apps that both
+  // did kept a multi-register cross-probe bouncing between them without end.
+  ref.read(selectedSignalProvider.notifier).selectFromPeer(match.signalRef);
   // …but the VIEWER draws its selected/highlighted row from the PER-TAB
   // `selectedVariablesProvider` (a set keyed by fullPath / row identity), not
   // the root focus. Without also selecting it there the cross-probed signal
@@ -953,7 +965,10 @@ Future<CruxCxpHandlerResult> _highlightMarker(
       reason: 'marker not set',
     );
   }
-  readActive(ref, cursorStateProvider.notifier).placePrimary(markerTime);
+  readActive(
+    ref,
+    cursorStateProvider.notifier,
+  ).placePrimary(markerTime, fromPeer: true);
   return CruxCxpHandlerResult.ok;
 }
 

@@ -64,6 +64,18 @@ class SelectedSignalNotifier extends _$SelectedSignalNotifier {
   String? build() => null;
 
   bool _notifyIfUnchanged = false;
+  bool _appliedFromPeer = false;
+
+  /// Whether the current focus was written by [selectFromPeer], that is,
+  /// applied because a cross-probe peer asked for it, and not since replaced
+  /// by any other write.
+  ///
+  /// The CXP selection emitter reads this when the focus changes and does not
+  /// re-broadcast a peer's selection as WaveCrux's own: two apps that both
+  /// echoed what they received kept a multi-element selection bouncing between
+  /// them without end. It is a mark on the write, not a comparison of values,
+  /// so a user pick of the very signal a peer selected still goes out.
+  bool get appliedFromPeer => _appliedFromPeer;
 
   /// Sets the focus to [signalRef].
   ///
@@ -74,12 +86,21 @@ class SelectedSignalNotifier extends _$SelectedSignalNotifier {
   /// the focus can already hold this ref because an inbound cross-probe, or a
   /// selection in another tab of the same design, put it there.
   void select(String? signalRef, {bool notifyIfUnchanged = false}) {
+    _appliedFromPeer = false;
     _notifyIfUnchanged = notifyIfUnchanged;
     try {
       state = signalRef;
     } finally {
       _notifyIfUnchanged = false;
     }
+  }
+
+  /// Sets the focus to [signalRef] on a cross-probe peer's behalf (an inbound
+  /// `notify_selection` or `request_highlight`), marking the write so the CXP
+  /// selection emitter does not send it back out. See [appliedFromPeer].
+  void selectFromPeer(String? signalRef) {
+    _appliedFromPeer = true;
+    state = signalRef;
   }
 
   @override
