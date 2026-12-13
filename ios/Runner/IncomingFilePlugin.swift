@@ -1,5 +1,6 @@
 import Flutter
 import UIKit
+import os
 
 /// Platform channel plugin that delivers share-sheet / "Open With" files to Dart.
 ///
@@ -10,10 +11,23 @@ import UIKit
 ///   • emits `String` — absolute path of each file opened while the app is running.
 ///
 /// ### iOS file delivery
-/// When iOS delivers a file via "Open With" or the share sheet it copies the
-/// document into the app's `Documents/Inbox/` directory and passes a `file://`
-/// URL.  The path is already a local filesystem path — no security-scope
-/// management is needed for these temporary inbox copies.
+/// A shared file arrives as a `file://` URL: a copy iOS made into the app's
+/// container (Mail's "Copy to"), or, because `LSSupportsOpeningDocumentsInPlace`
+/// is on, the original file in place behind a security scope (Files, iCloud
+/// Drive, AirDrop). Either way it is copied into `Documents/SharedImports/`
+/// and that copy's path is what Dart receives.
+///
+/// ### Delivery is exactly once
+/// A path goes over the event stream when Dart is listening. Otherwise it is
+/// held, and handed over by `getInitialFile()` (the first one) or, the moment
+/// Dart starts listening, over the stream (the rest). Nothing is held past
+/// both, so a share that lands between `getInitialFile()` and the listener,
+/// or while no listener is attached, is still opened.
+///
+/// ### Logging
+/// Every received, delivered, held and dropped file is logged with `os.Logger`,
+/// subsystem = the bundle identifier, category `IncomingFile`. File names are
+/// public in the log; full paths are private.
 ///
 /// ### Usage
 /// Call `IncomingFilePlugin.shared.register(with:)` from
@@ -24,14 +38,16 @@ class IncomingFilePlugin: NSObject {
     /// Shared singleton — accessed by both AppDelegate and SceneDelegate.
     static let shared = IncomingFilePlugin()
 
+    static let log = Logger(
+        subsystem: Bundle.main.bundleIdentifier ?? "wavecrux",
+        category: "IncomingFile")
+
     private var methodChannel: FlutterMethodChannel?
     private var eventChannel: FlutterEventChannel?
     private var eventSink: FlutterEventSink?
 
-    /// Path stored before Flutter is ready (cold start).
-    private(set) var pendingFilePath: String?
-    /// Set to `true` once Flutter calls `getInitialFile()`.
-    private var isFlutterReady = false
+    /// Imported paths not yet handed to Dart, oldest first.
+    private(set) var pendingFilePaths: [String] = []
 
     private override init() {}
 
@@ -53,14 +69,15 @@ class IncomingFilePlugin: NSObject {
             binaryMessenger: messenger)
         ec.setStreamHandler(self)
         eventChannel = ec
+        Self.log.info("channels registered")
     }
 
     // MARK: - URL handling
 
     /// Delivers a file URL received from the system (share sheet or "Open With").
     ///
-    /// If Flutter is already running the path is sent via the event stream;
-    /// otherwise it is stored as the cold-start pending file.
+    /// [origin] names the scene callback for the log: `launch` for a file
+    /// that started the scene, `running` for one opened into a live scene.
     ///
     /// ### Why we copy the file
     ///
@@ -79,23 +96,44 @@ class IncomingFilePlugin: NSObject {
     /// to the security-scoped URL, then handing the local copy's path to
     /// Dart.  The wellen Rust parser opens the local copy with no extra
     /// permissions required.
-    func handleURL(_ url: URL) {
-        // If the import fails we must NOT fall back to url.path: for security-
-        // scoped locations (Mail attachments in Library/Mail/AttachmentsData,
-        // Files-provider URLs, AirDrop) that raw path is unreadable from the
-        // Dart isolate and surfaces as a PathAccessException ("Operation not
-        // permitted"). Drop with a log instead of delivering a broken path.
+    func handleURL(_ url: URL, origin: String = "running") {
+        let name = url.lastPathComponent
+        Self.log.info(
+            "received \(name, privacy: .public) (\(origin, privacy: .public)), url \(url.absoluteString, privacy: .private)")
         // If the import fails, drop rather than deliver the raw url.path: for
-        // security-scoped locations that path is unreadable from Dart and would
-        // surface as a PathAccessException.
+        // security-scoped locations (Mail attachments, Files-provider URLs,
+        // AirDrop) that path is unreadable from Dart and would surface as a
+        // PathAccessException ("Operation not permitted").
         guard let path = importIntoSandbox(url) else {
-            NSLog("IncomingFilePlugin: could not access shared file \(url)")
+            Self.log.error("dropped \(name, privacy: .public): could not import it")
             return
         }
-        if isFlutterReady, let sink = eventSink {
+        deliver(path)
+    }
+
+    /// Sends [path] over the event stream, or holds it until Dart can take it.
+    private func deliver(_ path: String) {
+        let name = (path as NSString).lastPathComponent
+        if let sink = eventSink {
+            Self.log.info("delivered \(name, privacy: .public) over the event stream")
             sink(path)
-        } else {
-            pendingFilePath = path
+            return
+        }
+        pendingFilePaths.removeAll { $0 == path }
+        pendingFilePaths.append(path)
+        Self.log.info(
+            "held \(name, privacy: .public) until Dart listens (\(self.pendingFilePaths.count) held)")
+    }
+
+    /// Hands every held path to a listener that has just attached.
+    private func flushPending() {
+        guard let sink = eventSink, !pendingFilePaths.isEmpty else { return }
+        let held = pendingFilePaths
+        pendingFilePaths.removeAll()
+        for path in held {
+            let name = (path as NSString).lastPathComponent
+            Self.log.info("delivered held \(name, privacy: .public) to the new listener")
+            sink(path)
         }
     }
 
@@ -104,7 +142,13 @@ class IncomingFilePlugin: NSObject {
     ///
     /// NOT `Documents/Inbox`: iOS marks that directory read-only, so writing a
     /// copy into it fails with NSFileWriteNoPermissionError.
-    private func importIntoSandbox(_ url: URL) -> String? {
+    /// Internal, not private, for `RunnerTests`.
+    func importIntoSandbox(_ url: URL) -> String? {
+        let name = url.lastPathComponent
+        guard url.isFileURL else {
+            Self.log.error("import of \(name, privacy: .public) refused: not a file URL")
+            return nil
+        }
         let needsScope = url.startAccessingSecurityScopedResource()
         defer {
             if needsScope { url.stopAccessingSecurityScopedResource() }
@@ -117,13 +161,21 @@ class IncomingFilePlugin: NSObject {
                 in: .userDomainMask,
                 appropriateFor: nil,
                 create: true)
+            let importsDir = docs.appendingPathComponent(
+                "SharedImports", isDirectory: true)
 
-            // If iOS already copied the file into our Documents directory
-            // (the standard "Open With" path when LSSupportsOpeningDocumentsInPlace
-            // is *not* in effect), just use that path directly — re-copying
-            // it would be wasted work, and on some iOS releases trying to
-            // copy a file onto itself returns EEXIST.
-            if url.isFileURL && url.path.hasPrefix(docs.path + "/") {
+            // A file already in our own Documents (outside the system Inbox,
+            // which is read-only and owned by iOS) is opened where it is. The
+            // comparison is on canonical paths: iOS hands over
+            // `/private/var/...` while the Documents URL reads `/var/...`, so
+            // a plain prefix test never matched. Copying such a file onto
+            // itself would delete it first and then fail.
+            let source = Self.canonicalPath(url)
+            let docsPath = Self.canonicalPath(docs)
+            let inboxPath = Self.canonicalPath(
+                docs.appendingPathComponent("Inbox", isDirectory: true))
+            if source.hasPrefix(docsPath + "/") && !source.hasPrefix(inboxPath + "/") {
+                Self.log.info("\(name, privacy: .public) is already in Documents; opening in place")
                 return url.path
             }
 
@@ -131,20 +183,19 @@ class IncomingFilePlugin: NSObject {
             // which iOS reserves for documents it delivers to us and marks
             // READ-ONLY: writing into Inbox fails with NSFileWriteNoPermissionError
             // (513 / EPERM). This subdirectory is app-writable.
-            let importsDir = docs.appendingPathComponent(
-                "SharedImports", isDirectory: true)
             if !fm.fileExists(atPath: importsDir.path) {
                 try fm.createDirectory(
                     at: importsDir, withIntermediateDirectories: true)
             }
 
             // Use the original filename so the user can recognize it in
-            // Recent Files. If a same-named file already exists from a
-            // previous import, replace it with the new contents.
-            let dest = importsDir.appendingPathComponent(url.lastPathComponent)
-            if fm.fileExists(atPath: dest.path) {
-                try fm.removeItem(at: dest)
-            }
+            // Recent Files and so a re-share of the same file lands on the tab
+            // that already shows it. The copy goes to a temporary name first
+            // and replaces the previous import only once it is complete, so a
+            // failed copy never costs the file that was there.
+            let dest = importsDir.appendingPathComponent(name)
+            let staging = importsDir.appendingPathComponent(
+                ".incoming-\(UUID().uuidString)-\(name)")
             // Copy through NSFileCoordinator so files owned by another app
             // (Mail attachments, Files-provider URLs, AirDrop) are read via the
             // provider's coordinator. A raw `copyItem(at:to:)` on these
@@ -158,30 +209,60 @@ class IncomingFilePlugin: NSObject {
                 error: &coordError
             ) { readURL in
                 do {
-                    try fm.copyItem(at: readURL, to: dest)
+                    try fm.copyItem(at: readURL, to: staging)
                 } catch {
                     innerError = error
                 }
             }
-            if let err = coordError ?? innerError { throw err }
+            if let err = coordError ?? innerError {
+                try? fm.removeItem(at: staging)
+                throw err
+            }
+            if fm.fileExists(atPath: dest.path) {
+                _ = try fm.replaceItemAt(dest, withItemAt: staging)
+            } else {
+                try fm.moveItem(at: staging, to: dest)
+            }
+            Self.log.info(
+                "imported \(name, privacy: .public) (scoped: \(needsScope, privacy: .public))")
             return dest.path
         } catch {
-            NSLog("IncomingFilePlugin: failed to import \(url): \(error)")
+            Self.log.error(
+                "import of \(name, privacy: .public) failed (scoped: \(needsScope, privacy: .public)): \(error.localizedDescription, privacy: .public)")
             return nil
         }
     }
 
-    // MARK: - Private
+    /// [url]'s path with symlinks resolved and any `/private` prefix removed,
+    /// so `/private/var/...` and `/var/...` compare equal.
+    static func canonicalPath(_ url: URL) -> String {
+        var path = url.standardizedFileURL.resolvingSymlinksInPath().path
+        if path.hasPrefix("/private/") {
+            path.removeFirst("/private".count)
+        }
+        return path
+    }
 
-    private func handleMethodCall(
+    /// Forgets the listener and every held path. `RunnerTests` only: the
+    /// plugin is a process-wide singleton.
+    func resetForTesting() {
+        eventSink = nil
+        pendingFilePaths.removeAll()
+    }
+
+    // MARK: - Method channel
+
+    /// Internal, not private, for `RunnerTests`.
+    func handleMethodCall(
         _ call: FlutterMethodCall,
         result: @escaping FlutterResult
     ) {
         switch call.method {
         case "getInitialFile":
-            isFlutterReady = true
-            result(pendingFilePath)
-            pendingFilePath = nil
+            let first = pendingFilePaths.isEmpty ? nil : pendingFilePaths.removeFirst()
+            let name = first.map { ($0 as NSString).lastPathComponent } ?? "nothing"
+            Self.log.info("getInitialFile returned \(name, privacy: .public)")
+            result(first)
         default:
             result(FlutterMethodNotImplemented)
         }
@@ -196,11 +277,16 @@ extension IncomingFilePlugin: FlutterStreamHandler {
         eventSink events: @escaping FlutterEventSink
     ) -> FlutterError? {
         eventSink = events
+        Self.log.info("Dart is listening (\(self.pendingFilePaths.count) held)")
+        // After this handler returns, so the listen call has completed on the
+        // Dart side before the held paths arrive.
+        DispatchQueue.main.async { [weak self] in self?.flushPending() }
         return nil
     }
 
     func onCancel(withArguments arguments: Any?) -> FlutterError? {
         eventSink = nil
+        Self.log.info("Dart stopped listening")
         return nil
     }
 }
