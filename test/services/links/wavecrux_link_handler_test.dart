@@ -20,6 +20,7 @@ import 'package:wavecrux/domain/interfaces/waveform_data_source.dart';
 import 'package:wavecrux/features/cursors/providers/cursor_providers.dart';
 import 'package:wavecrux/features/signal_tree/providers/signal_tree_providers.dart';
 import 'package:wavecrux/features/tabs/providers/tab_providers.dart';
+import 'package:wavecrux/features/viewer/providers/time_providers.dart';
 import 'package:wavecrux/features/viewer/providers/waveform_source_provider.dart';
 import 'package:wavecrux/features/viewer/widgets/value_column_panel.dart';
 import 'package:wavecrux/features/viewer/widgets/value_column_row.dart';
@@ -31,6 +32,7 @@ import 'package:wavecrux/services/links/wavecrux_link_handler.dart';
 import 'package:wavecrux/services/remote/remote_control_notifier.dart';
 import 'package:wavecrux/services/tabs/tab_container_manager.dart';
 import 'package:wavecrux/services/waveform/streaming_vcd_service.dart';
+import 'package:wavecrux/services/waveform_geom/time_mapper.dart';
 
 import '../../helpers/in_memory_workspace_service.dart';
 import '../../helpers/product_telemetry_config.dart';
@@ -142,6 +144,44 @@ String _copy(_Harness h, [String name = 'dump.vcd']) {
 List<String?> _shown(ProviderContainer tab) => [
   for (final e in tab.read(signalGroupsProvider).entries) e.signalPath,
 ];
+
+/// A trace at a 1 ns timescale, ticks 0 to [end] (a multiple of 20), whose one
+/// signal, `top.tx`, changes at every multiple of 20 ticks, the last change at
+/// [end]. At the default 60 us it is long enough that the whole-trace view
+/// cannot show the changes around one moment apart.
+String _longTrace(_Harness h, {int end = 60000}) {
+  final path = p.join(h.dir.path, 'long$end.vcd');
+  final out = StringBuffer()
+    ..writeln(r'$timescale 1 ns $end')
+    ..writeln(r'$scope module top $end')
+    ..writeln(r'$var wire 1 ! tx $end')
+    ..writeln(r'$upscope $end')
+    ..writeln(r'$enddefinitions $end')
+    ..writeln(r'$dumpvars')
+    ..writeln('0!')
+    ..writeln(r'$end');
+  for (var t = 20; t <= end; t += 20) {
+    out
+      ..writeln('#$t')
+      ..writeln('${(t ~/ 20).isOdd ? 1 : 0}!');
+  }
+  File(path).writeAsStringSync(out.toString());
+  return path;
+}
+
+/// What the canvas does when it is first laid out: initializes the tab's view
+/// over the loaded trace, here 1000 px wide.
+TimeMapper _layOut(ProviderContainer tab) {
+  final source = tab.read(waveformSourceProvider).value!;
+  tab
+      .read(timeMapperProvider.notifier)
+      .initialize(
+        startTime: source.startTime,
+        endTime: source.endTime,
+        viewportWidth: 1000,
+      );
+  return tab.read(timeMapperProvider);
+}
 
 String _link(String file, {String? signal, String? t}) {
   final query = [
@@ -406,6 +446,109 @@ void main() {
       final ticks = await h.open(_link(path, t: '20'));
       expect(ticks.timeNotPlaced, isFalse);
       expect(h.activeTab().read(cursorStateProvider).primaryCursorTime, 20);
+    });
+  });
+
+  // The view a link with a time opens on. Every expected range is derived by
+  // hand from the fixture and the rule in `linkViewRange`: the farther of the
+  // 4th change before and the 4th change after the time, plus a quarter, on
+  // each side; at least 32 ticks; a twentieth of the trace when there are no
+  // changes to go by; left alone when wider than half the trace; moved inside
+  // the trace when it runs off an end.
+  group('view', () {
+    test('a long trace with t near the start opens on a window around t, t '
+        'centred, not on the whole trace', () async {
+      final h = await _harness();
+      final path = _longTrace(h);
+      await h.open(_link(path, signal: 'top.tx', t: '200'));
+      final tab = h.activeTab();
+      expect(tab.read(cursorStateProvider).primaryCursorTime, 200);
+      // The tab is new, so its canvas lays it out after the link is handled,
+      // perhaps much later (behind the licence agreement on a first run),
+      // with nothing watching the view meanwhile.
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      final view = _layOut(tab);
+      // 4th change before 200 is 120, 4th after is 280: reach 80, so 100
+      // ticks each side.
+      expect(view.visibleStartTime, 100);
+      expect(view.visibleEndTime, 300);
+      expect(view.timeToPixel(200), closeTo(500, 1e-6));
+      expect(view.visibleRange, lessThan(60000 ~/ 100));
+    });
+
+    test('a link to a file already open and laid out zooms at once', () async {
+      final h = await _harness();
+      final path = _longTrace(h);
+      await h.open(_link(path));
+      final fit = _layOut(h.activeTab());
+      expect(fit.visibleStartTime, 0);
+      expect(fit.visibleEndTime, 60000);
+
+      await h.open(_link(path, signal: 'top.tx', t: '30010'));
+      final view = h.activeTab().read(timeMapperProvider);
+      // 4th change before 30010 is 29940, 4th after is 30080: reach 70, so
+      // ceil(70 * 2.5) = 175 ticks, starting at 30010 - 87.
+      expect(view.visibleStartTime, 29923);
+      expect(view.visibleEndTime, 30098);
+      expect(view.timeToPixel(30010), closeTo(500, 3));
+    });
+
+    test('a short trace keeps its zoom', () async {
+      final h = await _harness();
+      final path = _copy(h);
+      // scalar_basics: clk changes every 10 ticks, 0 to 100. 4th change
+      // before 40 is 0, 4th after is 80: reach 40, so 100 ticks, which is
+      // the whole trace: more than half of it.
+      await h.open(_link(path, signal: 'top.clk', t: '40'));
+      final view = _layOut(h.activeTab());
+      expect(view.visibleStartTime, 0);
+      expect(view.visibleEndTime, 100);
+
+      await h.open(_link(path, signal: 'top.clk', t: '60'));
+      final again = h.activeTab().read(timeMapperProvider);
+      expect(again.visibleStartTime, 0);
+      expect(again.visibleEndTime, 100);
+    });
+
+    test('a trace less than twice the window keeps its zoom', () async {
+      final h = await _harness();
+      final path = _longTrace(h, end: 300);
+      // 4th change before 150 is 80, 4th after is 220: reach 70, so
+      // ceil(70 * 2.5) = 175 ticks, more than half of the 300-tick trace.
+      // Then the second link reaches the tab already laid out.
+      await h.open(_link(path, signal: 'top.tx', t: '150'));
+      final view = _layOut(h.activeTab());
+      expect(view.visibleStartTime, 0);
+      expect(view.visibleEndTime, 300);
+
+      await h.open(_link(path, signal: 'top.tx', t: '150'));
+      final again = h.activeTab().read(timeMapperProvider);
+      expect(again.visibleStartTime, 0);
+      expect(again.visibleEndTime, 300);
+    });
+
+    test('t at the trace end clamps the window to the end', () async {
+      final h = await _harness();
+      final path = _longTrace(h);
+      final outcome = await h.open(_link(path, signal: 'top.tx', t: '5ms'));
+      expect(outcome.timeClamped, isTrue);
+      final tab = h.activeTab();
+      expect(tab.read(cursorStateProvider).primaryCursorTime, 60000);
+      final view = _layOut(tab);
+      // 4th change before 60000 is 59920 and none after: reach 80, so 200
+      // ticks, moved left to end at 60000.
+      expect(view.visibleStartTime, 59800);
+      expect(view.visibleEndTime, 60000);
+    });
+
+    test('a link with no signal opens on a twentieth of the trace', () async {
+      final h = await _harness();
+      final path = _longTrace(h);
+      await h.open(_link(path, t: '30000'));
+      final view = _layOut(h.activeTab());
+      // 60000 / 20 = 3000 ticks around 30000.
+      expect(view.visibleStartTime, 28500);
+      expect(view.visibleEndTime, 31500);
     });
   });
 
