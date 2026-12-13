@@ -17,7 +17,7 @@
 // `copyWith(color: ...)`), a monospace helper (`_mono`), and two places
 // where a shared `(label, Color)` record fed both a status chip's fill and
 // its own label `Text`. All 29 are fixed to `onSurfaceVariant` below this
-// guard's write date. What remains, and is pinned in `_exemptions`, is a
+// guard's write date. What remained, and is pinned in `_exemptions`, was a
 // border, three painter strokes, two fills, an SVG-export grid-line hex
 // value, and one icon tint — none of them text.
 //
@@ -48,11 +48,19 @@ void main() {
   final exemptions = <CruxOutlineExemption>[
     const CruxOutlineExemption(
       file: 'lib/core/theme/wavecrux_theme.dart',
-      line: 215,
+      line: 275,
       expectedTrimmed: 'borderSide: BorderSide(color: colorScheme.outline),',
       reason:
           'the default TextField border color (OutlineInputBorder.borderSide) '
           '— a border, not text.',
+    ),
+    const CruxOutlineExemption(
+      file: 'lib/core/theme/wavecrux_theme.dart',
+      line: 123,
+      expectedTrimmed: 'return seed.outline;',
+      reason:
+          "the unchecked checkbox's boundary (WavecruxTheme.checkboxBoundary), "
+          'a border, not text.',
     ),
     const CruxOutlineExemption(
       file: 'lib/features/workspace/widgets/web_drop_zone.dart',

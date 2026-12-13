@@ -291,6 +291,114 @@ void main() {
     });
   });
 
+  // The unchecked checkbox boundary is a non-text control boundary, so it
+  // needs 3:1 against what it sits on (WCAG 2.1 success criterion 1.4.11).
+  // The ratio is the WCAG formula, (L1 + 0.05) / (L2 + 0.05), over the WCAG
+  // relative luminance (`Color.computeLuminance`).
+  group('unchecked checkbox boundary (desktop)', () {
+    double contrast(Color a, Color b) {
+      final la = a.computeLuminance();
+      final lb = b.computeLuminance();
+      return la > lb ? (la + 0.05) / (lb + 0.05) : (lb + 0.05) / (la + 0.05);
+    }
+
+    ThemeData desktop(Brightness brightness, {bool highContrast = false}) =>
+        WavecruxTheme.resolve(
+          brightness: brightness,
+          highContrast: highContrast,
+          extensions: const [],
+          platform: TargetPlatform.macOS,
+          isWeb: false,
+        );
+
+    BorderSide side(ThemeData theme, Set<WidgetState> states) =>
+        WidgetStateProperty.resolveAs<BorderSide?>(
+          theme.checkboxTheme.side,
+          states,
+        )!;
+
+    Map<String, Color> surfaces(ThemeData theme) => {
+      'dialog': theme.dialogTheme.backgroundColor!,
+      'scaffold': theme.scaffoldBackgroundColor,
+      'surface': theme.colorScheme.surface,
+      'surfaceContainerHighest': theme.colorScheme.surfaceContainerHighest,
+      'surfaceContainerLowest': theme.colorScheme.surfaceContainerLowest,
+    };
+
+    for (final brightness in Brightness.values) {
+      test('$brightness reaches 3:1 against the dialog surface', () {
+        final theme = desktop(brightness);
+        final boundary = side(theme, <WidgetState>{}).color;
+        final dialog = theme.dialogTheme.backgroundColor!;
+        expect(
+          contrast(boundary, dialog),
+          greaterThanOrEqualTo(3.0),
+          reason: 'unchecked boundary $boundary on dialog $dialog',
+        );
+      });
+
+      test('$brightness reaches 3:1 against every main surface', () {
+        final theme = desktop(brightness);
+        for (final states in [
+          <WidgetState>{},
+          <WidgetState>{WidgetState.hovered},
+        ]) {
+          final boundary = side(theme, states).color;
+          for (final MapEntry(:key, :value) in surfaces(theme).entries) {
+            expect(
+              contrast(boundary, value),
+              greaterThanOrEqualTo(3.0),
+              reason: 'unchecked boundary $boundary on $key $value ($states)',
+            );
+          }
+        }
+      });
+    }
+
+    test('every built-in theme preset keeps 3:1 on its surfaces', () {
+      for (final preset in builtinPresets().values) {
+        final theme = applyChromeTokens(
+          desktop(preset.brightness),
+          CruxThemeExtension(theme: preset),
+        );
+        final boundary = side(theme, <WidgetState>{}).color;
+        for (final MapEntry(:key, :value) in surfaces(theme).entries) {
+          expect(
+            contrast(boundary, value),
+            greaterThanOrEqualTo(3.0),
+            reason: '${preset.id}: boundary $boundary on $key $value',
+          );
+        }
+      }
+    });
+
+    test('checked, focused and disabled sides stay the desktop theme', () {
+      final theme = desktop(Brightness.dark);
+      final scheme = theme.colorScheme;
+      expect(
+        side(theme, <WidgetState>{WidgetState.selected}).color,
+        scheme.primary,
+      );
+      expect(
+        side(theme, <WidgetState>{WidgetState.focused}).color,
+        scheme.primary,
+      );
+      expect(
+        side(theme, <WidgetState>{WidgetState.disabled}).color,
+        scheme.onSurface.withValues(alpha: 0.38),
+      );
+      expect(side(theme, <WidgetState>{}).width, 1.5);
+    });
+
+    test('high contrast keeps its fully opaque outline', () {
+      final theme = desktop(Brightness.dark, highContrast: true);
+      expect(
+        side(theme, <WidgetState>{}).color,
+        const Color(0xFFFFFFFF),
+      );
+    });
+  });
+
   group('WavecruxColorExtension', () {
     const dark = WavecruxColorExtension.dark();
     const light = WavecruxColorExtension.light();

@@ -84,7 +84,67 @@ abstract final class WavecruxTheme {
           ? WavecruxColors.darkBackground
           : WavecruxColors.lightBackground,
       textTheme: desktop ? _withMonoSlots(base.textTheme) : base.textTheme,
+      checkboxTheme: desktop && !highContrast
+          ? _withCheckboxBoundary(
+              base.checkboxTheme,
+              checkboxBoundary(brightness),
+            )
+          : base.checkboxTheme,
       extensions: [...base.extensions.values, ...extensions],
+    );
+  }
+
+  /// The boundary colour of an unchecked, enabled checkbox on the desktop
+  /// theme.
+  ///
+  /// The Crux Desktop theme draws that boundary in the `outline` role, which
+  /// WaveCrux sets to its panel border ([WavecruxColors.darkBorder],
+  /// [WavecruxColors.lightBorder]). A border that quiet suits a 1 px
+  /// separator, but an unchecked box drawn in it all but disappears (about
+  /// 1.05:1 on a dark dialog). This is the outline role of the signal-green
+  /// seed scheme instead, the colour Material 3 gives a control boundary,
+  /// which keeps at least 3:1 against every surface a checkbox sits on
+  /// (WCAG 2.1 success criterion 1.4.11). High contrast keeps its own
+  /// fully opaque outline.
+  static Color checkboxBoundary(Brightness brightness) =>
+      brightness == Brightness.dark
+      ? _darkCheckboxBoundary
+      : _lightCheckboxBoundary;
+
+  static final Color _darkCheckboxBoundary = _seedOutline(Brightness.dark);
+
+  static final Color _lightCheckboxBoundary = _seedOutline(Brightness.light);
+
+  static Color _seedOutline(Brightness brightness) {
+    final seed = ColorScheme.fromSeed(
+      seedColor: WavecruxColors.signalGreen,
+      brightness: brightness,
+    );
+    return seed.outline;
+  }
+
+  /// [theme] with the unchecked boundary drawn in [boundary]. The focused,
+  /// checked and disabled sides stay the desktop theme's.
+  static CheckboxThemeData _withCheckboxBoundary(
+    CheckboxThemeData theme,
+    Color boundary,
+  ) {
+    final inherited = theme.side;
+    return theme.copyWith(
+      side: WidgetStateBorderSide.resolveWith((states) {
+        final side = WidgetStateProperty.resolveAs<BorderSide?>(
+          inherited,
+          states,
+        );
+        if (states.contains(WidgetState.focused) ||
+            states.contains(WidgetState.selected) ||
+            states.contains(WidgetState.disabled)) {
+          return side;
+        }
+        return (side ?? const BorderSide(width: 1.5)).copyWith(
+          color: boundary,
+        );
+      }),
     );
   }
 
