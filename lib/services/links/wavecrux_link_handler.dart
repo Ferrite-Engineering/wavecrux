@@ -15,11 +15,13 @@ import 'package:wavecrux/features/cursors/providers/cursor_providers.dart';
 import 'package:wavecrux/features/signal_tree/providers/signal_tree_providers.dart';
 import 'package:wavecrux/features/tabs/providers/tab_providers.dart';
 import 'package:wavecrux/features/viewer/providers/navigation_provider.dart';
+import 'package:wavecrux/features/viewer/providers/time_providers.dart';
 import 'package:wavecrux/features/viewer/providers/waveform_source_provider.dart';
 import 'package:wavecrux/features/workspace/providers/recent_lists.dart';
 import 'package:wavecrux/features/workspace/providers/workspace_provider.dart';
 import 'package:wavecrux/services/links/wavecrux_link.dart';
 import 'package:wavecrux/services/links/wavecrux_link_target.dart';
+import 'package:wavecrux/services/links/wavecrux_link_view.dart';
 import 'package:wavecrux/services/remote/remote_control_notifier.dart';
 import 'package:wavecrux/services/tabs/tab_container_manager.dart';
 
@@ -132,8 +134,10 @@ class WaveCruxLinkOutcome {
 
 /// Opens what a link names: parses it, vets the file, asks the user when the
 /// file is not one they have opened before, then opens the file in a new tab
-/// (or focuses the tab that already has it), adds and selects the signal, and
-/// puts the primary cursor at the time.
+/// (or focuses the tab that already has it), adds and selects the signal,
+/// puts the primary cursor at the time, and zooms the view to the time and
+/// the signal's changes around it ([linkViewRange]), unless the whole trace
+/// is already readable at that zoom.
 ///
 /// Never throws, never runs anything, never fetches anything. The file must
 /// exist, be a waveform format ([kWaveCruxLinkExtensions]) both as named and
@@ -295,6 +299,7 @@ Future<WaveCruxLinkOutcome> _openParsedLink(
   }
 
   var signalNotFound = false;
+  String? signalRef;
   final signal = link.signal;
   if (signal != null) {
     final match = resolveWaveCruxLinkSignal(
@@ -316,6 +321,7 @@ Future<WaveCruxLinkOutcome> _openParsedLink(
         }
       }
       _addAndSelect(root, opened.tab, match);
+      signalRef = match.signalRef;
     }
   }
 
@@ -339,7 +345,17 @@ Future<WaveCruxLinkOutcome> _openParsedLink(
       }
       final tick = at.toInt();
       opened.tab.read(cursorStateProvider.notifier).placePrimary(tick);
-      opened.tab.read(navigationProvider.notifier).jumpToTime(tick);
+      _showTime(
+        opened.tab,
+        tick,
+        linkViewRange(
+          tick: tick,
+          startTime: source.startTime,
+          endTime: source.endTime,
+          source: source,
+          signalRef: signalRef,
+        ),
+      );
     }
   }
 
@@ -372,6 +388,28 @@ Variable? resolveWaveCruxLinkSignal(String name, List<Variable> variables) {
     only = v;
   }
   return only;
+}
+
+/// Brings [tick], where the primary cursor now is, into [tab]'s view.
+///
+/// With a [range] ([linkViewRange]), the view zooms to it, which puts [tick]
+/// in the middle unless the range was moved inside the trace. A view that has
+/// not been laid out yet (a tab the link opened a moment ago, or one waiting
+/// behind the licence agreement) keeps the range for its first layout, which
+/// would otherwise fit the whole trace. Without one, the zoom stays and the
+/// view centres on [tick].
+void _showTime(ProviderContainer tab, int tick, ({int start, int end})? range) {
+  final navigation = tab.read(navigationProvider.notifier);
+  if (range == null) {
+    navigation.jumpToTime(tick);
+    return;
+  }
+  final mapper = tab.read(timeMapperProvider.notifier);
+  if (mapper.isLaidOut) {
+    navigation.fitRange(range.start, range.end);
+  } else {
+    mapper.setPendingRange(range.start, range.end);
+  }
 }
 
 /// Adds [match] to the tab's signal list unless it is there, and selects and

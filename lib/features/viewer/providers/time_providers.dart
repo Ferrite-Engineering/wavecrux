@@ -18,6 +18,7 @@ part 'time_providers.g.dart';
 class TimeMapperNotifier extends _$TimeMapperNotifier {
   double? _pendingTicksPerPixel;
   double? _pendingPanOffsetTicks;
+  ({int start, int end})? _pendingRange;
 
   /// Whether the viewport is tracking "fit all" mode.
   ///
@@ -49,6 +50,8 @@ class TimeMapperNotifier extends _$TimeMapperNotifier {
   ///
   /// If [setPendingZoomPan] was called before this method, the pending
   /// zoom/pan values are applied instead of fitting all, and then cleared.
+  /// A range from [setPendingRange] is then zoomed to with [zoomToRange], and
+  /// cleared.
   void initialize({
     required int startTime,
     required int endTime,
@@ -56,6 +59,23 @@ class TimeMapperNotifier extends _$TimeMapperNotifier {
     bool fitAll = true,
   }) {
     _isLaidOut = true;
+    _initialize(
+      startTime: startTime,
+      endTime: endTime,
+      viewportWidth: viewportWidth,
+      fitAll: fitAll,
+    );
+    final range = _pendingRange;
+    _pendingRange = null;
+    if (range != null) zoomToRange(range.start, range.end);
+  }
+
+  void _initialize({
+    required int startTime,
+    required int endTime,
+    required double viewportWidth,
+    required bool fitAll,
+  }) {
     if (_pendingTicksPerPixel != null) {
       final tpp = _pendingTicksPerPixel!;
       final pan = _pendingPanOffsetTicks ?? startTime.toDouble();
@@ -111,6 +131,17 @@ class TimeMapperNotifier extends _$TimeMapperNotifier {
   }) {
     _pendingTicksPerPixel = ticksPerPixel;
     _pendingPanOffsetTicks = panOffsetTicks;
+  }
+
+  /// Stores a tick range to [zoomToRange] the next time [initialize] is
+  /// called, after any pending zoom/pan.
+  ///
+  /// For a view that has not been laid out yet ([isLaidOut] false): a
+  /// `wavecrux://` link with a time names its range while the tab it opened
+  /// is still waiting for its canvas, whose first layout would otherwise fit
+  /// the whole trace over it. A laid-out view takes [zoomToRange] directly.
+  void setPendingRange(int start, int end) {
+    _pendingRange = (start: start, end: end);
   }
 
   /// Zooms in by [factor]× around [focalPixel].

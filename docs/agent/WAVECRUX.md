@@ -215,8 +215,9 @@ Every signal in `values`, `transitions` and `unknowns` carries a `location`:
 ```
 
 **Cite every finding with its `link`.** It opens WaveCrux at that file, adds
-the signal and puts the cursor on that tick, so the person reviewing your
-answer can check it in one click. Copy links from the answer; do not build
+the signal and puts the cursor on that tick, zoomed in around it, so the
+person reviewing your answer can check it in one click. Copy links from the
+answer; do not build
 them. One link is given per signal, at the start of the window; to point at a
 change inside the same answer, you may replace the number after `t=` with any
 tick that answer contains, and nothing else.

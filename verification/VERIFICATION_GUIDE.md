@@ -3204,7 +3204,19 @@ A link such as `wavecrux://open?file=/abs/path/dump.vcd&signal=top.data&t=40ns`
 opens the file in WaveCrux (or brings its tab to the front if it is already
 open), adds and selects the signal, and puts the primary cursor at the time. A
 CI log, a regression report or a chat message can point at evidence instead of
-describing it. The format is documented on the docs site (Files and sessions,
+describing it.
+
+From 2.0 the view also zooms to the time, with the cursor in the middle, so the
+moment can be read without zooming by hand. The width comes from the linked
+signal: wide enough to show its 4th change before the time and its 4th change
+after it (fewer when it has fewer), plus a quarter on each side, and at least
+32 ticks. With no signal in the link, or one that never changes, it is a
+twentieth of the trace. A view near either end of the trace is moved inside
+it, so the cursor is off centre there. When that width is more than half the
+trace, the whole trace is already readable at that zoom and the zoom is left
+as it is (the view only centres on the cursor). The same rule applies to a
+link that reaches a running WaveCrux and to one that waits for the licence
+agreement on a first run: the zoom is applied when the tab is first laid out. The format is documented on the docs site (Files and sessions,
 "Opening a waveform from a link").
 
 A link can come from anywhere, so it is handled as hostile input:
@@ -3281,6 +3293,15 @@ register it.
    and a toast says it has no signal named `top.nope`.
 6. **Time outside the file.** Send it with `t=5ms`: the cursor is at the end
    of the file and a toast says the time was outside it.
+6a. **Zoom on a long trace.** `scalar_basics.vcd` is short (100 ns), so steps 2
+   and 3 leave the whole trace in view. Put a trace tens of microseconds long
+   (a UART or SPI simulation, for example) next to it and send a link to it
+   with one of its busy signals and a `t` near the start, such as `t=200`
+   (ticks): the view zooms in on that
+   tick with the cursor in the middle and the signal's changes around it
+   distinguishable, rather than showing the whole trace with the cursor at its
+   left edge. Send it again with `t=` past the end: the view shows the last
+   stretch of the trace with the cursor at the right edge.
 7. **Refusals (nothing opens, an error toast says why).** Send each of:
    - a missing file (`file=/tmp/does-not-exist.vcd`): "was not found";
    - a non-waveform (`file=` a `.txt` or `.sh` file): "is not a waveform file
@@ -3350,7 +3371,7 @@ register it.
 |---|---|
 | Parser: grammar, every refusal, bounds, encoding, `+`, Windows paths, time units, launch-argument split; seeded fuzz of mutated and random links (never throws, accepted links keep the invariants) | **UNIT** (`test/services/links/wavecrux_link_test.dart`) |
 | Containment: floor refusals, Windows device and stream names, extension on the spelled and resolved path, missing file, directory, dangling link, link to a non-waveform, character device, opened-before by file identity | **UNIT** (`test/services/links/wavecrux_link_target_test.dart`) |
-| Whole flow over the real workspace and VCD reader: confirm only for a new file, decline opens nothing, focus not duplicate, Recent Files skips the question, consent not remembered, a file swapped during the question, refusals ask nothing, signal exact / tail / unknown, time units, ticks, clamping, no timescale; the inbox's readiness and newest-wins rule | **UNIT** (`test/services/links/wavecrux_link_handler_test.dart`) |
+| Whole flow over the real workspace and VCD reader: confirm only for a new file, decline opens nothing, focus not duplicate, Recent Files skips the question, consent not remembered, a file swapped during the question, refusals ask nothing, signal exact / tail / unknown, time units, ticks, clamping, no timescale; the zoom to the time (a window around it on a long trace, applied at first layout or at once on a laid-out tab, kept on a short trace, clamped at the trace end, a twentieth of the trace with no signal); the inbox's readiness and newest-wins rule | **UNIT** (`test/services/links/wavecrux_link_handler_test.dart`) |
 | Each handled link records one `link.opened` event: `form` (`signal`, `place`, `file`, `invalid`), `outcome` (`opened`, `refused`, `declined`, `failed`) and `confirmed`, never the path, the signal or the time; a link the inbox dropped or held records nothing; nothing reaches the network during the beta or without consent | **UNIT** (`test/services/links/wavecrux_link_handler_test.dart`) + **STATIC** (`test/static/telemetry_catalog_conformance_test.dart`) |
 | Confirmation dialog: names file and path, focus on Cancel, Enter / Space / Escape answer no, Open and Tab-then-Enter answer yes, no orphan semantics node, every locale at 800 × 500; outcome messages | **WIDGET** (`test/features/links/open_link_confirm_dialog_test.dart`) |
 | macOS `Info.plist` declares the scheme; the app delegate forwards it on the channel the Dart side reads; iOS and Android declare none; `bootstrap` splits the command line and the app reaches the handler | **STATIC** (`test/static/url_scheme_registration_test.dart`) |
