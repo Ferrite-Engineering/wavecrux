@@ -18,8 +18,12 @@ import 'package:logging/logging.dart';
 ///
 /// On iOS, files opened via `UIScene.openURLContexts` (warm start) or via
 /// `UIScene.connectionOptions.urlContexts` (cold start) are forwarded here.
-/// iOS copies incoming files to the app's `Documents/Inbox/` directory, so
-/// the URL is always a local `file://` path accessible without a security scope.
+/// The native plugin (`ios/Runner/IncomingFilePlugin.swift`) copies each one
+/// into `Documents/SharedImports/` while it still holds the file's security
+/// scope, and delivers that copy's path exactly once: by [getInitialFile] if
+/// it arrived before Dart asked, otherwise over [incomingFiles], holding it
+/// until a listener attaches. Its log is subsystem = the bundle identifier,
+/// category `IncomingFile`.
 ///
 /// On Android, `ACTION_VIEW` intents for `file://` and `content://` URIs are
 /// handled. `content://` URIs (email attachments, cloud storage, Downloads) are

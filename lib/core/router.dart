@@ -43,8 +43,11 @@ final GlobalKey<ScaffoldMessengerState> rootScaffoldMessengerKey =
 ///       `file:///Users/.../vlt_dump.vcd` and would otherwise throw
 ///       `GoException: no routes for location: file:///…`.
 ///
-/// Path (b) cannot be cleanly suppressed without skipping the parent scene
-/// call, which is needed for Flutter engine setup. This redirect catches the
+/// On iOS path (b) is switched off at the source: `FlutterDeepLinkingEnabled`
+/// is false in `ios/Runner/Info.plist`, because the app registers no URL
+/// scheme and no universal link, so a file URL is the only thing the engine
+/// would ever push. Android's engine still pushes the intent's URL, and a build
+/// with the key missing would too, so this redirect still catches the
 /// `file://` location before route matching so `go_router` doesn't throw
 /// `no routes for location: file://…`.
 ///
@@ -61,11 +64,21 @@ final GlobalKey<ScaffoldMessengerState> rootScaffoldMessengerKey =
 ///   `No such file` (errno 2). The openable copy comes from path (a):
 ///   `IncomingFilePlugin` copies the file into the app sandbox (via
 ///   `NSFileCoordinator`) and delivers *that* path on the event channel. So on
-///   mobile we must **absorb the deep-link into the empty `/viewer`** and NOT
-///   open the raw path — letting `IncomingFilePlugin` drive the actual open.
+///   mobile we must **absorb the deep-link** and NOT open the raw path —
+///   letting `IncomingFilePlugin` drive the actual open.
 ///   (The earlier assumption that (a) and (b) "end up at the same destination"
 ///   was wrong: (b) carried the raw path, (a) the sandbox copy — different
 ///   files, and (b) errored first.)
+///
+///   Absorbing means **staying where the router already is**
+///   ([currentLocation]), not going to a bare `/viewer`. Path (a) navigates to
+///   `/viewer?file=<copy>&req=<n>` a moment before path (b) arrives, and when
+///   both land before the next frame the router builds only the last location.
+///   A bare `/viewer` there replaced the `?file=` before [ViewerScreen] ever saw
+///   it, so the share brought the app forward and opened nothing. Whether the
+///   two landed in one frame or two was a matter of thread timing, which is why
+///   one share of a file worked and the next did not. Only with no current
+///   location (the router has not built yet) does it fall back to `/viewer`.
 ///
 /// Monotonic counter stamped as the `req` token onto every desktop file-URL
 /// rewrite. macOS delivers a Finder double-click / `open -a` / drag-to-Dock of
@@ -100,7 +113,11 @@ void debugResetFileUrlOpenSeq() => _fileUrlOpenSeq = 0;
 ///
 /// [platform] is threaded through to [fileUrlRedirect] and is injectable for
 /// tests; it defaults to [defaultTargetPlatform] there.
-String? rootRedirect(Uri uri, {TargetPlatform? platform}) {
+String? rootRedirect(
+  Uri uri, {
+  TargetPlatform? platform,
+  String? currentLocation,
+}) {
   if (uri.path == '/') {
     if (uri.hasQuery) {
       return Uri(
@@ -110,18 +127,36 @@ String? rootRedirect(Uri uri, {TargetPlatform? platform}) {
     }
     return '/viewer';
   }
-  return fileUrlRedirect(uri, platform: platform);
+  return fileUrlRedirect(
+    uri,
+    platform: platform,
+    currentLocation: currentLocation,
+  );
 }
 
 /// Exposed as a top-level function (not a closure inside [router]) so the
 /// rewrite logic can be unit-tested directly without spinning up a
 /// `GoRouterState`. [platform] defaults to [defaultTargetPlatform] and is
 /// injectable for tests.
-String? fileUrlRedirect(Uri uri, {TargetPlatform? platform}) {
+///
+/// [currentLocation] is the location the router shows now; on mobile the
+/// absorbed deep link stays there (see the mobile notes above).
+String? fileUrlRedirect(
+  Uri uri, {
+  TargetPlatform? platform,
+  String? currentLocation,
+}) {
   if (uri.scheme == 'file' && uri.path.isNotEmpty) {
     final resolved = platform ?? defaultTargetPlatform;
     if (resolved == TargetPlatform.iOS || resolved == TargetPlatform.android) {
-      // Absorb the deep-link; IncomingFilePlugin opens the sandbox copy.
+      // Absorb the deep-link; IncomingFilePlugin opens the sandbox copy. Stay
+      // on the current location so a `?file=` the plugin's delivery just
+      // navigated to survives into the next frame.
+      if (currentLocation != null &&
+          currentLocation.startsWith('/') &&
+          currentLocation.length > 1) {
+        return currentLocation;
+      }
       return '/viewer';
     }
     // Desktop: the file:// path is directly readable. Stamp a monotonic `req`
@@ -134,6 +169,16 @@ String? fileUrlRedirect(Uri uri, {TargetPlatform? platform}) {
     ).toString();
   }
   return null;
+}
+
+/// The location [router] shows now, or null before it has built one.
+///
+/// What a mobile `file://` deep link is absorbed into: see [fileUrlRedirect].
+@visibleForTesting
+String? currentRouterLocation(GoRouter? router) {
+  if (router == null) return null;
+  final uri = router.routerDelegate.currentConfiguration.uri.toString();
+  return uri.isEmpty ? null : uri;
 }
 
 /// Application router — kept alive for the lifetime of the app.
@@ -175,13 +220,19 @@ GoRouter router(Ref ref) {
     initialLocation = '/viewer';
   }
 
-  return GoRouter(
+  // Read by the redirect, which runs only once the Router widget parses a
+  // location, after this assignment; null before that.
+  GoRouter? goRouter;
+  return goRouter = GoRouter(
     initialLocation: initialLocation,
     navigatorKey: rootNavigatorKey,
     // Maps legacy `/` links to `/viewer` (preserving any `?file=`/`?session=`
     // query string) and catches OS-delivered `file://` deep links. See
     // [rootRedirect].
-    redirect: (context, state) => rootRedirect(state.uri),
+    redirect: (context, state) => rootRedirect(
+      state.uri,
+      currentLocation: currentRouterLocation(goRouter),
+    ),
     routes: [
       GoRoute(
         path: '/viewer',

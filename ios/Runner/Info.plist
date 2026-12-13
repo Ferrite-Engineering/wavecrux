@@ -35,6 +35,16 @@
 	-->
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<true/>
+	<!--
+	  Flutter's own deep linking is off. The app registers no URL scheme and
+	  no universal link, so the only URL the engine would push to the router
+	  is a shared file's raw file:// URL, which the app cannot read. Shared
+	  files are opened by IncomingFilePlugin from its sandbox copy. Left on,
+	  the pushed URL raced the plugin's navigation and could replace it
+	  before the viewer saw the file.
+	-->
+	<key>FlutterDeepLinkingEnabled</key>
+	<false/>
 	<!-- File type associations — enables "Open With WaveCrux" in the share sheet -->
 	<key>CFBundleDocumentTypes</key>
 	<array>
