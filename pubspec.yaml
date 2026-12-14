@@ -1,7 +1,7 @@
 name: wavecrux
 description: "A waveform viewer for silicon development"
 publish_to: 'none'
-version: 2.0.0-rc.1+22
+version: 2.0.0-rc.2+23
 license: Apache-2.0
 
 environment:
