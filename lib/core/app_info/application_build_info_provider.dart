@@ -18,7 +18,8 @@ part 'application_build_info_provider.g.dart';
 /// Version and build number come from `package_info_plus` (reads the platform
 /// bundle at runtime). Git SHA, architecture and Flutter version come from the
 /// release build's `--dart-define`s (see [build_info_fallback.dart]); a local
-/// build reads `"dev"`.
+/// build reads `"dev"`. The Dart version is the running VM's
+/// (`Platform.version`), `"unknown"` on the web.
 ///
 /// This provider is overridable by the Pro overlay to supply Pro-specific build
 /// metadata if needed. The About dialog reads only from this provider.
@@ -37,7 +38,10 @@ Future<ApplicationBuildInfo> applicationBuildInfo(Ref ref) async {
     os: os,
     architecture: kBuildArchitecture,
     flutterVersion: kBuildFlutterVersion,
-    dartVersion: kBuildDartVersion,
+    dartVersion: resolveDartVersion(
+      kIsWeb ? '' : Platform.version,
+      isWeb: kIsWeb,
+    ),
   );
 }
 

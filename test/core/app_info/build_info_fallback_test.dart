@@ -1,6 +1,8 @@
 // Copyright 2026 Ferrite Engineering LLC
 // SPDX-License-Identifier: Apache-2.0
 
+import 'dart:io' show Platform;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -33,6 +35,27 @@ void main() {
     });
   });
 
+  group('resolveDartVersion', () {
+    // Platform.version's shape, as the Dart VM documents it: the version,
+    // then the channel, the build date and the host in words after it.
+    test('the first word of the VM version', () {
+      expect(
+        resolveDartVersion(
+          '3.13.5 (stable) (Tue Nov 24 00:00:00 2026 +0000) on "linux_x64"',
+          isWeb: false,
+        ),
+        '3.13.5',
+      );
+      expect(resolveDartVersion('3.13.5', isWeb: false), '3.13.5');
+    });
+
+    test('unknown on the web or for an empty version, never dev', () {
+      expect(resolveDartVersion('3.13.5 (stable)', isWeb: true), 'unknown');
+      expect(resolveDartVersion('', isWeb: false), 'unknown');
+      expect(resolveDartVersion('  ', isWeb: false), 'unknown');
+    });
+  });
+
   group('applicationBuildInfoProvider in a local build (no dart-defines)', () {
     setUp(() {
       PackageInfo.setMockInitialValues(
@@ -53,6 +76,20 @@ void main() {
       expect(info.gitSha, 'dev');
       expect(info.architecture, 'dev');
       expect(info.flutterVersion, 'dev');
+    });
+
+    test('reads the Dart version from the running VM, not a build fact '
+        '(#131)', () async {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      final info = await container.read(applicationBuildInfoProvider.future);
+
+      // The VM this test runs on, read here by hand from Platform.version.
+      final running = Platform.version.split(' ').first;
+      expect(running, matches(RegExp(r'^\d+\.\d+\.\d+')));
+      expect(info.dartVersion, running);
+      expect(info.dartVersion, isNot('dev'));
     });
   });
 }
