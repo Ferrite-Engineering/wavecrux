@@ -22,7 +22,7 @@ read, writes the error on stderr and exits 3.
 Its only network traffic is a usage count: for each tool call, the tool's
 name, its outcome and how long it took, never an argument, a path or a name
 from your design. The count is sent only when usage sharing is on in the
-WaveCrux desktop app on that machine (**Share anonymous usage statistics**
+WaveCrux desktop app on that machine (**Send anonymous usage statistics**
 under Settings > Privacy), and never when the `CI` environment variable is
 set.
 
