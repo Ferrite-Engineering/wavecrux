@@ -17,10 +17,10 @@ link that leads outside it, or a network path is refused and never opened.
 Its only network traffic is a usage count: for each tool call, the tool's
 name, its outcome and how long it took, never an argument, a path or a name
 from your design. The count is sent only when usage sharing is on in the
-WaveCrux desktop app on that machine (**Share anonymous usage statistics**
-under Settings > Privacy), and never when the `CI` environment variable is
-set. The field list is published at
-[edacrux.app/telemetry](https://edacrux.app/telemetry).
+WaveCrux desktop app on that machine
+(**Settings → Privacy → Send anonymous usage statistics**), and never when the
+`CI` environment variable is set. See
+[Usage statistics and privacy](getting-started.md#telemetry).
 
 | Tool | What it returns |
 |---|---|
