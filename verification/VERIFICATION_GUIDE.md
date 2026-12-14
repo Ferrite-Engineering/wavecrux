@@ -6879,7 +6879,7 @@ The dialog is rendered by the **shared `crux_about_dialog` package** (`CruxAbout
     - Pro build with Pro license: a `FeatureTierBadge` or edition label identifying Pro is present.
     - EDU license: the `EditionBadge` "EDU" chip is visible.
 11. Confirm the **wellen attribution** section is present and contains the text "wellen" and "BSD-3-Clause".
-12. Confirm the **Build platform info** section shows OS, architecture, Flutter version, Dart version.
+12. Confirm the **Build platform info** section shows OS, architecture, Flutter version, Dart version. The Dart version is the running Dart VM's (for example `3.13.5`), never `dev`, in a local and a release build alike; on the web it reads `unknown`. Commit, architecture and Flutter version read `dev` in a local build.
 
 ### 22.6.4 Steps — action buttons
 

@@ -8,11 +8,11 @@
 /// architecture, Flutter version and build year as `--dart-define`s, and this
 /// file reads them with `String.fromEnvironment`. A local build passes none
 /// of them, so the About dialog shows `dev` and never crashes on missing
-/// build info.
+/// build info. The Dart version is not a build fact: it is read from the
+/// running Dart VM ([resolveDartVersion]).
 const String kBuildVersion = '0.1.0';
 const String kBuildNumber = '0';
 const String kBuildOs = 'dev';
-const String kBuildDartVersion = 'dev';
 
 /// Short commit of a release build (`--dart-define=BUILD_COMMIT=<sha>`).
 final String kBuildGitSha = resolveBuildFact(
@@ -46,4 +46,16 @@ String resolveCopyrightYear(String raw, {DateTime? now}) {
   final value = raw.trim();
   if (RegExp(r'^\d{4}$').hasMatch(value)) return value;
   return (now ?? DateTime.now()).year.toString();
+}
+
+/// The Dart version the app runs on, as the About dialog shows it: the first
+/// word of [platformVersion], the running VM's `Platform.version` (for
+/// example `3.13.5 (stable) (...) on "linux_x64"` gives `3.13.5`), or
+/// `unknown` on the web, which has no Dart VM to ask, or when it is empty.
+String resolveDartVersion(String platformVersion, {required bool isWeb}) {
+  if (isWeb) return 'unknown';
+  final value = platformVersion.trim();
+  if (value.isEmpty) return 'unknown';
+  final space = value.indexOf(' ');
+  return space > 0 ? value.substring(0, space) : value;
 }
