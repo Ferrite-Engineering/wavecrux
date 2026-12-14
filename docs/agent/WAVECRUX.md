@@ -15,9 +15,16 @@ wavecrux mcp --root <project directory>
 The server speaks MCP over stdin and stdout. Every path a tool receives must be
 inside `--root` (the working directory when omitted); a path outside it, a
 symbolic link that leads outside it, or a network path is refused and never
-opened. The server writes nothing and makes no network call of its own. It
-exits 0 when stdin closes; if reading stdin fails, it answers the requests
-already read, writes the error on stderr and exits 3.
+opened. The server writes nothing and opens no listening socket. It exits 0
+when stdin closes; if reading stdin fails, it answers the requests already
+read, writes the error on stderr and exits 3.
+
+Its only network traffic is a usage count: for each tool call, the tool's
+name, its outcome and how long it took, never an argument, a path or a name
+from your design. The count is sent only when usage sharing is on in the
+WaveCrux desktop app on that machine (**Share anonymous usage statistics**
+under Settings > Privacy), and never when the `CI` environment variable is
+set.
 
 Each tool is also a command, with the same inputs as flags and the same output
 with `--json`:
