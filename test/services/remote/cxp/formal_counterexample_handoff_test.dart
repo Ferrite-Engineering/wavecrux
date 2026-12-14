@@ -30,6 +30,7 @@ import 'package:wavecrux/services/waveform_geom/time_mapper.dart';
 
 import '../../../helpers/in_memory_workspace_service.dart';
 import '../../../helpers/product_telemetry_config.dart';
+import '../../../helpers/wellen_ffi_library_gate.dart';
 
 /// **The SimCrux → WaveCrux formal hand-off, end to end, from real traces.**
 ///
@@ -42,6 +43,7 @@ import '../../../helpers/product_telemetry_config.dart';
 /// with.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  if (!requireWellenFfiLibrary('Formal counterexample hand-off')) return;
 
   final captured = p.join(
     Directory.current.path,

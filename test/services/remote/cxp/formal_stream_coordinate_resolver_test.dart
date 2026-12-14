@@ -15,6 +15,8 @@ import 'package:wavecrux/services/remote/cxp/formal_stream_coordinate_resolver.d
 import 'package:wavecrux/services/waveform/streaming_vcd_service.dart';
 import 'package:wavecrux/services/waveform/wellen_provider.dart';
 
+import '../../../helpers/wellen_ffi_library_gate.dart';
+
 /// The `formal.trace_step` receiver (CXP §9.9.3) against **real witness
 /// traces**: every VCD SymbiYosys and EQY wrote for the formal corpus, copied
 /// byte for byte into `test/fixtures/formal/captured/` (see its
@@ -107,37 +109,6 @@ void main() {
         );
         expect(resolution.time, entry.value, reason: '$name step ${entry.key}');
         expect(resolution.step, entry.key);
-      }
-    }
-  });
-
-  test('the reader the app opens files with gives the same grid on every '
-      'trace', () async {
-    // The app opens a waveform with the native wellen reader, not the
-    // streaming parser above. A reader that repeats or drops same-value
-    // changes, or spells a bit differently, would move the grid.
-    for (final file in corpus()) {
-      final name = p.relative(file.path, from: root);
-      final expected = _smtSteps(file.readAsStringSync());
-      final source = WellenProvider();
-      await source.openFile(file.path);
-      addTearDown(source.close);
-      final variables = source.findVariables(const SignalFilter());
-      for (final v in variables) {
-        await source.loadSignal(v.signalRef);
-      }
-      final grid = FormalTraceStepGrid.derive(
-        source: source,
-        variables: variables,
-      );
-      expect(grid.refusal, isNull, reason: name);
-      expect(grid.lattice!.lastStep, expected.keys.last, reason: name);
-      for (final entry in expected.entries) {
-        expect(
-          grid.lattice!.tickForStep(entry.key),
-          entry.value,
-          reason: '$name step ${entry.key}',
-        );
       }
     }
   });
@@ -369,6 +340,42 @@ void main() {
     test('a trace with no duration gives none', () {
       expect(TraceStepLattice.fromTicks(const [], start: 0, end: 0), isNull);
     });
+  });
+
+  // Everything above reads the traces with the pure-Dart streaming parser.
+  // The test below needs the native wellen library, so it sits behind the
+  // gate, last, where an unbuilt library skips it and nothing else.
+  if (!requireWellenFfiLibrary('Formal step grid through wellen')) return;
+
+  test('the reader the app opens files with gives the same grid on every '
+      'trace', () async {
+    // The app opens a waveform with the native wellen reader, not the
+    // streaming parser above. A reader that repeats or drops same-value
+    // changes, or spells a bit differently, would move the grid.
+    for (final file in corpus()) {
+      final name = p.relative(file.path, from: root);
+      final expected = _smtSteps(file.readAsStringSync());
+      final source = WellenProvider();
+      await source.openFile(file.path);
+      addTearDown(source.close);
+      final variables = source.findVariables(const SignalFilter());
+      for (final v in variables) {
+        await source.loadSignal(v.signalRef);
+      }
+      final grid = FormalTraceStepGrid.derive(
+        source: source,
+        variables: variables,
+      );
+      expect(grid.refusal, isNull, reason: name);
+      expect(grid.lattice!.lastStep, expected.keys.last, reason: name);
+      for (final entry in expected.entries) {
+        expect(
+          grid.lattice!.tickForStep(entry.key),
+          entry.value,
+          reason: '$name step ${entry.key}',
+        );
+      }
+    }
   });
 }
 
