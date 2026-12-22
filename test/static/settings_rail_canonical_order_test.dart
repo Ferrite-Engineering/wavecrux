@@ -1,7 +1,9 @@
 // Copyright 2026 Ferrite Engineering LLC
 // SPDX-License-Identifier: Apache-2.0
 
+import 'package:crux_license/crux_license.dart';
 import 'package:crux_settings_ui/crux_settings_ui.dart';
+import 'package:crux_telemetry/crux_telemetry.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -38,27 +40,119 @@ import 'package:wavecrux/services/settings/settings_service.dart';
 /// This builds the real [SettingsScreen] (not a hand-copied list) and reads
 /// the actual [CruxSettingsMasterDetail.categories] it hands to the shared
 /// shell — so a future reordering in `settings_screen.dart` is caught
-/// whether or not anyone remembers this test exists. The rendered ids are
-/// filtered to members of [CruxSettingsCategoryId.canonicalOrder] (a
-/// category WaveCrux does not implement — `detectors`, SimCrux-only — is
-/// simply absent, which is correct per the canonical order's own doc
-/// comment) and then checked to be a strictly-increasing-index subsequence
-/// of it: each rendered id's position in the canonical list must be greater
-/// than the previous rendered id's position. This tolerates gaps (WaveCrux
-/// skips `detectors`) without tolerating a swap.
+/// whether or not anyone remembers this test exists. Every rendered id is
+/// checked, none filtered out first: an id outside
+/// [CruxSettingsCategoryId.canonicalOrder] fails unless it is a Pro
+/// `pro.*` extra, a `pro.*` extra fails unless it follows every canonical
+/// id, and the canonical ids must form a strictly-increasing-index
+/// subsequence of the canonical order. This tolerates gaps (WaveCrux skips
+/// `detectors`) without tolerating a swap, a duplicate, or a stray
+/// category. The open-core rail is then compared to its exact expected list,
+/// so a dropped or added category fails too.
 ///
-/// This harness does not enable the Privacy or AI conditional categories
-/// (both need extra provider wiring — see the Privacy group in
-/// `settings_screen_test.dart` for what that involves) or a mobile device
-/// class (`orientation`), so those three canonical ids are never present
-/// here. That is a real, disclosed gap: an ordering regression that only
-/// shows up among those three conditional categories would not be caught by
-/// this test. The 9 ids it does check (general, appearance, productDefaults,
-/// fileHandling, editors, remoteControl, cxp, extensions, shortcuts) are
-/// exactly WaveCrux's unconditional rail.
+/// The harness turns on both conditional desktop categories (Privacy through
+/// `telemetryConsentUiVisibleProvider`, AI through
+/// `aiExperimentalBuildFlagProvider`), and `flutter_test`'s default target
+/// platform is Android, so the mobile-only Orientation category renders too.
+/// Every canonical id WaveCrux implements is therefore on the rail here.
 class _MockSettingsService extends Mock implements WaveCruxSettingsService {}
 
+/// WaveCrux's open-core rail with every conditional category shown, in
+/// canonical order.
+const _openCoreRail = <String>[
+  CruxSettingsCategoryId.general,
+  CruxSettingsCategoryId.appearance,
+  CruxSettingsCategoryId.privacy,
+  CruxSettingsCategoryId.productDefaults,
+  CruxSettingsCategoryId.fileHandling,
+  CruxSettingsCategoryId.orientation,
+  CruxSettingsCategoryId.editors,
+  CruxSettingsCategoryId.remoteControl,
+  CruxSettingsCategoryId.cxp,
+  CruxSettingsCategoryId.extensions,
+  CruxSettingsCategoryId.shortcuts,
+  CruxSettingsCategoryId.ai,
+];
+
+/// Every way [rendered] departs from the canonical rail: an id that is
+/// neither canonical nor a `pro.*` extra, a `pro.*` extra ahead of a
+/// canonical id, and a canonical id that does not come after the one before
+/// it (a swap or a duplicate).
+List<String> railOrderViolations(List<String> rendered) {
+  const canonical = CruxSettingsCategoryId.canonicalOrder;
+  final violations = <String>[];
+  var lastIndex = -1;
+  String? firstExtra;
+  for (final id in rendered) {
+    if (id.startsWith('pro.')) {
+      firstExtra ??= id;
+      continue;
+    }
+    final index = canonical.indexOf(id);
+    if (index < 0) {
+      violations.add('$id is not in the canonical order');
+      continue;
+    }
+    if (firstExtra != null) {
+      violations.add('$id comes after the Pro extra $firstExtra');
+    }
+    if (index <= lastIndex) {
+      violations.add(
+        '$id (canonical index $index) does not come after the '
+        'previous rendered category (canonical index $lastIndex)',
+      );
+    }
+    lastIndex = index;
+  }
+  return violations;
+}
+
 void main() {
+  group('railOrderViolations', () {
+    test('accepts a canonical subsequence followed by Pro extras', () {
+      expect(railOrderViolations([..._openCoreRail, 'pro.license']), isEmpty);
+    });
+
+    test('flags a category outside the canonical order', () {
+      expect(
+        railOrderViolations([
+          CruxSettingsCategoryId.general,
+          'stray',
+          CruxSettingsCategoryId.shortcuts,
+        ]),
+        hasLength(1),
+      );
+    });
+
+    test('flags a Pro extra ahead of a canonical category', () {
+      expect(
+        railOrderViolations([
+          CruxSettingsCategoryId.general,
+          'pro.license',
+          CruxSettingsCategoryId.shortcuts,
+        ]),
+        hasLength(1),
+      );
+    });
+
+    test('flags a swap and a duplicate', () {
+      expect(
+        railOrderViolations([
+          CruxSettingsCategoryId.appearance,
+          CruxSettingsCategoryId.general,
+        ]),
+        hasLength(1),
+      );
+      expect(
+        railOrderViolations([
+          CruxSettingsCategoryId.general,
+          CruxSettingsCategoryId.general,
+        ]),
+        hasLength(1),
+      );
+    });
+  });
+
   setUpAll(() {
     registerFallbackValue(const AppSettings());
   });
@@ -68,7 +162,7 @@ void main() {
   });
 
   testWidgets(
-    'Settings rail category order is a subsequence of '
+    'Settings rail is exactly the open-core rail, in '
     'CruxSettingsCategoryId.canonicalOrder',
     (tester) async {
       final mock = _MockSettingsService();
@@ -77,7 +171,11 @@ void main() {
 
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [settingsServiceProvider.overrideWithValue(mock)],
+          overrides: [
+            settingsServiceProvider.overrideWithValue(mock),
+            telemetryConsentUiVisibleProvider.overrideWithValue(true),
+            aiExperimentalBuildFlagProvider.overrideWithValue(true),
+          ],
           child: const MaterialApp(
             localizationsDelegates: L10N.localizationsDelegates,
             supportedLocales: L10N.supportedLocales,
@@ -94,47 +192,20 @@ void main() {
           .map((c) => c.id)
           .toList(growable: false);
 
-      const canonical = CruxSettingsCategoryId.canonicalOrder;
-      final renderedCanonicalIds = renderedIds
-          .where(canonical.contains)
-          .toList(growable: false);
-
-      // Fails loudly rather than vacuously: if the Settings screen changes
-      // shape such that no canonical-order ids render at all (e.g. the
-      // shell stops exposing `categories`, or every category loses its id),
-      // this catches it instead of the subsequence check passing on an
-      // empty list.
       expect(
-        renderedCanonicalIds.length,
-        greaterThanOrEqualTo(5),
-        reason:
-            'expected at least 5 canonical-order categories to render '
-            "(WaveCrux's unconditional rail alone has 9); found "
-            '${renderedCanonicalIds.length}: $renderedCanonicalIds — is '
-            'CruxSettingsMasterDetail no longer reachable, or has every '
-            'category lost its CruxSettingsCategoryId?',
-      );
-
-      var lastIndex = -1;
-      final outOfOrder = <String>[];
-      for (final id in renderedCanonicalIds) {
-        final index = canonical.indexOf(id);
-        if (index <= lastIndex) {
-          outOfOrder.add(
-            '$id (canonical index $index) does not come after the '
-            'previous rendered category (canonical index $lastIndex)',
-          );
-        }
-        lastIndex = index;
-      }
-
-      expect(
-        outOfOrder,
+        railOrderViolations(renderedIds),
         isEmpty,
         reason:
-            'Settings rail rendered order: $renderedCanonicalIds\n'
-            'CruxSettingsCategoryId.canonicalOrder: $canonical\n\n'
-            '${outOfOrder.join('\n')}',
+            'Settings rail rendered order: $renderedIds\n'
+            'CruxSettingsCategoryId.canonicalOrder: '
+            '${CruxSettingsCategoryId.canonicalOrder}',
+      );
+      expect(
+        renderedIds,
+        _openCoreRail,
+        reason:
+            "WaveCrux's open-core rail changed; update "
+            '_openCoreRail only if the change is intended.',
       );
     },
   );
