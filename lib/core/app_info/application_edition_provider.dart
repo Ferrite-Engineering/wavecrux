@@ -24,8 +24,8 @@ String applicationEdition(Ref ref, L10N l10n) {
   final tier = ref.watch(licenseTierProvider);
   return switch (tier) {
     LicenseTier.openCore => l10n.aboutEditionOpenCore,
-    LicenseTier.edu => 'EDU',
-    LicenseTier.pro => 'Pro',
-    LicenseTier.enterprise => 'Enterprise',
+    LicenseTier.edu ||
+    LicenseTier.pro ||
+    LicenseTier.enterprise => tier.englishName,
   };
 }

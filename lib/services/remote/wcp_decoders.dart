@@ -72,13 +72,6 @@ Map<String, Object?> wcpTransactionJson(DecodedTransaction t) => {
   'fields': t.fields,
 };
 
-/// The name a licence refusal gives [tier].
-String _tierName(LicenseTier tier) => switch (tier.featureEquivalent) {
-  LicenseTier.enterprise => 'Enterprise',
-  LicenseTier.pro || LicenseTier.edu => 'Pro',
-  LicenseTier.openCore => 'Open Core',
-};
-
 extension _WcpDecoders on RemoteControlNotifier {
   /// The loaded source of [tab], or the "no waveform" error.
   WaveformDataSource _decoderSource(ProviderContainer tab) {
@@ -102,10 +95,10 @@ extension _WcpDecoders on RemoteControlNotifier {
       tier: tab.read(licenseTierProvider),
     );
     if (admitted) return;
+    final tierName = definition.requiredTier.featureEquivalent.englishName;
     throw WcpException(
-      'The ${definition.displayName} decoder needs a '
-      '${_tierName(definition.requiredTier)} license, and no license that '
-      'admits it was found.',
+      'The ${definition.displayName} decoder needs a $tierName license, and '
+      'no license that admits it was found.',
       code: kWcpTierRequiredCode,
       arguments: const [kWcpTierRequired],
     );
