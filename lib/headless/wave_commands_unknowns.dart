@@ -10,10 +10,17 @@ part of 'wave_commands.dart';
 /// bit at one time, grouped by scope.
 class UnknownsCommand extends WaveCommand {
   /// The command; [isUnknown] exists for the mutation proof only.
-  UnknownsCommand({this.isUnknown = isUnknownValue});
+  UnknownsCommand({
+    this.isUnknown = isUnknownValue,
+    this.scanBudget = kUnknownsScanBudget,
+  });
 
   /// Whether a recorded value is unknown.
   final UnknownValueTest isUnknown;
+
+  /// The most signals one call reads ([kUnknownsScanBudget]); a test passes
+  /// a small one.
+  final int scanBudget;
 
   @override
   String get name => 'unknowns';
@@ -125,8 +132,19 @@ class UnknownsCommand extends WaveCommand {
         time: time,
         limit: limit,
         isUnknown: isUnknown,
+        scanBudget: scanBudget,
+        isCancelled: context.isCancelled,
       );
-      final diagnostics = <McpDiagnostic>[];
+      final diagnostics = <McpDiagnostic>[
+        if (!answer.complete && !context.isCancelled())
+          McpDiagnostic.warning(
+            'unknowns.scan_budget',
+            'stopped after reading ${answer.scanned} signals; total counts '
+                'the unknowns among those, and the rest of the file was not '
+                'read',
+            fix: 'narrow the walk with --scope',
+          ),
+      ];
       final groups = <Map<String, Object?>>[];
       String? currentScope;
       List<Map<String, Object?>>? currentSignals;

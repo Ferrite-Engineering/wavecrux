@@ -56,6 +56,13 @@ const int kUnknownsLimitDefault = 500;
 /// `unknowns --limit` (signals): the most.
 const int kUnknownsLimitMax = 5000;
 
+/// The most signals one `unknowns` call reads. `--limit` caps only the rows
+/// returned, and the count of every match needs every signal read, so
+/// without this an `unknowns` over a whole SoC dump loads every signal in
+/// it. Past the budget the answer says how far it got, and `--scope`
+/// narrows the walk.
+const int kUnknownsScanBudget = 50000;
+
 /// The most `--signal`s one call names.
 const int kMaxSignalsPerCall = 32;
 
@@ -158,7 +165,14 @@ class WaveCommandContext {
   /// that reads a licence; null on the command line, where each command
   /// takes its own flag. The five commands of this library read none.
   String? licenseFile;
+
+  /// Whether the caller has given up on the command running now: the MCP
+  /// client cancelled the call, whose answer is dropped. A long command
+  /// checks it and stops early. Never true on the command line.
+  bool Function() isCancelled = _neverCancelled;
 }
+
+bool _neverCancelled() => false;
 
 /// One subcommand: its MCP tool, its flags, and the document it writes.
 abstract class WaveCommand {

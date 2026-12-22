@@ -314,20 +314,34 @@ class UnknownSignal {
 /// first of them in hierarchy order.
 @immutable
 class UnknownsAnswer {
-  const UnknownsAnswer._(this.time, this.total, this.returned);
+  const UnknownsAnswer._(
+    this.time,
+    this.total,
+    this.returned, {
+    required this.scanned,
+    required this.complete,
+  });
 
   /// The tick asked about.
   final int time;
 
-  /// How many signals matched, before the limit.
+  /// How many signals matched, before the limit. When the walk stopped early
+  /// ([complete] false), how many matched among the signals read.
   final int total;
+
+  /// How many signals were read.
+  final int scanned;
+
+  /// Whether every signal under the scopes was read. False when the walk
+  /// stopped at its scan budget or was cancelled.
+  final bool complete;
 
   /// The signals returned: scopes in hierarchy order, signals by path within
   /// a scope.
   final List<UnknownSignal> returned;
 
-  /// Whether some matches were not returned.
-  bool get truncated => total > returned.length;
+  /// Whether some matches were not returned, or some signals not read.
+  bool get truncated => !complete || total > returned.length;
 }
 
 /// The scope whose path is [path] under [rootScopes], or null when there is
@@ -372,15 +386,25 @@ int? _since(WaveformDataSource source, String signalRef, int time) {
 /// reference) is listed once, under the first of them. Events are skipped:
 /// they carry no value to be unknown. Each signal is loaded to be read, and
 /// unloaded again unless it was loaded before.
+///
+/// The walk stops, with [UnknownsAnswer.complete] false, after [scanBudget]
+/// signals, or as soon as [isCancelled] says so: every signal is a load from
+/// the file, and an MCP server answers one call at a time, so a walk over a
+/// whole SoC dump that nobody is waiting for any more blocks every call
+/// after it.
 Future<UnknownsAnswer> unknownsAt(
   WaveformDataSource source,
   List<Scope> scopes, {
   required int time,
   required int limit,
   UnknownValueTest isUnknown = isUnknownValue,
+  int? scanBudget,
+  bool Function()? isCancelled,
 }) async {
   final seen = <String>{};
   final matches = <UnknownSignal>[];
+  var scanned = 0;
+  var stopped = false;
   Future<void> walk(Scope scope) async {
     final variables = List<Variable>.of(scope.variables)
       ..sort((a, b) => a.fullPath.compareTo(b.fullPath));
@@ -388,7 +412,14 @@ Future<UnknownsAnswer> unknownsAt(
       if (v.varType == VarType.event || v.varType == VarType.eventParameter) {
         continue;
       }
-      if (!seen.add(v.signalRef)) continue;
+      if (seen.contains(v.signalRef)) continue;
+      if ((scanBudget != null && scanned >= scanBudget) ||
+          (isCancelled?.call() ?? false)) {
+        stopped = true;
+        return;
+      }
+      seen.add(v.signalRef);
+      scanned++;
       final wasLoaded = source.isSignalLoaded(v.signalRef);
       if (!wasLoaded) await source.loadSignal(v.signalRef);
       try {
@@ -409,16 +440,20 @@ Future<UnknownsAnswer> unknownsAt(
       }
     }
     for (final child in scope.childScopes) {
+      if (stopped) return;
       await walk(child);
     }
   }
 
   for (final scope in scopes) {
+    if (stopped) break;
     await walk(scope);
   }
   return UnknownsAnswer._(
     time,
     matches.length,
     List<UnknownSignal>.unmodifiable(matches.take(limit)),
+    scanned: scanned,
+    complete: !stopped,
   );
 }

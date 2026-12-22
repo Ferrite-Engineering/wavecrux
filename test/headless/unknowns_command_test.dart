@@ -14,7 +14,11 @@
 @TestOn('vm')
 library;
 
+import 'dart:async';
 import 'dart:convert';
+
+import 'package:args/args.dart';
+import 'package:crux_mcp/crux_mcp.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
@@ -415,5 +419,187 @@ void main() {
       expect(source.isSignalLoaded('0'), isTrue);
       expect(source.isSignalLoaded('1'), isFalse);
     });
+
+    // Three x signals in `top`, one in `top.sub`.
+    FakeWaveformDataSource fourUnknowns() => FakeWaveformDataSource(
+      scopes: <Scope>[
+        testScope(
+          'top',
+          'top',
+          <Variable>[
+            testVariable('a', '0', 'top'),
+            testVariable('b', '1', 'top'),
+            testVariable('c', '2', 'top'),
+          ],
+          children: <Scope>[
+            testScope('sub', 'top.sub', <Variable>[
+              testVariable('d', '3', 'top.sub'),
+            ]),
+          ],
+        ),
+      ],
+      signals: <String, List<SignalChange>>{
+        for (final ref in <String>['0', '1', '2', '3'])
+          ref: const <SignalChange>[SignalChange(time: 0, value: 'x')],
+      },
+    );
+
+    test(
+      'stops at its scan budget and says it did not read the rest',
+      () async {
+        final source = fourUnknowns();
+        final full = await unknownsAt(
+          source,
+          source.rootScopes,
+          time: 5,
+          limit: 10,
+          scanBudget: 4,
+        );
+        expect(full.complete, isTrue);
+        expect(full.total, 4);
+        expect(full.truncated, isFalse);
+
+        final cut = await unknownsAt(
+          source,
+          source.rootScopes,
+          time: 5,
+          limit: 10,
+          scanBudget: 2,
+        );
+        expect(cut.complete, isFalse);
+        expect(cut.scanned, 2);
+        expect(cut.total, 2);
+        expect(cut.truncated, isTrue);
+        expect(cut.returned.map((u) => u.variable.fullPath), <String>[
+          'top.a',
+          'top.b',
+        ]);
+      },
+    );
+
+    test('stops reading as soon as the caller gives up', () async {
+      final source = fourUnknowns();
+      var reads = 0;
+      final answer = await unknownsAt(
+        source,
+        source.rootScopes,
+        time: 5,
+        limit: 10,
+        // Cancelled once the first signal has been read.
+        isCancelled: () => reads++ >= 1,
+      );
+      expect(answer.complete, isFalse);
+      expect(answer.scanned, 1);
+    });
   });
+
+  group('unknowns past its scan budget', () {
+    test('answers what it read, truncated, with a warning', () async {
+      final (doc, code) = await _run(<String>[
+        _dump,
+        '--at',
+        '30',
+      ], command: UnknownsCommand(scanBudget: 2));
+      expect(doc['outcome'], 'completed');
+      expect(code, 0);
+      final body = doc['body']! as Map<String, Object?>;
+      expect(body['truncated'], isTrue);
+      final warnings = (doc['diagnostics']! as List<Object?>)
+          .cast<Map<String, Object?>>();
+      expect(warnings.map((d) => d['code']), contains('unknowns.scan_budget'));
+    });
+  });
+
+  group('over MCP', () {
+    test('a cancelled call stops, and the call after it is answered', () async {
+      final command = _WaitsForCancel();
+      final cli = WaveCruxCli(
+        commands: <WaveCommand>[command],
+        telemetry: () => null,
+      );
+      final server = cli.server(root: p.absolute('test'));
+      final input = StreamController<List<int>>();
+      final output = StreamController<List<int>>();
+      final replies = output.stream
+          .transform(utf8.decoder)
+          .transform(const LineSplitter())
+          .map((line) => jsonDecode(line) as Map<String, Object?>);
+      final answered = <Object?>[];
+      final listening = replies.listen((r) => answered.add(r['id']));
+      final serving = server.serve(input.stream, output.sink);
+
+      void send(Map<String, Object?> message) => input.add(
+        utf8.encode(
+          '${jsonEncode(<String, Object?>{'jsonrpc': '2.0', ...message})}\n',
+        ),
+      );
+      send(<String, Object?>{
+        'id': 1,
+        'method': 'tools/call',
+        'params': <String, Object?>{
+          'name': 'wait',
+          'arguments': <String, Object?>{},
+        },
+      });
+      await command.started.future;
+      send(<String, Object?>{
+        'method': 'notifications/cancelled',
+        'params': <String, Object?>{'requestId': 1},
+      });
+      send(<String, Object?>{'id': 2, 'method': 'ping'});
+      await input.close();
+      await serving.timeout(const Duration(seconds: 10));
+      await listening.cancel();
+
+      expect(command.sawCancel, isTrue);
+      expect(answered, <Object?>[2], reason: 'the cancelled call is dropped');
+      expect(
+        cli.commandContext.isCancelled(),
+        isFalse,
+        reason: 'the cancel belongs to the call, not to the next one',
+      );
+    });
+  });
+}
+
+/// A command that runs until its context says the call was cancelled.
+class _WaitsForCancel extends WaveCommand {
+  final Completer<void> started = Completer<void>();
+  bool sawCancel = false;
+
+  @override
+  String get name => 'wait';
+
+  @override
+  String get summary => 'Waits to be cancelled.';
+
+  @override
+  String get invocation => 'wavecrux wait';
+
+  @override
+  late final McpTool tool = McpTool(
+    name: 'wait',
+    description: 'Waits to be cancelled.',
+    fields: const <McpField>[],
+  );
+
+  @override
+  void addFlags(ArgParser parser) {}
+
+  @override
+  Future<McpDocument> run(WaveCommandContext context, ArgResults args) async {
+    started.complete();
+    for (var i = 0; i < 1000 && !context.isCancelled(); i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+    }
+    sawCancel = context.isCancelled();
+    return McpDocument(
+      tool: context.program,
+      command: name,
+      outcome: McpOutcome.completed,
+    );
+  }
+
+  @override
+  List<String> describe(Map<String, Object?> body) => const <String>[];
 }

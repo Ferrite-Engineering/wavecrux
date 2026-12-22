@@ -200,7 +200,10 @@ treat a missing signal as a value.
 `truncated` and a way on: `transitions` gives `next_from` per signal and
 `values` gives `next_from` for clock edges. Ask again with `from` set to
 `next_from` to continue. `unknowns` gives `total` and `truncated`: when it is
-cut short, ask again with a narrower `scope` or a higher `limit`. A `transitions.same_tick_split` warning means several
+cut short, ask again with a narrower `scope` or a higher `limit`. One call
+reads at most 50,000 signals; an `unknowns.scan_budget` warning means it
+stopped there, `total` counts only the signals it read, and a narrower
+`scope` reads the rest. A `transitions.same_tick_split` warning means several
 changes share the last tick returned and the limit fell among them; ask again
 with a higher `limit` to see them all.
 

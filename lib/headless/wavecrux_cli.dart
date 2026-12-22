@@ -232,12 +232,19 @@ class WaveCruxCli {
         tools: <McpTool>[for (final c in commands) c.tool],
         confinement: Confinement(root),
         telemetry: telemetry,
-        runner: (call) async => McpCommandOutput.document(
-          await document(call.tool.command, <String>[
-            ...call.arguments.argv,
-            '--json',
-          ]),
-        ),
+        runner: (call) async {
+          commandContext.isCancelled = () => call.isCancelled;
+          try {
+            return McpCommandOutput.document(
+              await document(call.tool.command, <String>[
+                ...call.arguments.argv,
+                '--json',
+              ]),
+            );
+          } finally {
+            commandContext.isCancelled = () => false;
+          }
+        },
       );
 
   Future<int> _serve(
