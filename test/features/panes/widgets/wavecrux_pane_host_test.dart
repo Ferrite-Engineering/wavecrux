@@ -3,12 +3,14 @@
 
 import 'package:crux_theme/crux_theme.dart';
 import 'package:crux_workspace/crux_workspace.dart' as crux;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wavecrux/domain/enums/device_class.dart';
 import 'package:wavecrux/domain/models/pane_id.dart';
+import 'package:wavecrux/domain/models/wavecrux_tab_payload.dart';
 import 'package:wavecrux/features/panes/widgets/wavecrux_pane_host.dart';
 import 'package:wavecrux/features/workspace/providers/workspace_provider.dart';
 import 'package:wavecrux/l10n/generated/l10n.dart';
@@ -329,15 +331,34 @@ void main() {
     await tester.tap(find.text('cpu.vcd'), buttons: kSecondaryButton);
     await tester.pumpAndSettle();
 
-    // Monospace full-path header (ARCHITECTURE §3.1.8.14) is back at the top.
-    expect(find.text('/tmp/cpu.vcd'), findsOneWidget);
-    // The standard close action and the Duplicate action are present.
-    expect(find.text('Close Tab'), findsOneWidget);
-    expect(find.text('Duplicate Tab'), findsOneWidget);
-    // Multi-window is unavailable, so the menu does not offer to use it.
-    expect(
-      find.text('Move to New Window'),
-      crux.kMultiWindowAvailable ? findsOneWidget : findsNothing,
+    // The shared crux_workspace menu, not a WaveCrux-composed one.
+    final host = tester.widget<crux.PaneHost<WaveCruxTabPayload>>(
+      find.byType(crux.PaneHost<WaveCruxTabPayload>),
     );
+    expect(host.contextMenuBuilder, isNull);
+
+    // In order: the monospace full-path header (ARCHITECTURE §3.1.8.14),
+    // Reveal, the shared close block, then WaveCrux's own entries.
+    final labels = tester
+        .widgetList<PopupMenuItem<Object>>(find.byType(PopupMenuItem<Object>))
+        .map((item) => (item.child! as Text).data)
+        .toList();
+    expect(labels, [
+      '/tmp/cpu.vcd',
+      _revealLabel,
+      'Close Tab',
+      'Close Other Tabs',
+      'Close Tabs to the Right',
+      if (crux.kMultiWindowAvailable) 'Move to New Window',
+      'Duplicate Tab',
+      'Tab Diagnostics…',
+    ]);
   });
 }
+
+/// The Reveal label for the platform the test runs as.
+String get _revealLabel => switch (defaultTargetPlatform) {
+  TargetPlatform.windows => 'Reveal in Explorer',
+  TargetPlatform.linux => 'Reveal in Files',
+  _ => 'Reveal in Finder',
+};

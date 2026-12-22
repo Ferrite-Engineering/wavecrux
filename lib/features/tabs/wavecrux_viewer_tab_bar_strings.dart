@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import 'package:crux_workspace/crux_workspace.dart' as crux;
+import 'package:flutter/foundation.dart';
 import 'package:wavecrux/l10n/generated/l10n.dart';
 
 /// WaveCrux-specific [`crux.ViewerTabBarStrings`] implementation that
@@ -39,6 +40,18 @@ class WaveCruxViewerTabBarStrings extends crux.ViewerTabBarStrings {
 
   @override
   String get unnamedTabFallback => l10n.viewerTabBarUnnamedTabFallback;
+
+  @override
+  String get revealTabMenuItem {
+    if (kIsWeb) return l10n.tabContextMenuRevealInFinder;
+    if (defaultTargetPlatform == TargetPlatform.windows) {
+      return l10n.tabContextMenuRevealInExplorer;
+    }
+    if (defaultTargetPlatform == TargetPlatform.linux) {
+      return l10n.tabContextMenuRevealInFiles;
+    }
+    return l10n.tabContextMenuRevealInFinder;
+  }
 
   @override
   String get closeTabMenuItem => l10n.tabContextMenuCloseTab;

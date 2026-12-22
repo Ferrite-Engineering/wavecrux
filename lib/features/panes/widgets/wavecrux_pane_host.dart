@@ -6,7 +6,6 @@ import 'dart:async';
 import 'package:crux_theme/crux_theme.dart';
 import 'package:crux_window_chrome/crux_window_chrome.dart';
 import 'package:crux_workspace/crux_workspace.dart' as crux;
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:wavecrux/core/mobile_metrics.dart';
@@ -147,8 +146,10 @@ class WaveCruxPaneHost extends ConsumerWidget {
           _ResizablePaneRow(children: panes),
       paneTrailingActionsBuilder: (context, paneId) =>
           _PaneTrailingActions(paneId: paneId, metrics: metrics),
-      contextMenuBuilder: (menuContext, tab) =>
-          _contextMenu(menuContext, ref, tab),
+      // The shared menu (path header, Reveal, the close block), with
+      // Duplicate Tab and Tab Diagnostics below it.
+      onRevealTab: revealTabFile,
+      contextMenuItems: (tab) => _extraMenuItems(context, ref, tab),
     );
   }
 
@@ -164,67 +165,25 @@ class WaveCruxPaneHost extends ConsumerWidget {
     foldable: foldable,
   );
 
-  /// Fully composes the tab chip's context menu, reproducing the
-  /// pre-consolidation order: a non-interactive monospace full-path header
-  /// (per ARCHITECTURE.md §3.1.8.14), Duplicate, Move to New Window (disabled
-  /// until Flutter multi-window is stable), Reveal in Finder/Explorer/Files,
-  /// then — when diagnostics are available — Tab Diagnostics, then the close
-  /// block.
-  List<PopupMenuEntry<Object>> _contextMenu(
+  /// WaveCrux's entries below the shared tab menu: Duplicate Tab, then Tab
+  /// Diagnostics when diagnostics are available on this device.
+  List<PopupMenuEntry<Object>> _extraMenuItems(
     BuildContext context,
     WidgetRef ref,
     crux.WorkspaceTab<WaveCruxTabPayload> tab,
   ) {
     final l10n = L10N.of(context);
-    final colorScheme = Theme.of(context).colorScheme;
     final deviceClass = ref.read(deviceClassProvider);
     final tabDiagnosticsAvailable =
         deviceClass != DeviceClass.phone &&
         deviceClass != DeviceClass.phoneLandscape &&
         ref.read(diagnosticsEnabledProvider);
-    final filePath = tab.payload.filePath;
-    final workspace = ref.read(workspaceProvider).value;
-    final paneTabs = workspace == null
-        ? const <crux.WorkspaceTab<WaveCruxTabPayload>>[]
-        : workspace.tabs.where((t) => t.paneId == tab.paneId).toList();
-    final index = paneTabs.indexWhere((t) => t.id == tab.id);
-
     return [
-      // Full path header (non-interactive, monospace) — ARCHITECTURE §3.1.8.14.
-      if (filePath != null) ...[
-        PopupMenuItem<Object>(
-          enabled: false,
-          height: 36,
-          child: Text(
-            filePath,
-            style: TextStyle(
-              fontFamily: kCruxMonoFontFamily,
-              fontFamilyFallback: kCruxMonoFontFamilyFallback,
-              fontSize: 11,
-              color: colorScheme.onSurfaceVariant,
-            ),
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-        const PopupMenuDivider(),
-      ],
       PopupMenuItem<Object>(
         onTap: () => unawaited(_duplicateTab(ref, tab)),
         child: Text(l10n.tabContextMenuDuplicateTab),
       ),
-      // Omitted until Flutter multi-window reaches stable: a menu offers
-      // nothing it cannot do.
-      if (crux.kMultiWindowAvailable)
-        PopupMenuItem<Object>(
-          child: Text(l10n.tabContextMenuMoveToNewWindow),
-        ),
-      if (filePath != null)
-        PopupMenuItem<Object>(
-          onTap: () => _revealInFilesystem(filePath),
-          child: Text(_revealLabel(l10n)),
-        ),
-      if (tabDiagnosticsAvailable) ...[
-        const PopupMenuDivider(),
+      if (tabDiagnosticsAvailable)
         PopupMenuItem<Object>(
           onTap: () {
             ref.read(activeTabIdProvider.notifier).activate(tab.id);
@@ -232,63 +191,7 @@ class WaveCruxPaneHost extends ConsumerWidget {
           },
           child: Text(l10n.tabContextMenuTabDiagnostics),
         ),
-      ],
-      const PopupMenuDivider(),
-      PopupMenuItem<Object>(
-        onTap: () => unawaited(ref.wavecruxWorkspace.closeTab(tab.id)),
-        child: Text(l10n.tabContextMenuCloseTab),
-      ),
-      if (paneTabs.length > 1)
-        PopupMenuItem<Object>(
-          onTap: () => unawaited(_closeOtherTabs(ref, tab, paneTabs)),
-          child: Text(l10n.tabContextMenuCloseOtherTabs),
-        ),
-      if (index >= 0 && index < paneTabs.length - 1)
-        PopupMenuItem<Object>(
-          onTap: () => unawaited(_closeTabsToRight(ref, paneTabs, index)),
-          child: Text(l10n.tabContextMenuCloseTabsToRight),
-        ),
     ];
-  }
-
-  /// Platform-specific label for the "Reveal" menu item.
-  String _revealLabel(L10N l10n) {
-    if (kIsWeb) return l10n.tabContextMenuRevealInFinder;
-    if (defaultTargetPlatform == TargetPlatform.windows) {
-      return l10n.tabContextMenuRevealInExplorer;
-    }
-    if (defaultTargetPlatform == TargetPlatform.linux) {
-      return l10n.tabContextMenuRevealInFiles;
-    }
-    return l10n.tabContextMenuRevealInFinder;
-  }
-
-  /// Best-effort folder reveal via the shared `crux_io` helper (macOS
-  /// `open -R`, Windows `explorer /select`, Linux FileManager1/xdg-open);
-  /// the web build's shim no-ops. Replaced a silent no-op stub that made
-  /// the menu item do nothing on every platform.
-  void _revealInFilesystem(String filePath) => revealTabFile(filePath);
-
-  Future<void> _closeOtherTabs(
-    WidgetRef ref,
-    crux.WorkspaceTab<WaveCruxTabPayload> keep,
-    List<crux.WorkspaceTab<WaveCruxTabPayload>> paneTabs,
-  ) async {
-    final notifier = ref.wavecruxWorkspace;
-    for (final t in [...paneTabs]) {
-      if (t.id != keep.id) await notifier.closeTab(t.id);
-    }
-  }
-
-  Future<void> _closeTabsToRight(
-    WidgetRef ref,
-    List<crux.WorkspaceTab<WaveCruxTabPayload>> paneTabs,
-    int index,
-  ) async {
-    final notifier = ref.wavecruxWorkspace;
-    for (var i = paneTabs.length - 1; i > index; i--) {
-      await notifier.closeTab(paneTabs[i].id);
-    }
   }
 
   /// Duplicates [tab]: a placeholder tab clones to a fresh placeholder; a

@@ -5334,7 +5334,7 @@ mid-session) is unaffected.
 
 The widget swap moved the tab strip onto the cross-suite
 `crux_workspace` `ViewerTabBar`. The `crux_workspace 0.4.0` parity seams
-(`contextMenuBuilder`, `tabTooltipBuilder`, `useDragHandle: false`,
+(`contextMenuItems`, `tabTooltipBuilder`, `useDragHandle: false`,
 `paneBorderBuilder`, `WorkspaceNotifier.reorderTabInPane`) keep every
 user-visible chip behaviour identical to the pre-swap local widget. Verify
 none of the following regressed.
@@ -5343,13 +5343,14 @@ none of the following regressed.
 
 1. Open a file-backed tab. **Hover the chip label** (desktop): the tooltip
    shows the **full file path**, not just the display name.
-2. **Right-click the chip** (long-press on touch). The menu order is: a
-   non-interactive **monospace full-path header** (per §3.1.8.14), **Duplicate
-   Tab** (no Move to New Window entry while multi-window is unavailable),
-   **Reveal in Finder/Explorer/Files** (label matches the host OS),
-   then — when diagnostics are enabled on tablet/desktop — **Tab Diagnostics**,
-   then **Close Tab** / **Close Other Tabs** / **Close Tabs to the Right**
-   (the last two gated by tab count/position).
+2. **Right-click the chip** (long-press on touch). The menu is the suite's
+   shared tab menu, in order: a non-interactive **monospace full-path header**
+   (per §3.1.8.14), **Reveal in Finder/Explorer/Files** (label matches the
+   host OS), **Close Tab** / **Close Other Tabs** / **Close Tabs to the
+   Right** (the last two disabled by tab count/position; no Move to New
+   Window entry while multi-window is unavailable), then **Duplicate Tab**
+   and — when diagnostics are enabled on tablet/desktop — **Tab
+   Diagnostics**.
 3. **Hover the chip's × button**: the tooltip reads "Close <tab name>" (the
    name-bearing form), not a generic "Close tab".
 4. **Drag a chip** anywhere on its body to reorder — there is **no separate
@@ -7229,7 +7230,7 @@ No special fixtures required; any VCD/FST/GHW file works. For multi-file tests, 
 3. A chip for a session with unsaved changes shows a small dot indicator.
 4. Press × on a chip — that tab closes. If it had unsaved state, a confirmation dialog appears.
 5. Closing the last non-welcome tab leaves one Welcome tab (never exits the app).
-6. Right-click (or long-press on tablet) a tab chip — context menu appears: Duplicate Tab, Reveal in Finder/Explorer, Close Tab, Close Other Tabs, Close Tabs to the Right.
+6. Right-click (or long-press on tablet) a tab chip — context menu appears: Reveal in Finder/Explorer, Close Tab, Close Other Tabs, Close Tabs to the Right, Duplicate Tab.
 7. Drag a chip left or right past another chip — tab order updates.
 
 **Expected:** All affordances render without overflow. Touch targets are ≥ 44 dp on tablet.
