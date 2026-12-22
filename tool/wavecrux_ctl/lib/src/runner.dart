@@ -3,22 +3,26 @@
 
 import 'dart:io';
 
+import 'package:args/args.dart';
 import 'package:args/command_runner.dart';
 
 import 'client.dart';
 import 'commands.dart';
 import 'decoder_commands.dart';
+import 'version.dart';
 
 /// Command runner for `wavecrux-ctl`.
 ///
-/// Registers all subcommands and global options (`--host`, `--port`, `--json`).
+/// Registers all subcommands and global options (`--host`, `--port`,
+/// `--json`, `--version`).
 class WavecruxCtlRunner extends CommandRunner<void> {
   WavecruxCtlRunner({IOSink? output, WcpClientFactory? clientFactory})
-    : super(
+    : _out = output ?? stdout,
+      super(
         'wavecrux-ctl',
         'Control a running WaveCrux instance via its remote control API.',
       ) {
-    final out = output ?? stdout;
+    final out = _out;
     final factory = clientFactory ?? (h, p) => WcpClient(host: h, port: p);
 
     argParser
@@ -39,6 +43,11 @@ class WavecruxCtlRunner extends CommandRunner<void> {
         abbr: 'j',
         negatable: false,
         help: 'Output raw JSON instead of formatted text.',
+      )
+      ..addFlag(
+        'version',
+        negatable: false,
+        help: 'Print the wavecrux-ctl version and exit.',
       );
 
     addCommand(LoadCommand(output: out, factory: factory));
@@ -58,5 +67,18 @@ class WavecruxCtlRunner extends CommandRunner<void> {
     addCommand(DecoderConfigCommand(output: out, factory: factory));
     addCommand(DecoderRemoveCommand(output: out, factory: factory));
     addCommand(TransactionsCommand(output: out, factory: factory));
+  }
+
+  final IOSink _out;
+
+  /// Answers `--version` before any subcommand runs, so it needs no running
+  /// WaveCrux and opens no connection.
+  @override
+  Future<void> runCommand(ArgResults topLevelResults) async {
+    if (topLevelResults['version'] == true) {
+      _out.writeln('wavecrux-ctl $kWavecruxCtlVersion');
+      return;
+    }
+    return super.runCommand(topLevelResults);
   }
 }

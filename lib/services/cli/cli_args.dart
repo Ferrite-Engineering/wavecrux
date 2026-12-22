@@ -171,6 +171,12 @@ CliArgs parseCliArgs(List<String> args) {
   );
 }
 
+/// `wavecrux --version`: the binary name and [version], the shape every
+/// headless crux CLI prints (`wavecrux-cli --version`). [version] is the
+/// running build's own version as `package_info_plus` reports it, so the Pro
+/// overlay's build answers with its own.
+String cliVersionLine(String version) => 'wavecrux $version';
+
 /// One-line `--help` blurb listing every supported CLI flag and bare
 /// positional argument. Surfaced by `wavecrux --help` and embedded in user
 /// guide reference material.
@@ -206,6 +212,7 @@ Options:
                       again. The installation ID is kept. The dialog is only
                       shown at all on a build where telemetry is live --
                       --dart-define=TELEMETRY_DEV=true, or BETA_PERIOD=false.
+  --version           Print the WaveCrux version and exit.
   -h, --help          Show this help and exit.
 
 Bare positional arguments are auto-routed by extension:

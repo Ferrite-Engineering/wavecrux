@@ -169,6 +169,7 @@ void main() {
       expect(help, contains('--reset-eula'));
       expect(help, contains('--reset-telemetry-consent'));
       expect(help, contains('--help'));
+      expect(help, contains('--version'));
       expect(help, contains('.wavecrux-workspace'));
       expect(help, contains('.wavecrux'));
       expect(help, contains('.crux-project'));

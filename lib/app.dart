@@ -32,6 +32,7 @@ import 'package:flutter/services.dart' show BrowserContextMenu;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
 import 'package:logging/logging.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:wavecrux/core/initial_additional_file_paths_provider.dart';
 import 'package:wavecrux/core/initial_file_path_provider.dart';
 import 'package:wavecrux/core/initial_session_path_provider.dart';
@@ -248,8 +249,8 @@ AppLifecycleListener? _singleInstanceExitListener;
 /// implementations on top without forking the bootstrap logic. See
 /// ARCHITECTURE.md §10.
 ///
-/// Returns true when [args] selected a headless flow (`--help`) that has
-/// finished; false once the GUI is running.
+/// Returns true when [args] selected a headless flow (`--help`, `--version`)
+/// that has finished; false once the GUI is running.
 ///
 /// [extraOverrides] are root-scope overrides; [extraTabOverrides] are appended
 /// to every per-tab container's override list (via [TabContainerManager]) so the
@@ -292,6 +293,18 @@ Future<bool> bootstrap({
   // engineer reaches for.
   if (argv.contains('--help') || argv.contains('-h')) {
     stdout.writeln(cliHelpText());
+    return true;
+  }
+
+  // `--version` is headless too, and exits the same way. The version is the
+  // running build's own (the Pro overlay's, under the Pro entry point), which
+  // `package_info_plus` reads from the bundle, so it needs the binding; it is
+  // still answered before the single-instance claim, so a running instance
+  // never sees it.
+  if (argv.contains('--version')) {
+    WidgetsFlutterBinding.ensureInitialized();
+    final info = await PackageInfo.fromPlatform();
+    stdout.writeln(cliVersionLine(info.version));
     return true;
   }
 
