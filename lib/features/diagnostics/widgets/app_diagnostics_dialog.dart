@@ -77,7 +77,7 @@ class _AppDiagnosticsDialogState extends ConsumerState<AppDiagnosticsDialog> {
   // Issue 20: explicit ScrollController + Scrollbar so the dialog has a
   // visible scroll indicator and reliably accepts two-finger trackpad pan
   // events when the per-tab memory breakdown table grows beyond the
-  // dialog's fixed 620 dp height. Without the explicit controller / Scrollbar
+  // dialog's fixed body height. Without the explicit controller / Scrollbar
   // pair the dialog falls back to Flutter's default behavior which clips
   // the table content silently on macOS desktop.
   final ScrollController _scrollController = ScrollController();
@@ -221,26 +221,49 @@ class _AppDiagnosticsDialogState extends ConsumerState<AppDiagnosticsDialog> {
         ? null
         : _frameDurationsMs.last;
 
-    return Dialog(
-      child: SizedBox(
-        width: 720,
-        height: 620,
+    return CruxDialog(
+      title: l10n.appDiagnosticsTitle,
+      titleTrailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          OutlinedButton.icon(
+            key: const Key('appDiagnosticsCopyReportButton'),
+            onPressed: () => _copyReport(context, l10n),
+            icon: const Icon(Icons.copy, size: 16),
+            label: Text(l10n.appDiagnosticsCopyReportLabel),
+          ),
+          const SizedBox(width: 4),
+          IconButton(
+            key: const Key('appDiagnosticsCloseButton'),
+            icon: const Icon(Icons.close),
+            tooltip: l10n.appDiagnosticsCloseTooltip,
+            onPressed: () => Navigator.of(context).maybePop(),
+          ),
+        ],
+      ),
+      width: 720,
+      // The report scrolls itself, under a pinned subtitle.
+      scrollable: false,
+      contentPadding: EdgeInsets.zero,
+      content: SizedBox(
+        height: 540,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _Header(
-              title: l10n.appDiagnosticsTitle,
-              subtitle: l10n.appDiagnosticsSubtitle,
-              onCopy: () => _copyReport(context, l10n),
-              onClose: () => Navigator.of(context).maybePop(),
-              theme: theme,
-              l10n: l10n,
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Text(
+                l10n.appDiagnosticsSubtitle,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
             ),
             const Divider(height: 1),
             Expanded(
               // Issue 20: Scrollbar + ScrollConfiguration wrapping so the
               // per-tab memory table is reachable when it overflows the
-              // dialog's fixed 620 dp height. The custom ScrollBehavior
+              // dialog's fixed body height. The custom ScrollBehavior
               // enables mouse-drag *and* trackpad pan in addition to the
               // default touch+wheel set so two-finger trackpad scroll
               // works on macOS desktop without the user having to find
@@ -354,65 +377,6 @@ class _AppDiagnosticsDialogState extends ConsumerState<AppDiagnosticsDialog> {
       if (s != null && s.dartProcessRssBytes > 0) return s.dartProcessRssBytes;
     }
     return null;
-  }
-}
-
-// ── Header ────────────────────────────────────────────────────────────────────
-
-class _Header extends StatelessWidget {
-  const _Header({
-    required this.title,
-    required this.subtitle,
-    required this.onCopy,
-    required this.onClose,
-    required this.theme,
-    required this.l10n,
-  });
-
-  final String title;
-  final String subtitle;
-  final VoidCallback onCopy;
-  final VoidCallback onClose;
-  final ThemeData theme;
-  final L10N l10n;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 16, 8, 8),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(title, style: theme.textTheme.titleLarge),
-                Text(
-                  subtitle,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          OutlinedButton.icon(
-            key: const Key('appDiagnosticsCopyReportButton'),
-            onPressed: onCopy,
-            icon: const Icon(Icons.copy, size: 16),
-            label: Text(l10n.appDiagnosticsCopyReportLabel),
-          ),
-          const SizedBox(width: 4),
-          IconButton(
-            key: const Key('appDiagnosticsCloseButton'),
-            icon: const Icon(Icons.close),
-            tooltip: l10n.appDiagnosticsCloseTooltip,
-            onPressed: onClose,
-          ),
-        ],
-      ),
-    );
   }
 }
 
@@ -585,7 +549,7 @@ class _PerTabTable extends StatelessWidget {
 /// addition to the default touch + stylus + invertedStylus set, so the App
 /// Diagnostics dialog scrolls reliably under two-finger trackpad gestures on
 /// macOS desktop where the per-tab memory breakdown may overflow the dialog's
-/// fixed 620 dp height. Without this, the default `MaterialScrollBehavior`
+/// fixed body height. Without this, the default `MaterialScrollBehavior`
 /// drops mouse-drag and trackpad pan events that the user expects to scroll
 /// the contents.
 class _AppDiagnosticsScrollBehavior extends MaterialScrollBehavior {

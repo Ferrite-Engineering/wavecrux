@@ -1,6 +1,7 @@
 // Copyright 2026 Ferrite Engineering LLC
 // SPDX-License-Identifier: Apache-2.0
 
+import 'package:crux_ide_layout/crux_ide_layout.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -174,6 +175,21 @@ void main() {
         find.byKey(const Key('appDiagnosticsSectionPerTabBreakdown')),
         findsOneWidget,
       );
+      await _teardown(tester, boot);
+    });
+
+    testWidgets('is a CruxDialog named by its title, 720 wide', (
+      tester,
+    ) async {
+      final boot = _bootstrap(fileStats: _stats());
+      await boot.root.wavecruxWorkspace.openFile('/tmp/a.vcd');
+
+      await _pumpHarness(tester, boot.root);
+      await _openDialog(tester);
+
+      final dialog = tester.widget<CruxDialog>(find.byType(CruxDialog));
+      expect(dialog.width, 720);
+      expect(dialog.title, 'App Diagnostics');
       await _teardown(tester, boot);
     });
 
