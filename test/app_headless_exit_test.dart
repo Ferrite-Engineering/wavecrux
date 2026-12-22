@@ -45,7 +45,7 @@ void main() {
       );
     });
 
-    test('prints the running build\'s version and ends the process', () async {
+    test("prints the running build's version and ends the process", () async {
       final out = _CapturedStdout();
       int? exitedWith;
       await IOOverrides.runZoned(
