@@ -1581,6 +1581,11 @@ typedef CxpEditorProcessRunner =
 /// refused as "editor not found" with nothing spawned, rather than handed on
 /// bare to that same search. Off Windows the name is used as given.
 ///
+/// The command is awaited for at most [deadline]. One still running then was
+/// launched (a failed launch throws at once) and is an editor that waits for
+/// its file to close, as `code --wait` or `subl -w` do: it stays open, and the
+/// request is answered as honored now rather than when the file is closed.
+///
 /// [host] defaults to the live process and [run] to `Process.run`.
 @visibleForTesting
 Future<CruxCxpHandlerResult> runEditorCommand(
@@ -1588,6 +1593,7 @@ Future<CruxCxpHandlerResult> runEditorCommand(
   String target, {
   SpawnHost? host,
   CxpEditorProcessRunner? run,
+  Duration deadline = kCxpEditorLaunchDeadline,
 }) async {
   final tokens = _splitArgs(command);
   if (tokens.isEmpty) {
@@ -1601,12 +1607,17 @@ Future<CruxCxpHandlerResult> runEditorCommand(
     final executable = (host ?? SpawnHost.current()).requireExecutable(
       tokens.first,
     );
-    final result = await (run ?? Process.run)(executable, args);
+    final result = await (run ?? Process.run)(
+      executable,
+      args,
+    ).timeout(deadline);
     if (result.exitCode == 0) return CruxCxpHandlerResult.ok;
     return CruxCxpHandlerResult(
       honored: false,
       reason: 'editor exited with ${result.exitCode}',
     );
+  } on TimeoutException {
+    return CruxCxpHandlerResult.ok;
   } on ProcessException {
     // The exception names the executable and the arguments, the target path
     // among them, so a fixed phrase goes on the wire (CXP §9.11).
@@ -1621,6 +1632,11 @@ Future<CruxCxpHandlerResult> runEditorCommand(
     );
   }
 }
+
+/// How long [runEditorCommand] waits for the editor command to return before
+/// it answers the peer. Most editor commands hand the file to a running editor
+/// and return at once.
+const Duration kCxpEditorLaunchDeadline = Duration(seconds: 10);
 
 /// Whitespace-aware argv splitter. Honors single and double quotes; does
 /// not handle backslash escapes. Sufficient for typical editor command
