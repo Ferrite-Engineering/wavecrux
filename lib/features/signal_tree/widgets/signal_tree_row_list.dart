@@ -5,7 +5,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:crux_ide_layout/crux_ide_layout.dart' show isCruxContextMenuKey;
-import 'package:flutter/material.dart';
+import 'package:crux_material/crux_material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:wavecrux/core/ui/menu_position.dart';

@@ -40,9 +40,9 @@
 
 import 'dart:convert';
 
+import 'package:crux_material/crux_material.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:wavecrux/app.dart';
@@ -54,6 +54,7 @@ import 'package:wavecrux/l10n/generated/l10n.dart';
 import 'package:wavecrux/services/tabs/tab_container_manager.dart';
 import 'package:wavecrux/services/waveform/web_file_loader.dart';
 import 'package:wavecrux/services/waveform/wellen_wasm_provider.dart';
+
 import 'web_app_driver.dart';
 
 // Embedded VCD content — mirrors `vcd/scalar_basics.vcd`. Used as the

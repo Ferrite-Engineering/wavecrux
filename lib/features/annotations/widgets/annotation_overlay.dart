@@ -6,7 +6,7 @@ import 'dart:math' as math;
 import 'package:crux_annotations/crux_annotations.dart';
 import 'package:crux_ide_layout/crux_ide_layout.dart'
     show CruxToastAction, showCruxInfoSnack;
-import 'package:flutter/material.dart';
+import 'package:crux_material/crux_material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:wavecrux/core/mobile_metrics.dart';
 import 'package:wavecrux/core/providers/collaboration_service_provider.dart';

@@ -28,8 +28,8 @@
 // A change to any of these rows is a visible change to shipped presets, not
 // a refactor.
 
+import 'package:crux_material/crux_material.dart';
 import 'package:crux_theme/crux_theme.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wavecrux/core/theme/wavecrux_canvas_preset_overlay.dart';
 import 'package:wavecrux/core/theme/wavecrux_theme_tokens.dart';

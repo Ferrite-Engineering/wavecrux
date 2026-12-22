@@ -3,7 +3,7 @@
 
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:crux_material/crux_material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:wavecrux/features/annotations/providers/annotation_adoption_provider.dart';
 import 'package:wavecrux/features/settings/providers/settings_providers.dart';

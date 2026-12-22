@@ -3,7 +3,7 @@
 
 import 'package:crux_async/crux_async.dart';
 import 'package:crux_ide_layout/crux_ide_layout.dart';
-import 'package:flutter/material.dart';
+import 'package:crux_material/crux_material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:wavecrux/core/mobile_metrics.dart';
 import 'package:wavecrux/domain/models/scope.dart';

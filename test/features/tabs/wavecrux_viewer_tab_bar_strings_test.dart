@@ -1,9 +1,9 @@
 // Copyright 2026 Ferrite Engineering LLC
 // SPDX-License-Identifier: Apache-2.0
 
+import 'package:crux_material/crux_material_localizations.dart';
 import 'package:crux_workspace/crux_workspace.dart' as crux;
 import 'package:flutter/widgets.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wavecrux/features/tabs/wavecrux_viewer_tab_bar_strings.dart';
 import 'package:wavecrux/l10n/generated/l10n.dart';
@@ -15,9 +15,9 @@ Future<crux.ViewerTabBarStrings> _resolveEn(WidgetTester tester) async {
       locale: const Locale('en'),
       delegates: const [
         L10N.delegate,
-        GlobalMaterialLocalizations.delegate,
+        cruxMaterialLocalizationsDelegate,
         GlobalWidgetsLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
+        cruxCupertinoLocalizationsDelegate,
       ],
       child: Builder(
         builder: (context) {
@@ -40,9 +40,9 @@ Future<crux.ViewerTabBarStrings> _resolveLocale(
       locale: locale,
       delegates: const [
         L10N.delegate,
-        GlobalMaterialLocalizations.delegate,
+        cruxMaterialLocalizationsDelegate,
         GlobalWidgetsLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
+        cruxCupertinoLocalizationsDelegate,
       ],
       child: Builder(
         builder: (context) {

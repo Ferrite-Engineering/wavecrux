@@ -5,11 +5,11 @@ import 'dart:io';
 
 import 'package:crux_a11y/crux_a11y.dart';
 import 'package:crux_ide_layout/crux_ide_layout.dart';
+import 'package:crux_material/crux_material.dart';
 import 'package:crux_theme/crux_theme.dart'
     show kCruxMonoFontFamily, kCruxMonoFontFamilyFallback;
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart' as path_provider;
 import 'package:wavecrux/core/help_urls.dart';

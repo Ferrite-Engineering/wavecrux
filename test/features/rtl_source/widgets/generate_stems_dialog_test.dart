@@ -4,7 +4,7 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:crux_material/crux_material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wavecrux/features/rtl_source/widgets/generate_stems_dialog.dart';
 import 'package:wavecrux/l10n/generated/l10n.dart';

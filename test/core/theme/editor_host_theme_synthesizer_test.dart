@@ -7,8 +7,8 @@
 // exact color a VSCode theme yields is allowed to vary (VSCode theme authors
 // vary it constantly), but the floor this synthesizer promises is not.
 
+import 'package:crux_material/crux_material.dart' show Brightness, Color;
 import 'package:crux_theme/crux_theme.dart' show ChromeTokens, chromeTokens;
-import 'package:flutter/material.dart' show Brightness, Color;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wavecrux/core/theme/editor_host_theme_synthesizer.dart';
 import 'package:wavecrux/core/theme/wavecrux_theme_tokens.dart';

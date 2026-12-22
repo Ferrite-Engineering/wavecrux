@@ -1,8 +1,8 @@
 // Copyright 2026 Ferrite Engineering LLC
 // SPDX-License-Identifier: Apache-2.0
 
+import 'package:crux_material/crux_material.dart' show Color;
 import 'package:crux_theme/crux_theme.dart';
-import 'package:flutter/material.dart' show Color;
 import 'package:wavecrux/core/theme/wavecrux_theme_tokens.dart';
 
 /// Convenience getters that expose WaveCrux's named tokens off

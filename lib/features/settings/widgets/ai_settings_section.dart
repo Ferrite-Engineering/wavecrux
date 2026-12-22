@@ -6,8 +6,8 @@ import 'dart:async';
 import 'package:crux_ide_layout/crux_ide_layout.dart'
     show CruxPopUpButton, CruxPopUpItem;
 import 'package:crux_license/crux_license.dart';
+import 'package:crux_material/crux_material.dart';
 import 'package:crux_settings_ui/crux_settings_ui.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:wavecrux/core/providers/ai_key_store_provider.dart';
 import 'package:wavecrux/domain/enums/ai_provider.dart';

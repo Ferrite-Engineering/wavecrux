@@ -4,8 +4,8 @@
 import 'dart:async';
 
 import 'package:crux_ide_layout/crux_ide_layout.dart' show showCruxInfoSnack;
+import 'package:crux_material/crux_material.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:wavecrux/core/mobile_metrics.dart';

@@ -5,9 +5,9 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:crux_cxp/crux_cxp.dart';
+import 'package:crux_material/crux_material.dart' show Brightness;
 import 'package:crux_telemetry/crux_telemetry.dart' show TelemetryEvent;
 import 'package:crux_theme/crux_theme.dart' show cruxColorThemeProvider;
-import 'package:flutter/material.dart' show Brightness;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';

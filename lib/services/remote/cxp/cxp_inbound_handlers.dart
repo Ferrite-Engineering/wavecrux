@@ -9,9 +9,9 @@ import 'package:crux_cxp_ui/crux_cxp_ui.dart';
 import 'package:crux_ide_layout/crux_ide_layout.dart'
     show CruxToasts, announceCrux;
 import 'package:crux_io/crux_io.dart' show SpawnHost;
+import 'package:crux_material/crux_material.dart';
 import 'package:crux_telemetry/crux_telemetry.dart';
 import 'package:crux_window_chrome/crux_window_chrome.dart';
-import 'package:flutter/material.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:wavecrux/core/router.dart' show rootScaffoldMessengerKey;
 import 'package:wavecrux/domain/interfaces/waveform_data_source.dart';

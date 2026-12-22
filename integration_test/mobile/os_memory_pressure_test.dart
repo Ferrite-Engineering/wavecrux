@@ -52,8 +52,8 @@
 // simpler phone-class widget tree above avoided it across every local run;
 // if it ever resurfaces here, re-check `~/Library/Logs/DiagnosticReports/`
 // for that exact frame before suspecting this test or the guard.
+import 'package:crux_material/crux_material.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:wavecrux/domain/enums/device_class.dart';

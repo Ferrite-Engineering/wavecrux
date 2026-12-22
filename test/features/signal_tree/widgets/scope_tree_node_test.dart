@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import 'package:crux_a11y/crux_a11y_testing.dart' show AnnouncementRecorder;
+import 'package:crux_material/crux_material.dart';
 import 'package:flutter/gestures.dart' show kSecondaryButton;
-import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -17,6 +17,7 @@ import 'package:wavecrux/features/signal_tree/providers/signal_tree_providers.da
 import 'package:wavecrux/features/signal_tree/widgets/scope_tree_node.dart';
 import 'package:wavecrux/features/viewer/providers/signal_load_progress_provider.dart';
 import 'package:wavecrux/l10n/generated/l10n.dart';
+
 import '../../../helpers/cxp_test_overrides.dart';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────

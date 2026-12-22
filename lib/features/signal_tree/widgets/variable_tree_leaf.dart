@@ -5,9 +5,9 @@ import 'dart:async';
 
 import 'package:crux_ide_layout/crux_ide_layout.dart'
     show announceCrux, showCruxErrorSnack, showCruxInfoSnack;
+import 'package:crux_material/crux_material.dart';
 import 'package:crux_theme/crux_theme.dart'
     show kCruxMonoFontFamily, kCruxMonoFontFamilyFallback;
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:wavecrux/core/ui/menu_position.dart';

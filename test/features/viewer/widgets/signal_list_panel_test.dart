@@ -3,8 +3,8 @@
 
 import 'package:crux_cxp/crux_cxp.dart' show ElementKind, PeerIdentity;
 import 'package:crux_cxp_ui/crux_cxp_ui.dart';
+import 'package:crux_material/crux_material.dart';
 import 'package:flutter/gestures.dart' show kSecondaryButton;
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart' show StateProvider;
@@ -35,6 +35,7 @@ import 'package:wavecrux/l10n/generated/l10n.dart';
 import 'package:wavecrux/plugins/decoder_registry.dart';
 import 'package:wavecrux/services/remote/remote_control_notifier.dart';
 import 'package:wavecrux/shared/layouts/device_class_provider.dart';
+
 import '../../../helpers/cxp_test_overrides.dart';
 import '../../../helpers/product_telemetry_config.dart';
 

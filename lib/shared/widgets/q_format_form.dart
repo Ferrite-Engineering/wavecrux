@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import 'package:crux_a11y/crux_a11y.dart';
+import 'package:crux_material/crux_material.dart';
 import 'package:crux_settings_ui/crux_settings_ui.dart';
 import 'package:crux_theme/crux_theme.dart'
     show kCruxMonoFontFamily, kCruxMonoFontFamilyFallback;
-import 'package:flutter/material.dart';
 import 'package:wavecrux/domain/models/q_format_config.dart';
 import 'package:wavecrux/l10n/generated/l10n.dart';
 

@@ -1,7 +1,7 @@
 // Copyright 2026 Ferrite Engineering LLC
 // SPDX-License-Identifier: Apache-2.0
 
-import 'package:flutter/material.dart';
+import 'package:crux_material/crux_material.dart';
 
 /// A small rounded colour chip rendered beside a translated value (or one of
 /// its subfields) whose translator emitted an ARGB colour hint

@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import 'package:crux_ide_layout/crux_ide_layout.dart';
+import 'package:crux_material/crux_material.dart';
 import 'package:crux_settings_ui/crux_settings_ui.dart';
-import 'package:flutter/material.dart';
 import 'package:wavecrux/l10n/generated/l10n.dart';
 
 /// Modal dialog used both to name a brand-new Stage panel and to

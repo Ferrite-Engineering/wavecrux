@@ -13,7 +13,7 @@
 // through the same throttle + trailing debounce the vertical scroll uses.
 // The throttle reads `package:clock`, so these tests see it on fake time.
 
-import 'package:flutter/material.dart';
+import 'package:crux_material/crux_material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wavecrux/domain/interfaces/waveform_data_source.dart';

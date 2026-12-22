@@ -12,7 +12,7 @@
 //   - the menu includes the "Visualize as FSM" item, and
 //   - activating it opens the FSM panel with a bubble diagram of >= 1 node.
 
-import 'package:flutter/material.dart';
+import 'package:crux_material/crux_material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:wavecrux/core/router.dart' show rootScaffoldMessengerKey;

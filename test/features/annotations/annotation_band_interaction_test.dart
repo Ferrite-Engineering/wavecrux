@@ -12,8 +12,8 @@
 // no gesture arena, so a green run here is evidence the wiring is right, not
 // that the handle is grabbable on a real canvas.
 
+import 'package:crux_material/crux_material.dart';
 import 'package:flutter/gestures.dart' show kDoubleTapMinTime;
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wavecrux/domain/enums/var_direction.dart';

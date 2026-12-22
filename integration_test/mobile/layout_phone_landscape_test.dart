@@ -23,7 +23,7 @@
 //   - The waveform canvas widget renders.
 //   - No `RenderFlex overflowed` at this layout.
 
-import 'package:flutter/material.dart';
+import 'package:crux_material/crux_material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:wavecrux/domain/enums/device_class.dart';

@@ -5,7 +5,7 @@
 // which signal refs the widget asked the source to load, and renders one
 // English string only to prove the panel is not empty. The Pipeline Diagram's
 // full five-locale sweep lives in pipeline_stage_renderer_test.dart.
-import 'package:flutter/material.dart';
+import 'package:crux_material/crux_material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wavecrux/domain/interfaces/waveform_data_source.dart';

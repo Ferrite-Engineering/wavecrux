@@ -1,9 +1,9 @@
 // Copyright 2026 Ferrite Engineering LLC
 // SPDX-License-Identifier: Apache-2.0
 
+import 'package:crux_material/crux_material.dart';
 import 'package:crux_theme/crux_theme.dart'
     show kCruxMonoFontFamily, kCruxMonoFontFamilyFallback;
-import 'package:flutter/material.dart';
 
 /// Floating chip rendered under the cursor while a signal is being
 /// dragged onto a Stage widget. Used as the `feedback` for both the

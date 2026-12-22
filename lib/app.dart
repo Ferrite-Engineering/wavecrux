@@ -14,6 +14,7 @@ import 'package:crux_keybindings/crux_keybindings.dart'
     show installLinuxKeyEventRepair;
 import 'package:crux_license/crux_license.dart';
 import 'package:crux_linux_integration/crux_linux_integration.dart';
+import 'package:crux_material/crux_material.dart';
 import 'package:crux_policy/crux_policy.dart'
     show PolicyDocument, PolicyLoadResult;
 import 'package:crux_settings_ui/crux_settings_ui.dart'
@@ -27,7 +28,6 @@ import 'package:crux_window_chrome/crux_window_chrome.dart';
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show BrowserContextMenu;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';

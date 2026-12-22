@@ -5,7 +5,7 @@
 // height republishing on constraint change). No text is asserted; the test
 // is render-object/geometry, not locale-sensitive.
 
-import 'package:flutter/material.dart';
+import 'package:crux_material/crux_material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';

@@ -14,7 +14,7 @@
 // to make it obey rather than to grey the controls out. These tests are what
 // stop it silently regressing to reading the live state again.
 
-import 'package:flutter/material.dart';
+import 'package:crux_material/crux_material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';

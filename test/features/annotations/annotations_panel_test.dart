@@ -3,7 +3,7 @@
 
 import 'package:crux_ide_layout/crux_ide_layout.dart'
     show kCruxActionSnackDuration;
-import 'package:flutter/material.dart';
+import 'package:crux_material/crux_material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wavecrux/domain/enums/var_direction.dart';

@@ -1,7 +1,7 @@
 // Copyright 2026 Ferrite Engineering LLC
 // SPDX-License-Identifier: Apache-2.0
 
-import 'package:flutter/material.dart';
+import 'package:crux_material/crux_material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wavecrux/domain/models/session_state.dart';
 import 'package:wavecrux/features/viewer/widgets/gtkw_import_result_dialog.dart';

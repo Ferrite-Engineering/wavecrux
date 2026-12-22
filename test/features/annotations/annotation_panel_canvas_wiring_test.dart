@@ -22,9 +22,9 @@
 // binding driving FFI signal loads frame by frame, so the fix is not patience —
 // it is keeping trace-backed assertions in a plain `flutter test`.
 
+import 'package:crux_material/crux_material.dart';
 import 'package:flutter/gestures.dart'
     show kDoubleTapMinTime, kDoubleTapTimeout;
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wavecrux/domain/enums/var_direction.dart';

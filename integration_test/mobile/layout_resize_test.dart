@@ -27,7 +27,7 @@
 //     overflow is reported (any layout-overflow exceptions are drained
 //     by [drainTransientLayoutExceptions]).
 
-import 'package:flutter/material.dart';
+import 'package:crux_material/crux_material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:wavecrux/domain/enums/device_class.dart';

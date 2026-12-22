@@ -13,7 +13,7 @@
 // signal_format_section_test.dart and fsm_state_names_section_test.dart.
 
 import 'package:crux_a11y/crux_a11y_testing.dart';
-import 'package:flutter/material.dart';
+import 'package:crux_material/crux_material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wavecrux/domain/enums/decoder_parameter_type.dart';
 import 'package:wavecrux/domain/enums/display_format.dart';

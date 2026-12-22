@@ -27,7 +27,7 @@
 //     no-ops in the UI or split-pane is silently collapsed back to a
 //     single rendered pane by [PaneHost] (`renderedPanes.length == 1`).
 
-import 'package:flutter/material.dart';
+import 'package:crux_material/crux_material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:panes/panes.dart';

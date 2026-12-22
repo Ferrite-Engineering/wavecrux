@@ -3,7 +3,7 @@
 
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:crux_material/crux_material.dart';
 import 'package:flutter/services.dart';
 import 'package:wavecrux/core/utils/speakable_text.dart';
 import 'package:wavecrux/domain/models/decoded_transaction.dart';

@@ -3,11 +3,11 @@
 
 import 'dart:io';
 
+import 'package:crux_material/crux_material.dart';
 import 'package:crux_policy/crux_policy.dart' show PolicySource;
 import 'package:crux_settings_ui/crux_settings_ui.dart'
     show CruxPolicyLockNote, kCruxPolicyLockNoteEn;
 import 'package:crux_theme/crux_theme.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';

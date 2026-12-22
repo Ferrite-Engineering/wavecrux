@@ -4,8 +4,8 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:crux_material/crux_material.dart';
 import 'package:crux_theme/crux_theme.dart';
-import 'package:flutter/material.dart';
 import 'package:wavecrux/domain/models/cursor_state.dart';
 import 'package:wavecrux/domain/models/signal_change.dart';
 import 'package:wavecrux/features/viewer/rendering/waveform_canvas_render_object.dart';

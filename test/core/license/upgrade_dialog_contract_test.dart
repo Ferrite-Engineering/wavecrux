@@ -13,8 +13,8 @@
 // sentence in all four.
 
 import 'package:crux_license/crux_license.dart';
-import 'package:flutter/material.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:crux_material/crux_material.dart';
+import 'package:crux_material/crux_material_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wavecrux/core/license/wavecrux_upgrade_dialog_strings.dart';
 import 'package:wavecrux/l10n/generated/l10n.dart';
@@ -28,7 +28,7 @@ const String _feature = 'Zephyr Probe';
 const String _tier = 'Quux Tier';
 
 Future<CruxUpgradeDialogStrings> _strings(Locale locale) async {
-  final material = await GlobalMaterialLocalizations.delegate.load(locale);
+  final material = await cruxMaterialLocalizationsDelegate.load(locale);
   return WaveCruxUpgradeDialogStrings(
     await L10N.delegate.load(locale),
     material.okButtonLabel,
@@ -85,9 +85,9 @@ void main() {
             locale: locale,
             localizationsDelegates: const [
               L10N.delegate,
-              GlobalMaterialLocalizations.delegate,
+              cruxMaterialLocalizationsDelegate,
               GlobalWidgetsLocalizations.delegate,
-              GlobalCupertinoLocalizations.delegate,
+              cruxCupertinoLocalizationsDelegate,
             ],
             supportedLocales: L10N.supportedLocales,
             home: const WaveCruxUpgradeDialog(
@@ -96,7 +96,7 @@ void main() {
             ),
           ),
         );
-        final material = await GlobalMaterialLocalizations.delegate.load(
+        final material = await cruxMaterialLocalizationsDelegate.load(
           locale,
         );
         final s = await _strings(locale);

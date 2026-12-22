@@ -1,7 +1,7 @@
 // Copyright 2026 Ferrite Engineering LLC
 // SPDX-License-Identifier: Apache-2.0
 
-import 'package:flutter/material.dart';
+import 'package:crux_material/crux_material.dart';
 
 /// A Stage widget body made of fixed chrome wrapped around one growable child,
 /// laid out so that shrinking the instance never clips anything.

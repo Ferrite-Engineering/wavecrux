@@ -1,9 +1,9 @@
 // Copyright 2026 Ferrite Engineering LLC
 // SPDX-License-Identifier: Apache-2.0
 
+import 'package:crux_material/crux_material.dart';
 import 'package:crux_theme/crux_theme.dart';
 import 'package:flutter/foundation.dart' show TargetPlatform, kIsWeb;
-import 'package:flutter/material.dart';
 import 'package:wavecrux/core/theme/wavecrux_colors.dart';
 
 /// WaveCrux theme definitions.

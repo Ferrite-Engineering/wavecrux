@@ -3,8 +3,8 @@
 
 import 'dart:io';
 
+import 'package:crux_material/crux_material.dart' show Brightness;
 import 'package:crux_theme/crux_theme.dart';
-import 'package:flutter/material.dart' show Brightness;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wavecrux/core/theme/wavecrux_theme_tokens.dart';
 

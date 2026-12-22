@@ -4,9 +4,9 @@
 import 'dart:io';
 
 import 'package:crux_a11y/crux_a11y.dart';
+import 'package:crux_material/crux_material.dart';
 import 'package:flutter/foundation.dart'
     show TargetPlatform, debugDefaultTargetPlatformOverride;
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';

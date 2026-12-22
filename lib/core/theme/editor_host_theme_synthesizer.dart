@@ -35,8 +35,9 @@
 
 import 'dart:math' as math;
 
+import 'package:crux_material/crux_material.dart'
+    show Brightness, Color, HSLColor;
 import 'package:crux_theme/crux_theme.dart';
-import 'package:flutter/material.dart' show Brightness, Color, HSLColor;
 import 'package:wavecrux/core/theme/wavecrux_theme_tokens.dart';
 
 /// Minimum contrast ratio (WCAG 2.1 SC 1.4.3, normal text) required of every

@@ -18,8 +18,8 @@
 // Gated to iOS / Android via `defaultTargetPlatform`. On desktop the test
 // is skipped.
 
+import 'package:crux_material/crux_material.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:wavecrux/features/cursors/providers/cursor_providers.dart';

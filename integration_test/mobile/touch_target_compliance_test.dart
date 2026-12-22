@@ -14,7 +14,7 @@
 // The test runs at 390 × 844 phone-class surface, where `MobileMetrics`
 // returns the touch metric set (`touchTarget = 44`, `toolbarButton = 48`).
 
-import 'package:flutter/material.dart';
+import 'package:crux_material/crux_material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:wavecrux/features/viewer/widgets/viewer_toolbar.dart';

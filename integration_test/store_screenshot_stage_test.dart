@@ -22,7 +22,7 @@
 // bound and added through the same services the picker dialog uses, because
 // at phone width the toolbar's decoder button sits past the right edge.
 
-import 'package:flutter/material.dart';
+import 'package:crux_material/crux_material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';

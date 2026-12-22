@@ -5,8 +5,8 @@
 // offset assertions). No text is rendered or asserted; the tree's row
 // content (scope names) is not locale-sensitive.
 
+import 'package:crux_material/crux_material.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wavecrux/app.dart' show kAppScrollDragDevices;

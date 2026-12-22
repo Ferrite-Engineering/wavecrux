@@ -13,7 +13,7 @@
 // provider keeps a background-isolate `Timer` alive that deadlocks under
 // `testWidgets`' fake-async clock and trips the leak check at teardown. The
 // shared [FakeWaveformSource] serves canned `SignalChange`s with no timers.
-import 'package:flutter/material.dart';
+import 'package:crux_material/crux_material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wavecrux/domain/enums/scope_type.dart';

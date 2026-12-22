@@ -7,7 +7,7 @@ import 'package:crux_ide_layout/crux_ide_layout.dart'
 import 'package:crux_keybindings/crux_keybindings.dart'
     show formatShortcutLabel;
 import 'package:crux_license/crux_license.dart';
-import 'package:flutter/material.dart';
+import 'package:crux_material/crux_material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:wavecrux/core/shortcuts/action_context_provider.dart';
 import 'package:wavecrux/core/shortcuts/action_descriptors.dart';

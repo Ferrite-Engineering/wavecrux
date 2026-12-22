@@ -1,7 +1,7 @@
 // Copyright 2026 Ferrite Engineering LLC
 // SPDX-License-Identifier: Apache-2.0
 
-import 'package:flutter/material.dart';
+import 'package:crux_material/crux_material.dart';
 
 /// Eight visually distinct colors (one per `colorIndex` value 0–7) for
 /// collaboration presence — collaborator cursor lines, name labels, and

@@ -3,7 +3,7 @@
 
 import 'dart:async' show unawaited;
 
-import 'package:flutter/material.dart';
+import 'package:crux_material/crux_material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:wavecrux/core/router.dart' show rootNavigatorKey;
 import 'package:wavecrux/features/workspace/commands/reset_workspace_command.dart';

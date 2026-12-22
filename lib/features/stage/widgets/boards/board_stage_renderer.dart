@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import 'dart:async';
+
+import 'package:crux_material/crux_material.dart';
 import 'package:crux_theme/crux_theme.dart'
     show kCruxMonoFontFamily, kCruxMonoFontFamilyFallback;
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:wavecrux/domain/interfaces/compound_stage_widget.dart';
 import 'package:wavecrux/domain/models/signal_binding.dart';

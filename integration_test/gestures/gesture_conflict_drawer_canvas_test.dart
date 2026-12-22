@@ -34,7 +34,7 @@
 //   - Canvas viewport-pan magnitude is covered by the two-finger pan
 //     test (`integration_test/mobile/gesture_two_finger_pan_test.dart`).
 
-import 'package:flutter/material.dart';
+import 'package:crux_material/crux_material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:wavecrux/domain/models/signal_filter.dart';

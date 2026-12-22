@@ -1,7 +1,7 @@
 // Copyright 2026 Ferrite Engineering LLC
 // SPDX-License-Identifier: Apache-2.0
 
-import 'package:flutter/material.dart';
+import 'package:crux_material/crux_material.dart';
 import 'package:wavecrux/features/viewer/widgets/activity_heatmap_overlay.dart';
 
 /// Hosts the phone signal tree as a start-edge drawer inside one tab's content.

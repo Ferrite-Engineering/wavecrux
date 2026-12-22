@@ -10,7 +10,7 @@
 // the Inspector's decoder draft before triggering auto-bind and adding the
 // decoder.
 
-import 'package:flutter/material.dart';
+import 'package:crux_material/crux_material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import '../helpers/app_driver.dart';

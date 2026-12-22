@@ -12,7 +12,7 @@
 // short delay, a fast one never shows it, and a batch that follows "Add All in
 // Scope" takes over that flow's indicator at once rather than leaving a gap.
 
-import 'package:flutter/material.dart';
+import 'package:crux_material/crux_material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wavecrux/domain/interfaces/waveform_data_source.dart';

@@ -56,8 +56,8 @@
 //     -d web-server --browser-name=chrome --headless \
 //     --dart-define=CORS_FIXTURE_PORT=8199
 
+import 'package:crux_material/crux_material.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:wavecrux/app.dart';
@@ -67,6 +67,7 @@ import 'package:wavecrux/features/viewer/providers/waveform_source_provider.dart
 import 'package:wavecrux/l10n/generated/l10n.dart';
 import 'package:wavecrux/services/tabs/tab_container_manager.dart';
 import 'package:wavecrux/services/waveform/wellen_wasm_provider.dart';
+
 import 'web_app_driver.dart';
 
 /// Port the standalone `tool/cors_fixture_server.dart` process is listening

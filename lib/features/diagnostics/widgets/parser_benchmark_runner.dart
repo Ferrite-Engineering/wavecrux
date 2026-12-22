@@ -4,10 +4,10 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:crux_material/crux_material.dart';
 import 'package:crux_theme/crux_theme.dart'
     show kCruxMonoFontFamily, kCruxMonoFontFamilyFallback;
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:wavecrux/domain/models/scope.dart';
 import 'package:wavecrux/features/diagnostics/providers/dev_tools_provider.dart';

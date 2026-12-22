@@ -4,9 +4,9 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:crux_material/crux_material.dart';
 import 'package:crux_theme/crux_theme.dart' show cruxColorThemeProvider;
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:wavecrux/core/mobile_metrics.dart';

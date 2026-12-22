@@ -6,7 +6,7 @@ import 'dart:io';
 
 import 'package:crux_ide_layout/crux_ide_layout.dart';
 import 'package:crux_io/crux_io.dart' show revealInFileManager;
-import 'package:flutter/material.dart';
+import 'package:crux_material/crux_material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;

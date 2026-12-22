@@ -8,7 +8,7 @@
 // tab out of view. The tab-bar split button already respected the width; the
 // menu action and its chord did not.
 
-import 'package:flutter/material.dart';
+import 'package:crux_material/crux_material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';

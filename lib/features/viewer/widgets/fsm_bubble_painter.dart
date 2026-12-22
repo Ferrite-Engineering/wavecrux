@@ -3,7 +3,7 @@
 
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:crux_material/crux_material.dart';
 import 'package:wavecrux/domain/models/fsm_layout.dart';
 import 'package:wavecrux/domain/models/fsm_model.dart';
 import 'package:wavecrux/domain/models/fsm_state.dart';

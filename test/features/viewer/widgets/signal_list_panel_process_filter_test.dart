@@ -1,8 +1,8 @@
 // Copyright 2026 Ferrite Engineering LLC
 // SPDX-License-Identifier: Apache-2.0
 
+import 'package:crux_material/crux_material.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wavecrux/domain/enums/var_direction.dart';
@@ -12,6 +12,7 @@ import 'package:wavecrux/features/viewer/providers/process_filter_provider.dart'
 import 'package:wavecrux/features/viewer/providers/signal_group_providers.dart';
 import 'package:wavecrux/features/viewer/widgets/signal_list_panel.dart';
 import 'package:wavecrux/l10n/generated/l10n.dart';
+
 import '../../../helpers/cxp_test_overrides.dart';
 
 // ── helpers ───────────────────────────────────────────────────────────────────

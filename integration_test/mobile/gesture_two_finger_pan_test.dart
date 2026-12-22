@@ -10,7 +10,7 @@
 // fingers move leftward (dragging the timeline left = revealing later
 // times on the right).
 
-import 'package:flutter/material.dart';
+import 'package:crux_material/crux_material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:wavecrux/domain/models/signal_filter.dart';

@@ -9,6 +9,7 @@ import 'package:crux_cxp_ui/crux_cxp_ui.dart' show runCrossProbeSelection;
 import 'package:crux_ide_layout/crux_ide_layout.dart';
 import 'package:crux_issue_reporter/crux_issue_reporter.dart';
 import 'package:crux_license/crux_license.dart';
+import 'package:crux_material/crux_material.dart';
 import 'package:crux_project/crux_project.dart';
 import 'package:crux_settings/crux_settings.dart';
 import 'package:crux_telemetry/crux_telemetry.dart';
@@ -18,7 +19,6 @@ import 'package:crux_workspace/crux_workspace.dart'
     show CruxRecentKind, CruxRecentListStrings, clearCruxRecentList;
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
@@ -169,14 +169,14 @@ import 'package:wavecrux/shared/widgets/editor_host_boundary.dart';
 import 'package:wavecrux/widgets/legacy_conversion_progress_dialog.dart';
 import 'package:wavecrux/widgets/legacy_format_banner.dart';
 
+part 'viewer_screen_annotations.dart';
 part 'viewer_screen_file_io.dart';
 part 'viewer_screen_focus.dart';
-part 'viewer_screen_tools.dart';
-part 'viewer_screen_annotations.dart';
-part 'viewer_screen_widgets.dart';
+part 'viewer_screen_fold.dart';
 part 'viewer_screen_reactions.dart';
 part 'viewer_screen_shortcuts.dart';
-part 'viewer_screen_fold.dart';
+part 'viewer_screen_tools.dart';
+part 'viewer_screen_widgets.dart';
 
 /// The main waveform viewer screen.
 ///

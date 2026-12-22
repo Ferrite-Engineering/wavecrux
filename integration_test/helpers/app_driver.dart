@@ -31,10 +31,10 @@ import 'dart:ui' as ui;
 
 import 'package:crux_eula/crux_eula.dart';
 import 'package:crux_ide_layout/crux_ide_layout.dart' show CruxDialog;
+import 'package:crux_material/crux_material.dart';
 import 'package:crux_telemetry/crux_telemetry.dart'
     show TelemetryConsentState, kTelemetryConsentKey;
 import 'package:crux_workspace/crux_workspace.dart' show WorkspaceService;
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';

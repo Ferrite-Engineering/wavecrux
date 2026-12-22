@@ -6,11 +6,11 @@ import 'dart:convert' show utf8;
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:crux_material/crux_material.dart';
 import 'package:crux_theme/crux_theme.dart'
     show kCruxMonoFontFamily, kCruxMonoFontFamilyFallback;
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart' show immutable, kIsWeb;
-import 'package:flutter/material.dart';
 import 'package:wavecrux/core/providers/browser_download_provider.dart';
 import 'package:wavecrux/domain/models/named_enum_config.dart';
 import 'package:wavecrux/l10n/generated/l10n.dart';

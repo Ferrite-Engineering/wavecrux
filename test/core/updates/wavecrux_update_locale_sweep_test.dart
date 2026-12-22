@@ -4,9 +4,9 @@
 import 'dart:async';
 
 import 'package:crux_app_info/crux_app_info.dart';
+import 'package:crux_material/crux_material.dart';
+import 'package:crux_material/crux_material_localizations.dart';
 import 'package:crux_updates/crux_updates.dart';
-import 'package:flutter/material.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wavecrux/core/updates/wavecrux_update_strings.dart';
@@ -75,9 +75,9 @@ Widget _host(
       supportedLocales: L10N.supportedLocales,
       localizationsDelegates: const [
         L10N.delegate,
-        GlobalMaterialLocalizations.delegate,
+        cruxMaterialLocalizationsDelegate,
         GlobalWidgetsLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
+        cruxCupertinoLocalizationsDelegate,
       ],
       home: Builder(
         builder: (context) => ProviderScope(

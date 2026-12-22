@@ -137,6 +137,12 @@ dependencies:
   # bootstrap(); it is inert off Linux and off AppImage.
   crux_linux_integration:
     path: ./crux-shared/packages/crux_linux_integration
+  # Flutter 3.50 deprecates the in-SDK Material library for package:material_ui.
+  # Every Material import goes through this one re-export instead, so the
+  # deprecation is absorbed in one place and pixels stay unchanged until the
+  # suite moves to material_ui deliberately.
+  crux_material:
+    path: ./crux-shared/packages/crux_material
   # Cross-suite desktop menu bar: one declarative CruxMenuLayout rendered as
   # the native macOS PlatformMenuBar or the in-window VS Code-style menu bar on
   # Windows/Linux, with shared separator grouping, platform-idiomatic
@@ -336,10 +342,11 @@ dependencies:
 
 dev_dependencies:
   # Resolved-AST source of the per-tab scope-leak scanner
-  # (test/static/per_tab_provider_scope_leak_test.dart). Pinned below 13,
-  # which requires Dart 3.13; 12.1.0 is already the transitively resolved
-  # version, so this pin does not move the lockfile.
-  analyzer: '>=12.1.0 <13.0.0'
+  # (test/static/per_tab_provider_scope_leak_test.dart). Held to the window
+  # `test` accepts alongside the `test_api` that the pinned Flutter's
+  # flutter_test locks (the same hold as crux-shared), so it never forces a
+  # second analyzer major.
+  analyzer: '>=13.0.0 <15.0.0'
   build_runner: ^2.4.12
   # Shared static-guard scanners (outline text, unused l10n keys, ref after
   # await) run by thin tests under test/static/.
