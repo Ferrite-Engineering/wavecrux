@@ -255,51 +255,56 @@ void main() {
     });
   });
 
-  group('navigation', () {
-    testWidgets(
-      'tapping a row centres its tick without changing zoom',
-      (
-        tester,
-      ) async {
-        final container = await _pump(
+  group(
+    'navigation',
+    () {
+      testWidgets(
+        'tapping a row centres its tick without changing zoom',
+        (
           tester,
-          annotations: [_ann(id: 'a1', text: 'far away', time: 900)],
-          statuses: {'a1': AnnotationStatus.resolved},
-        );
-        // Scroll the window away from the note first, keeping the zoom.
-        container.read(timeMapperProvider.notifier).zoomToRange(0, 100);
-        await tester.pump();
-        final before = container.read(timeMapperProvider);
-        expect(
-          before.visibleEndTime,
-          lessThan(900),
-          reason: 'precondition: the note starts outside the window',
-        );
+        ) async {
+          final container = await _pump(
+            tester,
+            annotations: [_ann(id: 'a1', text: 'far away', time: 900)],
+            statuses: {'a1': AnnotationStatus.resolved},
+          );
+          // Scroll the window away from the note first, keeping the zoom.
+          container.read(timeMapperProvider.notifier).zoomToRange(0, 100);
+          await tester.pump();
+          final before = container.read(timeMapperProvider);
+          expect(
+            before.visibleEndTime,
+            lessThan(900),
+            reason: 'precondition: the note starts outside the window',
+          );
 
-        await tester.tap(find.text('far away'));
-        await tester.pump();
+          await tester.tap(find.text('far away'));
+          await tester.pump();
 
-        final after = container.read(timeMapperProvider);
-        expect(
-          900 >= after.visibleStartTime && 900 <= after.visibleEndTime,
-          isTrue,
-          reason: 'the row is the way to reach a note that is off-screen',
-        );
-        expect(
-          after.visibleRange,
-          before.visibleRange,
-          reason: 'jumping should not silently rescale the view',
-        );
-      },
-      // UNVERIFIED. The tap does not reach the row's InkWell in this harness
-      // and the viewport never moves; the same click works in the running app.
-      // Left in place rather than deleted because the behaviour is intended
-      // and the gap should be visible — it is the same harness-vs-app
-      // divergence that hid the drag bug, and it wants the widget-tree fix,
-      // not a weaker assertion.
-      skip: true,
-    );
-  });
+          final after = container.read(timeMapperProvider);
+          expect(
+            900 >= after.visibleStartTime && 900 <= after.visibleEndTime,
+            isTrue,
+            reason: 'the row is the way to reach a note that is off-screen',
+          );
+          expect(
+            after.visibleRange,
+            before.visibleRange,
+            reason: 'jumping should not silently rescale the view',
+          );
+        },
+      );
+      // Left in place rather than deleted because the behaviour is intended and
+      // the gap should be visible — it is the same harness-vs-app divergence
+      // that hid the drag bug, and it wants the widget-tree fix, not a weaker
+      // assertion. `testWidgets` takes only a bool skip, so the reason rides on
+      // the group, where the test output prints it.
+    },
+    skip:
+        'Unverified: the tap does not reach the row InkWell in this '
+        'harness and the viewport never moves; the same click works in '
+        'the running app.',
+  );
 
   group('adopted layers', () {
     const layer = AnnotationLayer(

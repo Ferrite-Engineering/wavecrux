@@ -97,12 +97,19 @@ void main() {
   // widget-level regression in `viewer_screen_test.dart` ("compareWaveforms
   // shows snackbar when diff load fails", which overrides diffProvider as a TAB
   // override). Recorded here as a skipped marker so the gap is visible in CI.
-  // Skipped: compareWaveforms opens an OS file picker not drivable in
-  // integration_test; per-tab routing is covered by viewer_screen_test
-  // ("compareWaveforms shows snackbar when diff load fails", tab override).
-  testWidgets(
-    'compareWaveforms routes the diff load to the active tab',
-    (tester) async {},
-    skip: true,
+  // `testWidgets` takes only a bool skip, so the reason rides on a group,
+  // where the test output prints it.
+  group(
+    'compare waveforms',
+    () {
+      testWidgets(
+        'compareWaveforms routes the diff load to the active tab',
+        (tester) async {},
+      );
+    },
+    skip:
+        'compareWaveforms opens an OS file picker that integration_test '
+        'cannot drive; per-tab routing is covered by viewer_screen_test '
+        '("compareWaveforms shows snackbar when diff load fails").',
   );
 }
