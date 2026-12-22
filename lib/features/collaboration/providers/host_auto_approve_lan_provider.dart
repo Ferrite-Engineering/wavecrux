@@ -40,7 +40,6 @@ class HostAutoApproveLanNotifier extends Notifier<bool> {
   bool build() => false;
 
   /// Set whether LAN joiners are admitted without a prompt.
-  // ignore: avoid_positional_boolean_parameters
   void set(bool autoApprove) {
     if (state != autoApprove) state = autoApprove;
   }

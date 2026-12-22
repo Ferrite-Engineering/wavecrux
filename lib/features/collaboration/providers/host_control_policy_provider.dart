@@ -34,7 +34,6 @@ class HostControlPolicyNotifier extends Notifier<bool> {
   bool build() => true;
 
   /// Set whether participants may request control.
-  // ignore: avoid_positional_boolean_parameters
   void set(bool allow) {
     if (state != allow) state = allow;
   }

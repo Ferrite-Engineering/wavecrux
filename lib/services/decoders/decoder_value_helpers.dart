@@ -275,7 +275,6 @@ String stringParam(
 // `fallback` reads naturally as the third positional argument, parallel to
 // [intParam] / [stringParam] (`param(map, name, fallback)`); a named flag here
 // would break that symmetry for no clarity gain.
-// ignore: avoid_positional_boolean_parameters
 bool boolParam(Map<String, dynamic> parameters, String name, bool fallback) {
   final v = parameters[name];
   if (v is bool) return v;

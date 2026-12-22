@@ -25,7 +25,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 /// runtime provider was never read has nothing to stop and starting one just to
 /// stop it is avoided.
 Future<void> disposeCxpContainer(ProviderContainer container) async {
-  if (container.exists(cruxCxpRuntimeProvider)) {
+  if (container.read(cruxCxpRuntimeProvider.exists)) {
     try {
       final runtime = await container.read(cruxCxpRuntimeProvider.future);
       await runtime?.dispose();

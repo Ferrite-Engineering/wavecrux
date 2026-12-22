@@ -113,7 +113,9 @@ void main() {
       // use: the CXP manifest directory (CXP has no transport on the web, and
       // the shared resolver reports the directory as unavailable there).
       expect(
-        rootContainer(tester).exists(cruxCxpManifestDirectoryProvider),
+        rootContainer(
+          tester,
+        ).read(cruxCxpManifestDirectoryProvider.exists),
         isFalse,
         reason: 'the web build resolved the CXP manifest directory',
       );

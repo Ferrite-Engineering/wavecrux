@@ -946,7 +946,6 @@ abstract class CollaborationService {
   //
   // `approve` reads naturally as the second positional argument at the call
   // site, matching [respondToPresenterRequest]'s `grant`.
-  // ignore: avoid_positional_boolean_parameters
   void respondToJoinRequest(String participantId, bool approve);
 
   // ── end-to-end encryption ─────────────────────────────────────────────
@@ -1038,7 +1037,6 @@ abstract class CollaborationService {
   // `grant` reads naturally as the second positional argument at every call
   // site (`respondToPresenterRequest(id, true)`); a named flag would add noise
   // without clarity for this two-argument approve/deny verb.
-  // ignore: avoid_positional_boolean_parameters
   void respondToPresenterRequest(String participantId, bool grant);
 
   // ── shared playhead ("sync the clock, not the frames") ──────────────────────

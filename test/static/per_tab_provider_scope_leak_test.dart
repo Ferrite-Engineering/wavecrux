@@ -838,7 +838,7 @@ class _UnitVisitor extends RecursiveAstVisitor<void> {
     final declaresDependencies =
         args != null &&
         args.arguments.any(
-          (e) => e is NamedExpression && e.name.label.name == 'dependencies',
+          (e) => e is NamedArgument && e.name.lexeme == 'dependencies',
         );
     if (declaresDependencies) graph.autoScoped.add('$library::$generatedName');
   }
