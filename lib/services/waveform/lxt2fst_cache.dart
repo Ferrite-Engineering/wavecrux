@@ -35,6 +35,13 @@
 // and `run.lxt2` in one directory both convert to `run.fst`. Without it, a
 // second source of equal size and older mtime would be handed the first
 // one's waveform.
+//
+// The app-cache fallback is bounded: [pruneConversionCache] evicts the least
+// recently used conversions once `legacy_conversions/` (LXT/LXT2 and FSDB
+// together) passes [kConversionCacheMaxBytes]. It runs after each conversion
+// that lands there, and a cache hit refreshes its entry's recency. Sibling
+// files are never pruned: they sit beside the user's capture, where the user
+// can see and delete them.
 
 import 'dart:async';
 import 'dart:convert';
@@ -90,8 +97,11 @@ class Lxt2CacheDecision {
 /// from the injected [AppCacheDirectoryResolver]; safe to construct on
 /// demand.
 class Lxt2FstCache {
-  Lxt2FstCache({AppCacheDirectoryResolver? appCacheDirResolver})
-    : _appCacheDir = appCacheDirResolver ?? defaultAppCacheDirectory;
+  Lxt2FstCache({
+    AppCacheDirectoryResolver? appCacheDirResolver,
+    @visibleForTesting int cacheMaxBytes = kConversionCacheMaxBytes,
+  }) : _appCacheDir = appCacheDirResolver ?? defaultAppCacheDirectory,
+       _cacheMaxBytes = cacheMaxBytes;
 
   /// Filename of the sidecar metadata that records the source size used
   /// to detect stale caches. Lives next to the cached FST.
@@ -103,6 +113,7 @@ class Lxt2FstCache {
   static const String appCacheSubdir = 'legacy_conversions';
 
   final AppCacheDirectoryResolver _appCacheDir;
+  final int _cacheMaxBytes;
 
   /// Decide where the converted FST for [sourcePath] should live and
   /// whether the existing on-disk file is a fresh cache hit.
@@ -116,6 +127,14 @@ class Lxt2FstCache {
   /// another tool), so the decision routes to the app-cache path instead
   /// and the sibling is left untouched.
   Future<Lxt2CacheDecision> resolve(String sourcePath) async {
+    final decision = await _resolve(sourcePath);
+    if (decision.fromCache && !decision.isSibling) {
+      markConversionUsed('${decision.fstPath}$sidecarSuffix');
+    }
+    return decision;
+  }
+
+  Future<Lxt2CacheDecision> _resolve(String sourcePath) async {
     if (kIsWeb) {
       throw UnsupportedError(
         'Lxt2FstCache is desktop/mobile-only — the web build converts in '
@@ -195,6 +214,16 @@ class Lxt2FstCache {
         'sourceMTime': stat.modified.toUtc().toIso8601String(),
       }),
     );
+    final cacheRoot = Directory(
+      p.join((await _appCacheDir()).path, appCacheSubdir),
+    );
+    if (p.isWithin(cacheRoot.path, fstPath)) {
+      pruneConversionCache(
+        cacheRoot,
+        maxBytes: _cacheMaxBytes,
+        keep: {fstPath},
+      );
+    }
   }
 
   /// Compute the sibling-FST path: `<basename-no-ext>.fst` next to source.
@@ -264,6 +293,125 @@ class Lxt2FstCache {
       return false;
     }
   }
+}
+
+/// Upper bound on the conversions kept in the app cache's
+/// `legacy_conversions/` directory, LXT/LXT2 and FSDB together.
+///
+/// A converted FST is usually far smaller than the capture it came from, so
+/// this holds many conversions; what it prevents is the directory growing
+/// for the life of the install. An evicted conversion costs one
+/// reconversion on the next open.
+const int kConversionCacheMaxBytes = 2 * 1024 * 1024 * 1024;
+
+/// Record that the conversion whose sidecar is at [sidecarPath] was just
+/// reused, so [pruneConversionCache] evicts it last. Best effort: a sidecar
+/// that cannot be touched only loses its place in the queue.
+void markConversionUsed(String sidecarPath) {
+  try {
+    File(sidecarPath).setLastModifiedSync(DateTime.now());
+  } on Object {
+    // Recency is advisory.
+  }
+}
+
+/// Evict least-recently-used conversions under [cacheRoot] (the app cache's
+/// `legacy_conversions/`) until it holds at most [maxBytes].
+///
+/// One entry is an LXT/LXT2 conversion (`<hash>.fst` with its sidecar, at the
+/// top level) or one FSDB conversion directory (`fsdb/<hash>/`). An entry's
+/// recency is the newest modification time among its files; a cache hit
+/// touches the sidecar ([markConversionUsed]). Paths in [keep], the
+/// conversion just written, are never evicted, even when one entry alone is
+/// over the bound. Neither is an entry used in the last ten minutes: that is
+/// a conversion another tab is still writing, or one a tab has just opened.
+/// Anything else in [cacheRoot] is left alone.
+///
+/// Returns the number of entries evicted. Never throws: a file that cannot
+/// be read or deleted is skipped.
+int pruneConversionCache(
+  Directory cacheRoot, {
+  int maxBytes = kConversionCacheMaxBytes,
+  Set<String> keep = const <String>{},
+  @visibleForTesting DateTime? now,
+}) {
+  if (kIsWeb || !cacheRoot.existsSync()) return 0;
+  final inUseSince = (now ?? DateTime.now()).subtract(
+    const Duration(minutes: 10),
+  );
+  final entries =
+      <String, ({int bytes, DateTime used, List<FileSystemEntity> parts})>{};
+
+  void add(String key, FileSystemEntity part, int bytes, DateTime modified) {
+    final prior = entries[key];
+    entries[key] = (
+      bytes: (prior?.bytes ?? 0) + bytes,
+      used: prior == null || modified.isAfter(prior.used)
+          ? modified
+          : prior.used,
+      parts: [...?prior?.parts, part],
+    );
+  }
+
+  try {
+    for (final entity in cacheRoot.listSync(followLinks: false)) {
+      if (entity is File) {
+        final stat = entity.statSync();
+        final path = entity.path;
+        final key = path.endsWith(Lxt2FstCache.sidecarSuffix)
+            ? path.substring(
+                0,
+                path.length - Lxt2FstCache.sidecarSuffix.length,
+              )
+            : path;
+        add(key, entity, stat.size, stat.modified);
+      } else if (entity is Directory && p.basename(entity.path) == 'fsdb') {
+        for (final dir in entity.listSync(followLinks: false)) {
+          if (dir is! Directory) continue;
+          var bytes = 0;
+          // The files' times, not the directory's: creating or deleting a
+          // file inside moves the directory's own time.
+          DateTime? used;
+          for (final file in dir.listSync(
+            recursive: true,
+            followLinks: false,
+          )) {
+            if (file is! File) continue;
+            final stat = file.statSync();
+            bytes += stat.size;
+            if (used == null || stat.modified.isAfter(used)) {
+              used = stat.modified;
+            }
+          }
+          add(dir.path, dir, bytes, used ?? dir.statSync().modified);
+        }
+      }
+    }
+  } on Object {
+    return 0;
+  }
+
+  var total = entries.values.fold<int>(0, (sum, e) => sum + e.bytes);
+  if (total <= maxBytes) return 0;
+  final keepCanonical = keep.map(p.canonicalize).toSet();
+  final oldestFirst = entries.entries.toList()
+    ..sort((a, b) => a.value.used.compareTo(b.value.used));
+  var evicted = 0;
+  for (final MapEntry(:key, :value) in oldestFirst) {
+    if (total <= maxBytes) break;
+    if (keepCanonical.contains(p.canonicalize(key))) continue;
+    if (value.used.isAfter(inUseSince)) continue;
+    try {
+      for (final part in value.parts) {
+        part.deleteSync(recursive: true);
+      }
+      total -= value.bytes;
+      evicted++;
+    } on Object {
+      // Held open or not ours to delete: leave it and try the next one.
+    }
+  }
+  return evicted;
 }
 
 /// Whether a conversion sidecar's recorded `sourcePath` ([recorded]) names

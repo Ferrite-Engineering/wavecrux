@@ -13,6 +13,9 @@ import 'package:wavecrux/services/waveform/lxt2fst_cache.dart'
         AppCacheDirectoryResolver,
         defaultAppCacheDirectory,
         isSameConversionSource,
+        kConversionCacheMaxBytes,
+        markConversionUsed,
+        pruneConversionCache,
         stableSourcePathHash;
 
 /// Runs an external process and returns the result.
@@ -105,9 +108,11 @@ class FsdbConversionService {
     FsdbProcessRunner? processRunner,
     FsdbExecutableLocator? executableLocator,
     AppCacheDirectoryResolver? appCacheDirResolver,
+    @visibleForTesting int cacheMaxBytes = kConversionCacheMaxBytes,
   }) : _processRunner = processRunner ?? _defaultProcessRunner,
        _locator = executableLocator ?? _defaultLocator,
-       _appCacheDir = appCacheDirResolver ?? defaultAppCacheDirectory;
+       _appCacheDir = appCacheDirResolver ?? defaultAppCacheDirectory,
+       _cacheMaxBytes = cacheMaxBytes;
 
   /// Suffix of the sidecar that marks `<base>.fst` / `<base>.vcd` in a
   /// directory as WaveCrux's conversion of `<base>.fsdb`, and records the
@@ -118,6 +123,7 @@ class FsdbConversionService {
   final FsdbProcessRunner _processRunner;
   final FsdbExecutableLocator _locator;
   final AppCacheDirectoryResolver _appCacheDir;
+  final int _cacheMaxBytes;
 
   /// Returns true when [path] ends with `.fsdb` (case-insensitive).
   bool isFsdbFile(String path) => path.toLowerCase().endsWith('.fsdb');
@@ -159,6 +165,7 @@ class FsdbConversionService {
       return null;
     }
     if (_isFreshConversion(cacheDir, base, fsdbPath)) {
+      markConversionUsed(p.join(cacheDir, '$base$sidecarSuffix'));
       return p.join(cacheDir, '$base.fst');
     }
     return null;
@@ -178,6 +185,24 @@ class FsdbConversionService {
           isSameConversionSource(json['sourcePath'], fsdbPath);
     } on Object {
       return false;
+    }
+  }
+
+  /// After a conversion lands in the app cache, bound the cache (see
+  /// [pruneConversionCache]); the conversion just written in [dir] is kept.
+  Future<void> _pruneIfInAppCache(String dir) async {
+    try {
+      final root = p.join((await _appCacheDir()).path, 'legacy_conversions');
+      if (p.isWithin(root, dir)) {
+        pruneConversionCache(
+          Directory(root),
+          maxBytes: _cacheMaxBytes,
+          keep: {dir},
+        );
+      }
+    } on Object {
+      // The conversion succeeded; a cache that cannot be pruned now is
+      // pruned after the next one.
     }
   }
 
@@ -289,11 +314,13 @@ class FsdbConversionService {
           );
         }
         _recordSuccess(dir, base, fsdbPath);
+        await _pruneIfInAppCache(dir);
         return outputFstPath;
       } else {
         // No vcd2fst available: keep the intermediate VCD.
         await File(tempVcdPath).rename(outputVcdPath);
         _recordSuccess(dir, base, fsdbPath);
+        await _pruneIfInAppCache(dir);
         return outputVcdPath;
       }
     } finally {
