@@ -131,17 +131,17 @@ abstract final class WaveCruxAboutDialog {
               unawaited(cruxOpenUrl(Uri.parse(HelpUrls.termsOfService))),
         ),
         AboutAction(
+          label: l10n.aboutButtonAcknowledgments,
+          icon: Icons.favorite_border_outlined,
+          onTap: (ctx) =>
+              unawaited(AboutAcknowledgmentsScreen.openAdaptive(ctx)),
+        ),
+        AboutAction(
           label: l10n.aboutButtonCopyVersionInfo,
           icon: Icons.copy_outlined,
           onTap: info == null
               ? null
               : (ctx) => unawaited(_copyVersionInfo(ctx, l10n, edition, info)),
-        ),
-        AboutAction(
-          label: l10n.aboutButtonAcknowledgments,
-          icon: Icons.favorite_border_outlined,
-          onTap: (ctx) =>
-              unawaited(AboutAcknowledgmentsScreen.openAdaptive(ctx)),
         ),
       ],
     );

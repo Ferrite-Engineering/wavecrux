@@ -236,6 +236,26 @@ void main() {
   // ── action buttons ──────────────────────────────────────────────────────────
 
   group('action buttons', () {
+    testWidgets('lists the suite actions in NetCrux order', (tester) async {
+      await tester.pumpWidget(_buildApp());
+      await _openDialog(tester);
+      final labels = tester
+          .widgetList<Text>(
+            find.descendant(
+              of: find.byType(OutlinedButton),
+              matching: find.byType(Text),
+            ),
+          )
+          .map((t) => t.data)
+          .toList();
+      // Acknowledgments sits after Terms of Service and before Copy Version
+      // Info, as in NetCrux, LintCrux and SimCrux.
+      expect(
+        labels.sublist(labels.length - 3),
+        const ['Terms of Service', 'Acknowledgments', 'Copy Version Info'],
+      );
+    });
+
     testWidgets('shows "Copy Version Info" button', (tester) async {
       await tester.pumpWidget(_buildApp());
       await _openDialog(tester);
