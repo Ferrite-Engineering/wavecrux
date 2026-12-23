@@ -80,7 +80,16 @@ jobs:
           set -euo pipefail
           ver="$(google-chrome --version | grep -oE '[0-9]+(\.[0-9]+){3}')"
           echo "Installed Chrome: $ver"
-          curl -fsSL "https://storage.googleapis.com/chrome-for-testing-public/${ver}/linux64/chromedriver-linux64.zip" -o /tmp/chromedriver.zip
+          url="https://storage.googleapis.com/chrome-for-testing-public/${ver}/linux64/chromedriver-linux64.zip"
+          if ! curl -fsSL "$url" -o /tmp/chromedriver.zip; then
+            # Chrome-for-Testing does not publish a driver for every runner
+            # patch (e.g. 159.0.8154.58 -> 404). chromedriver only requires a
+            # matching major.minor.build, so take the latest patch of it.
+            build="${ver%.*}"
+            ver="$(curl -fsSL "https://googlechromelabs.github.io/chrome-for-testing/LATEST_RELEASE_${build}")"
+            echo "No exact driver; using latest ${build} patch: $ver"
+            curl -fsSL "https://storage.googleapis.com/chrome-for-testing-public/${ver}/linux64/chromedriver-linux64.zip" -o /tmp/chromedriver.zip
+          fi
           unzip -o -j /tmp/chromedriver.zip chromedriver-linux64/chromedriver -d /tmp/chromedriver-bin
           sudo install -m 0755 /tmp/chromedriver-bin/chromedriver /usr/local/bin/chromedriver
           echo "chromedriver: $(chromedriver --version)"
