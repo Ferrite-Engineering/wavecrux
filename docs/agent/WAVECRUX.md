@@ -59,7 +59,7 @@ returns them.
 
 | Tool | Returns | Limits |
 |---|---|---|
-| `info` | Format, timescale, first and last tick, signal and scope counts, the top two levels of scopes | 50 scopes |
+| `info` | Format, timescale, first and last tick, signal and scope counts, the scopes level by level, roots first | 50 scopes; `truncated` is `true` when `scope_count` is larger than the list |
 | `search` | Signals whose name matches a substring, or a glob with `glob: true`: full path, width, type, direction | `limit`: default 50, at most 500 |
 | `values` | The value of each signal at one time (`at`), or at each rising edge of `clock` in `[from, to)` | 32 signals; `limit` clock edges: default 200, at most 5000 |
 | `transitions` | Every recorded change of each signal in `[from, to)`, and its value at `from` | 32 signals; `limit` changes per signal: default 200, at most 10000 |

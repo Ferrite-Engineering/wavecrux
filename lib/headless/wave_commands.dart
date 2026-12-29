@@ -433,8 +433,8 @@ Future<McpDocument> guardWaveCommand(
 
 // ── info ────────────────────────────────────────────────────────────────────
 
-/// `wavecrux info <file>`: the timescale, time range, top scopes and signal
-/// count of a waveform.
+/// `wavecrux info <file>`: the timescale, time range, scopes (breadth-first,
+/// at most [kInfoScopeLimit]) and signal count of a waveform.
 class InfoCommand extends WaveCommand {
   @override
   String get name => 'info';
@@ -468,16 +468,21 @@ class InfoCommand extends WaveCommand {
     return await guardWaveCommand(context, name, file, () async {
       final source = wave!.source;
       final roots = source.rootScopes;
-      final listed = <Scope>[
-        for (final root in roots) ...<Scope>[root, ...root.childScopes],
-      ];
+      // Breadth-first over every depth: each level in hierarchy order, the
+      // roots first. The count covers every scope; the list stops at
+      // kInfoScopeLimit.
+      final listed = <Scope>[];
       var scopeCount = 0;
-      void count(Scope s) {
-        scopeCount++;
-        s.childScopes.forEach(count);
+      var level = roots.toList();
+      while (level.isNotEmpty) {
+        final next = <Scope>[];
+        for (final s in level) {
+          scopeCount++;
+          if (listed.length < kInfoScopeLimit) listed.add(s);
+          next.addAll(s.childScopes);
+        }
+        level = next;
       }
-
-      roots.forEach(count);
       final timescale = source.timescale;
       final exponent = timescale?.unit.exponent;
       return McpDocument(
@@ -504,13 +509,13 @@ class InfoCommand extends WaveCommand {
           ),
           'scope_count': scopeCount,
           'scopes': <Map<String, Object?>>[
-            for (final s in listed.take(kInfoScopeLimit))
+            for (final s in listed)
               <String, Object?>{
                 'path': s.path,
                 'signal_count': s.totalVariableCount,
               },
           ],
-          'truncated': listed.length > kInfoScopeLimit,
+          'truncated': scopeCount > listed.length,
           'location': McpPlaceLocation(
             file: file,
             time: McpTime.ticks(source.startTime),
@@ -523,15 +528,16 @@ class InfoCommand extends WaveCommand {
   @override
   List<String> describe(Map<String, Object?> body) {
     final timescale = body['timescale'] as Map<String, Object?>?;
+    final scopes = (body['scopes']! as List<Object?>)
+        .cast<Map<String, Object?>>();
+    final omitted = (body['scope_count']! as int) - scopes.length;
     return <String>[
       '${body['file']} (${body['format']})',
       'timescale: ${timescale?['display'] ?? 'none declared'}',
       'time: ${body['start']} to ${body['end']} ticks',
       '${body['signal_count']} signals in ${body['scope_count']} scopes',
-      for (final s
-          in (body['scopes']! as List<Object?>).cast<Map<String, Object?>>())
-        '  ${s['path']} (${s['signal_count']} signals)',
-      if (body['truncated'] == true) '  ...',
+      for (final s in scopes) '  ${s['path']} (${s['signal_count']} signals)',
+      if (omitted > 0) '  ... $omitted more scopes not listed',
     ];
   }
 }
