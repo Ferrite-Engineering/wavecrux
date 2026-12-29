@@ -40,9 +40,9 @@ Broadcast events follow whichever envelope the connection most recently latched 
 
 Legacy-dialect error `code` values: `1` parse error, `2` unknown command, `3` invalid argument, `4` internal error, `5` precondition not met (for example, no file loaded), `6` item not found. Spec-envelope errors name the failure in the `error` field instead.
 
-All times are integer tick counts in the loaded trace's timescale. Commands act on the active pane's active tab; use `wavecrux.setActiveTab` to retarget first when several tabs are open.
+All times are integer tick counts in the loaded trace's timescale. Commands act on the active pane's active tab; use `wavecrux.setActiveTab` to retarget first when several tabs are open. From 2.0, `wavecrux.getState` lists the tabs with the `tab_id` it takes.
 
-From 1.1, the viewport commands (`set_viewport_range`, `set_viewport_to`, `zoom_to_fit`) return an error rather than an acknowledgement when they cannot take effect: when no waveform is loaded, or when the waveform is not yet displayed in a pane. A command sent straight after `load` waits briefly for the pane to lay the file out.
+From 1.1, the viewport commands (`set_viewport_range`, `set_viewport_to`, `zoom_to_fit`) return an error rather than an acknowledgment when they cannot take effect: when no waveform is loaded, or when the waveform is not yet displayed in a pane. A command sent straight after `load` waits briefly for the pane to lay the file out. From 2.0, a command sent straight after `wavecrux.setActiveTab` also waits, up to two seconds in all, for that tab to open its file (a tab restored with the workspace opens it when first shown); "No waveform file loaded" then means the tab has no file, its file did not open, or it took longer.
 
 ### Base commands { #wcp-base-commands }
 
@@ -50,13 +50,13 @@ These follow the shared Waveform Control Protocol vocabulary, so a client writte
 
 | Command | Parameters | What it does |
 |---|---|---|
-| `load` | `source` (file path) | Opens a waveform file in the active tab; broadcasts `waveforms_loaded`. From 1.1, when no tab is open it opens the file in a new tab. |
+| `load` | `source` (file path) | Opens a waveform file in the active tab; broadcasts `waveforms_loaded`. From 1.1, when no tab is open it opens the file in a new tab. From 2.0, a `.wavecrux` session opens in a new tab with its signals, colors and decoders, as **File → Open File…** does, and a file that cannot be opened is an error that leaves the tab showing what it showed before. |
 | `reload` | – | Re-reads the current file; broadcasts `waveforms_loaded`. From 1.1, the displayed items, cursors, markers and zoom are kept and item IDs stay valid; each item is found again by its path, and only items that no longer exist in the file are dropped. |
 | `clear` | – | Removes all displayed signals. |
 | `add_items` | `items[]` (or `paths[]` / `item_path`); `recursive` (opt) | Adds signals (or a scope's signals: its whole subtree when recursive). Returns each item's stable integer `id`; all-or-nothing if any entry fails to resolve. Each displayed row is its own item: from 1.1, adding a signal that is already shown adds a second row with its own `id`. |
 | `remove_items` | `ids[]` | Removes signals by the IDs returned from `add_items`. |
 | `get_item_list` | – | Lists every displayed signal and marker with IDs. |
-| `get_item_info` | `ids[]` | Returns name and path for specific items. |
+| `get_item_info` | `ids[]` | Returns name and path for specific items. From 2.0, an ID always describes the row on screen: after a session is opened over another, the earlier session's IDs are not found (code `6`), and `get_item_list` gives the new ones. |
 | `set_cursor` | `timestamp` | Places the primary cursor at a tick time. |
 | `set_viewport_range` | `start`, `end` | Pans and zooms to show exactly that range. |
 | `set_viewport_to` | `timestamp` | Centers the viewport on a tick time. |
@@ -73,9 +73,17 @@ These are WaveCrux-specific, namespaced under `wavecrux.` They add read-back and
 | Command | Parameters | What it does |
 |---|---|---|
 | `wavecrux.getValueAt` | `signal_path`, `time` | Returns a signal's formatted value at a tick time. |
+| `wavecrux.getTransitionsInWindow` | `signal_paths[]`, `start`, `end`; `limit` (opt) | From 2.0. Returns every change of each signal in the half-open window `[start, end)` and its value at `start`, up to `limit` changes per signal (default 200), with `next_from` to continue. |
+| `wavecrux.listDecoders` | – | From 2.0. Lists the decoders that can be added (id, inputs, parameters, tier) and the decoders in the active tab, each with its `instance` id. |
+| `wavecrux.addDecoder` | `decoder`; `bindings`, `parameters`, `prefix`, `auto_bind` (opt) | From 2.0. Adds a decoder to the active tab, as the Inspector's **Add Decoder** does. Inputs not named in `bindings` are bound by name, as **Auto-bind signals** followed by **Apply all** does (`prefix` picks the bus when several fit). Returns the `instance` id and, for each input, the signal it bound and how; a decoder whose required inputs are not all bound is not added, and the reply names them. |
+| `wavecrux.configureDecoder` | `instance`; `bindings`, `parameters` (opt) | From 2.0. Changes a decoder's inputs or parameters and decodes again; what is not given is kept. |
+| `wavecrux.removeDecoder` | `instance` | From 2.0. Removes a decoder from the active tab. |
+| `wavecrux.getTransactions` | `instance`, `start`, `end`; `limit` (opt) | From 2.0. Returns the decoder's transactions that start in `[start, end)` with the columns of the transaction table's export (start, end, label, error and message, fields), up to `limit` (default 200), with `next_from` to continue. |
 | `wavecrux.getHierarchy` | – | Returns the full scope/signal tree (name, path, type, bit width) so a client can discover signals without parsing the file. |
-| `wavecrux.getState` | – | Snapshots the open file, cursor positions, zoom, pan offset, and displayed-signal list. |
+| `wavecrux.getState` | – | Snapshots the open file, cursor positions, zoom, pan offset, and displayed-signal list. From 2.0, `tabs` lists every workspace tab with its `tab_id`, `pane_id`, `file` and whether it is `active`. |
 | `wavecrux.setActiveTab` | `tab_id`; `pane_id` (opt) | Activates a workspace tab so later commands target it; optionally asserts the tab lives in a given pane. |
+
+A decoder command follows your edition as the app does: a Pro decoder below Pro is refused with error code 7 (in the spec envelope, `arguments` holds `licence.tier_required`), and nothing is added.
 
 !!! note "A first round-trip"
 
@@ -112,15 +120,16 @@ CXP surfaces in the app as a dockable **Cross-Probe Panel**: open it with **View
 
 From WaveCrux 1.2 there are two quicker ways in, both free:
 
-- **Right-click a signal, then Cross-probe to.** The item lists the suite products that are running, one entry each (several windows of one product are numbered, WaveCrux 1, WaveCrux 2); choose one and the signal goes to it. With nothing running the item is greyed and says what to start.
+- **Right-click a signal, then Cross-probe to.** The item lists the suite products that are running, one entry each (several windows of one product are numbered, WaveCrux 1, WaveCrux 2); choose one and the signal goes to it. With nothing running the item is grayed and says what to start.
 - **View, then Cross-probe Selection**, or ++cmd+shift+enter++ / ++ctrl+shift+enter++. With one peer running the selection is sent at once; with several, a menu of targets opens under the selection. In a text field, such as the annotation editor, the key stays the field's (Shift+Enter is a newline there) and nothing is sent.
 
 From WaveCrux 1.2 the toolbar badge counts the peers you are connected to, the status row reads **CXP status**, and a new port in Settings applies at once, without a restart.
 
-The server and its behavior live under **Settings → CXP Cross-Probe** (**Enable CXP server**, **CXP port** (default `54322`, distinct from the WCP port), and **CXP Status**) along with two options that are on by default:
+The server and its behavior live under **Settings → CXP Cross-Probe** (**Enable CXP server**, **CXP port** (default `54322`, distinct from the WCP port), and **CXP Status**) along with three options that are on by default:
 
 - **Broadcast selection automatically.** As you select signals, WaveCrux announces the selection to connected peers so they follow along live. Turn it off to share only explicit sends.
 - **Request attention on cross-probe.** When a peer cross-probes you, WaveCrux bounces the dock (or flashes the taskbar) so you notice: it never steals focus.
+- **Bring the target forward on a directed cross-probe.** When you cross-probe to one named app, that app comes to the front. Both apps need this on. A broadcast selection never brings an app forward.
 
 From WaveCrux 1.2 the other suite tools' **Cross-probe to** menus show the file open in WaveCrux's active tab beside its name (the file name only, never its folder), and the name follows as you switch tabs.
 
@@ -128,11 +137,13 @@ From WaveCrux 1.2 the other suite tools' **Cross-probe to** menus show the file 
 
 From WaveCrux 1.2, a tool that cross-probes a signal can also name a time, and WaveCrux puts the primary cursor there. A simulator that notices an overflow at 41,250 ps can send the signal and the time together, and the cursor lands on the moment instead of leaving you to scroll for it. The time is a number of picoseconds from the start of the simulation (the `crux.time_ps` key of CXP, in [the specification](https://edacrux.app/cxp)); WaveCrux converts it to the timescale of the waveform you have open.
 
-If the cursor is already on screen, the view stays where it is. If not, the view pans to centre it, at the zoom you had. A time outside the waveform goes to the nearest end of it, and the sender is told. When the waveform declares no timescale, or the value is not a whole non-negative number, WaveCrux still shows the signal and leaves the cursor alone; the sender is told that too. With no waveform open there is nothing to place a cursor in, and the request is declined as any other signal highlight is.
+From WaveCrux 2.0 the highlight can also carry a `time` field (CXP [§9.3.3](https://edacrux.app/cxp)), a string that says the time in the sender's own unit: a value with a unit from `fs` to `s`, such as `1500ns` or `1.5us`, or a bare whole number such as `42`, which is a count of ticks. A bare tick count is read in the unit of the waveform you have open, so `42` on a waveform whose timescale is 10 ns lands at 420 ns, and it needs no timescale; a value with a unit is converted with the waveform's timescale, to the nearest tick. A time past either end of the waveform goes to the nearest end of it, and the sender is told why. A value outside the grammar of the specification (a fraction of a tick, a sign, an exponent) is a malformed payload, because a unit is never guessed. When a sender gives both `time` and `crux.time_ps`, WaveCrux uses `time`.
+
+If the cursor is already on screen, the view stays where it is. If not, the view pans to center it, at the zoom you had. A time outside the waveform goes to the nearest end of it, and the sender is told. When the waveform declares no timescale, or the value is not a whole non-negative number, WaveCrux still shows the signal and leaves the cursor alone; the sender is told that too. With no waveform open there is nothing to place a cursor in, and the request is declined as any other signal highlight is.
 
 ### Formal traces from SimCrux { #cxp-formal }
 
-From WaveCrux 1.2, when SimCrux sends you a formal counterexample or cover trace, WaveCrux opens it in a new tab and places the cursor on the step the solver reported. Step 0 is the trace's initial state. A short message says where the cursor landed, for example *Formal trace opened. Cursor at step 6.*, and screen readers speak it. A trace replayed from a demo fixture is labelled as one.
+From WaveCrux 1.2, when SimCrux sends you a formal counterexample or cover trace, WaveCrux opens it in a new tab and places the cursor on the step the solver reported. Step 0 is the trace's initial state. A short message says where the cursor landed, for example *Formal trace opened. Cursor at step 6.*, and screen readers speak it. A trace replayed from a demo fixture is labeled as one.
 
 The step is measured from the trace itself, on the rising edge of its clock, because the clock changes twice per step and the half steps between them are not solver steps. When WaveCrux cannot establish the steps of a trace (its samples are unevenly spaced, or it has more than one clock), it still opens the trace, leaves the cursor where it was, and says so. It never guesses a step. SimCrux leaves the step out for checks with more than one clock, and the trace then simply opens.
 
@@ -142,7 +153,7 @@ From WaveCrux 1.2 the solver's own counters are visible in the signal tree. Symb
 
 ## Collaborative viewing { #collaborative-viewing }
 
-Collaborative viewing provides live shared waveform sessions in **Presenter Mode**. One participant is the **presenter**; everyone else's view follows the presenter's automatically (same zoom, same scroll, same place in the trace) with no per-person opt-in. Each participant still has their own live copy of the waveform open, and everyone appears as a **named, colored cursor** on the canvas, so you can tell who is pointing at what. Control of the session passes by an explicit hand-off, so any teammate can take a turn driving. **From WaveCrux 1.1, joining a session is free; hosting one is an Enterprise feature.** A guest without a licence is a full participant: they follow the presenter, drop pins and pings, ask to present, and write notes that travel with the session. Only **Share Session** <span class="tier tier-enterprise">Enterprise</span> carries the Enterprise badge. There are two ways in, and both open the same dialogs: **File ▸ Share Session…** and **File ▸ Join Session…** (also in the command palette), and the **Collaborate** chip at the right of the status bar, which offers **Share Session…** and **Join Session…** when no session is live and shows the session (who is in the room, who is presenting, and how to leave) while one is. The desktop app offers collaboration; the browser and mobile builds do not.
+Collaborative viewing provides live shared waveform sessions in **Presenter Mode**. One participant is the **presenter**; everyone else's view follows the presenter's automatically (same zoom, same scroll, same place in the trace) with no per-person opt-in. Each participant still has their own live copy of the waveform open, and everyone appears as a **named, colored cursor** on the canvas, so you can tell who is pointing at what. Control of the session passes by an explicit hand-off, so any teammate can take a turn driving. **From WaveCrux 1.1, joining a session is free; hosting one is an Enterprise feature.** A guest without a license is a full participant: they follow the presenter, drop pins and pings, ask to present, and write notes that travel with the session. Only **Share Session** <span class="tier tier-enterprise">Enterprise</span> carries the Enterprise badge. There are two ways in, and both open the same dialogs: **File ▸ Share Session…** and **File ▸ Join Session…** (also in the command palette), and the **Collaborate** chip at the right of the status bar, which offers **Share Session…** and **Join Session…** when no session is live and shows the session (who is in the room, who is presenting, and how to leave) while one is. The desktop app offers collaboration; the browser and mobile builds do not.
 
 ### Why this instead of screen-sharing? { #collab-why }
 
@@ -158,7 +169,7 @@ You could share a waveform over a Zoom or Teams screen-share, so why use this? B
 
 ### Starting and joining a session { #collab-start }
 
-A session runs either on your **local network** (**LAN**) or over the **internet** (**Internet**, through a relay). From WaveCrux 1.2 the two options carry these short labels, with a help line under them saying what each means; earlier versions label them **LAN (local network)** and **Internet (relay)**. You pick the mode in the Share and Join dialogs, and **Settings → Collaboration → Default mode** sets which one they start on. The host chooses **Share Session…**; everyone else chooses **Join Session…**. Anyone can open **Settings ▸ Collaboration** to set the name others see and, if your organization runs its own relay, the relay server URL. From 1.1 that page is not tied to a licence tier.
+A session runs either on your **local network** (**LAN**) or over the **internet** (**Internet**, through a relay). From WaveCrux 1.2 the two options carry these short labels, with a help line under them saying what each means; earlier versions label them **LAN (local network)** and **Internet (relay)**. You pick the mode in the Share and Join dialogs, and **Settings → Collaboration → Default mode** sets which one they start on. The host chooses **Share Session…**; everyone else chooses **Join Session…**. Anyone can open **Settings ▸ Collaboration** to set the name others see and, if your organization runs its own relay, the relay server URL. From 1.1 that page is not tied to a license tier.
 
 - **Local network: automatic (mDNS).** When the host shares on the local network, WaveCrux advertises the session over mDNS (Bonjour / DNS-SD). In the Join dialog, leave **Discover automatically** switched on and click **Join with mDNS**: the host is found on the network with no address to type in.
 - **Local network (manual IP (fallback).** Some networks block mDNS) certain corporate VLANs, machines on different subnets, or strict firewalls. If automatic discovery doesn't find the host, switch **Discover automatically** off, type the **Host address**, and click **Join with IP**. The host's local-network address(es) are listed on the host's own Share screen for exactly this purpose. WaveCrux remembers your last host address and your choice of mode for next time.
@@ -257,7 +268,7 @@ A session also carries **the annotations people write during it**: balloons, arr
 
 !!! info "Hosting is Enterprise; joining is free (from 1.1)"
 
-    Starting a session (**Share Session**) needs an Enterprise license key; the <span class="tier tier-enterprise">Enterprise</span> badge marks it. **Joining** a session needs no licence at all: a contractor, a customer or a professor invited into a review can take part with the free app. If the presenter's view uses a Pro decoder you do not have, that part of the view shows a "requires WaveCrux Pro" chip instead of unlocking: joining gives you the session, not the host's tier. See [Tiers & licensing](licensing.md) for the details.
+    Starting a session (**Share Session**) needs an Enterprise license key; the <span class="tier tier-enterprise">Enterprise</span> badge marks it. **Joining** a session needs no license at all: a contractor, a customer or a professor invited into a review can take part with the free app. If the presenter's view uses a Pro decoder you do not have, that part of the view shows a "requires WaveCrux Pro" chip instead of unlocking: joining gives you the session, not the host's tier. See [Tiers & licensing](licensing.md) for the details.
 
 !!! note "Related"
 

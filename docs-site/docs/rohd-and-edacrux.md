@@ -35,7 +35,7 @@ Future<void> main() async {
 }
 ```
 
-Earlier ROHD releases write the same kind of file with `WaveDumper(top, outputPath: 'build/MyDesign.vcd')`, which newer ROHD deprecates in favour of `dumpWaves`.
+Earlier ROHD releases write the same kind of file with `WaveDumper(top, outputPath: 'build/MyDesign.vcd')`, which newer ROHD deprecates in favor of `dumpWaves`.
 
 ## Open it in WaveCrux {#open}
 

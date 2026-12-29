@@ -54,7 +54,7 @@ Twenty-four packs ship today, spanning a first-day introduction to advanced veri
 | `memory-controller-review` | Intermediate | Lint findings cross-probed into the schematic |
 | `uart-verification` | Intermediate | From a failing test to the waveform |
 | `spi-bringup` | Advanced | A one-bit sampling error found across three tools |
-| `cdc-soc-capstone` | Advanced | A 20-hour capstone: finding an unsynchronised clock-domain crossing |
+| `cdc-soc-capstone` | Advanced | A 20-hour capstone: finding an unsynchronized clock-domain crossing |
 | `verification-methodology-capstone` | Advanced | A 20-hour capstone: a full verification pass over an ALU peripheral |
 
 !!! tip "For instructors"

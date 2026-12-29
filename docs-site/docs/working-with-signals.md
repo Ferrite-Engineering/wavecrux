@@ -96,7 +96,7 @@ WaveCrux provides twelve formats:
 
 ## Drawing a bus as an analog curve { #analog }
 
-A fixed-point or floating-point datapath is unreadable as hex. Right-click a signal, in the signal list or in the value column, and choose **Render as analog** to draw it as a curve instead of a bus lane. Choose **Render as digital** on the same menu to switch back.
+A fixed-point or floating-point datapath is unreadable as hex. Right-click a signal, in the signal list or in the value column, and choose **Render as Analog** to draw it as a curve instead of a bus lane. Choose **Render as Digital** on the same menu to switch back.
 
 The analog toggle is *separate from* the display format, not one of the formats above. The format answers *what number are these bits*; the toggle answers *how should that number be drawn*. So the same 16-bit bus plots a meaningless sawtooth under hex and a clean sine under Q4.12: you change the format, not the toggle, to fix the shape. GTKWave draws the same distinction, and a `.gtkw` session that marks a trace analog imports already switched on.
 

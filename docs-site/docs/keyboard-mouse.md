@@ -32,7 +32,7 @@ Move and scale the viewport with the pointer. The scroll wheel does double duty:
 | Horizontal (tilt) wheel | Pan the time axis. |
 | ++cmd++ / ++ctrl++ + scroll wheel | Zoom in / out around the pointer. |
 | Toolbar zoom buttons | Zoom In, Zoom Out, Fit All, Zoom to Selection. |
-| Pinch (touch or trackpad) | Zoom around the pinch centre. |
+| Pinch (touch or trackpad) | Zoom around the pinch center. |
 | One- or two-finger drag (touch) | Pan the time axis. |
 | Two-finger swipe (trackpad) | Horizontal pans time; vertical scrolls the signal list. |
 
@@ -50,7 +50,7 @@ WaveCrux distinguishes two kinds of selection: a **time range** on the canvas (d
 | Click a signal in the signal tree | Add it to the waveform. |
 | ++cmd++ / ++ctrl++ + click a signal in the signal tree | Toggle it into the *selection* without re-adding it. |
 | ++shift++ + click a signal in the signal tree | Select the range of rows from the last one you clicked. |
-| Right-click a signal in the signal tree | **Add to Viewer**, **Copy Signal Path**, and, with several selected,**Add Selected to Viewer** and **Apply Decoder to Selection…**. |
+| Right-click a signal in the signal tree | **Add to Viewer**, **Copy Path**, and, with several selected,**Add Selected to Viewer** and **Apply Decoder to Selection…**. |
 | Drag a signal from the signal tree | Drop it onto a Stage widget binding. |
 | Click a value in the value column | Copy that value to the clipboard. |
 | ++cmd++ / ++ctrl++ + click a signal's row in the value column | Toggle its selection from the waveform. |
@@ -91,7 +91,7 @@ The signal tree is a single ++tab++ stop: ++tab++ from its search field lands on
 | ++enter++ or ++space++ | The same as a click: expand or collapse a scope, or add a signal to the viewer and select it. |
 | ++shift+arrow-up++ / ++shift+arrow-down++ | Move and extend the selection over a range of signals, the same as ++shift++ + click. |
 | ++ctrl+space++ | Add the current signal to the selection, or remove it, without adding it to the viewer: the same as ++cmd++ / ++ctrl++ + click. |
-| ++shift+f10++ or ++context-menu++ | Open the row's context menu, the same as a right-click: **Add to Viewer**, **Copy Signal Path**, **Add All in Scope** and, with several signals selected, **Add Selected to Viewer** and **Apply Decoder to Selection…**. Focus starts on the first item; ++arrow-up++ / ++arrow-down++ and ++enter++ choose one, and ++esc++ closes the menu. Either way, focus returns to the same row. |
+| ++shift+f10++ or ++context-menu++ | Open the row's context menu, the same as a right-click: **Add to Viewer**, **Copy Path**, **Add All in Scope** and, with several signals selected, **Add Selected to Viewer** and **Apply Decoder to Selection…**. Focus starts on the first item; ++arrow-up++ / ++arrow-down++ and ++enter++ choose one, and ++esc++ closes the menu. Either way, focus returns to the same row. |
 
 Clicking a row makes it the tree's current row without taking keyboard focus, so the arrow keys keep panning the waveform after you click signals in. With a screen reader, each row is announced as a button with its expanded or selected state, and adding a signal is announced.
 

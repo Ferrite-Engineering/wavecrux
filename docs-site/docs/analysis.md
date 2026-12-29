@@ -32,7 +32,7 @@ This is the spine of the cookbook recipe [Find a bug by diffing two runs](cookbo
 
 ## X-trace { #x-trace }
 
-X-trace answers a single question: where did this `X` come from? Starting from a signal that reads `X` at the cursor, WaveCrux walks backward through that signal's own transitions to the **first tick of its current unknown streak**, the moment it went `X`, and reports the value it was holding just before. It then lists the other signals in the same scope that were *also* `X` at that same instant, because co-temporal unknowns across neighbouring signals are a strong hint they share an upstream cause.
+X-trace answers a single question: where did this `X` come from? Starting from a signal that reads `X` at the cursor, WaveCrux walks backward through that signal's own transitions to the **first tick of its current unknown streak**, the moment it went `X`, and reports the value it was holding just before. It then lists the other signals in the same scope that were *also* `X` at that same instant, because co-temporal unknowns across neighboring signals are a strong hint they share an upstream cause.
 
 1. **Land the cursor on the unknown.**
 
@@ -52,12 +52,12 @@ X-trace answers a single question: where did this `X` come from? Starting from a
 
 ## Switching activity { #switching-activity }
 
-Switching activity (++cmd+shift+a++ / ++ctrl+shift+a++, or **Tools → Analyze Switching Activity**) counts how often each signal changes value and ranks the busiest nets. It analyses the signals you have **added to the viewer**, over the **currently visible time range**, so you can zoom to a window of interest and measure activity just there. When it finishes, the **Switching Activity** report docks at the bottom automatically and a colour heatmap is painted onto the signal-tree rows, so the hot nets are obvious at a glance.
+Switching activity (++cmd+shift+a++ / ++ctrl+shift+a++, or **Tools → Analyze Switching Activity**) counts how often each signal changes value and ranks the busiest nets. It analyzes the signals you have **added to the viewer**, over the **currently visible time range**, so you can zoom to a window of interest and measure activity just there. When it finishes, the **Switching Activity** report docks at the bottom automatically and a color heatmap is painted onto the signal-tree rows, so the hot nets are obvious at a glance.
 
 The report is a sortable table: click any column header to re-sort:
 
 - **Signal**: the hierarchical path.
-- **Transitions**: value-change count over the analysed window (the time-0 initial dump is excluded).
+- **Transitions**: value-change count over the analyzed window (the time-0 initial dump is excluded).
 - **Toggle Rate**: transitions per unit time, the default sort (busiest first).
 - **Clock / Frequency / Duty Cycle**, for 1-bit signals whose edges are periodic, WaveCrux flags a **CLK** candidate and reports the estimated frequency and duty cycle.
 
@@ -104,7 +104,7 @@ The dialog offers two ways to express the condition:
 
 ## FSM visualization { #fsm }
 
-Point WaveCrux at a state register and it draws a bubble diagram of the state machine: each distinct value the signal takes becomes a state, and every value change becomes a directed transition labelled with how many times it fired. As you scrub the timeline the **current state lights up in sync with the cursor**, so you can watch the machine walk its sequence. The diagram pans and zooms (drag, pinch, or scroll), and clicking a state jumps the cursor to the first time the machine entered it.
+Point WaveCrux at a state register and it draws a bubble diagram of the state machine: each distinct value the signal takes becomes a state, and every value change becomes a directed transition labeled with how many times it fired. As you scrub the timeline the **current state lights up in sync with the cursor**, so you can watch the machine walk its sequence. The diagram pans and zooms (drag, pinch, or scroll), and clicking a state jumps the cursor to the first time the machine entered it.
 
 1. **Open the diagram.**
 
@@ -128,7 +128,7 @@ A cocotb run prints a timestamped log; the waveform records what the signals did
 
 1. **Load the log.**
 
-    Open **Tools → Load Cocotb Log** and pick the log your testbench wrote. The entries appear in the **Cocotb Log** panel (toggle it any time with **View → Toggle Cocotb Log Panel**), and a thin marker strip is drawn above the canvas: one tick per entry, coloured by severity.
+    Open **Tools → Load Cocotb Log** and pick the log your testbench wrote. The entries appear in the **Cocotb Log** panel (toggle it any time with **View → Toggle Cocotb Log Panel**), and a thin marker strip is drawn above the canvas: one tick per entry, colored by severity.
 
 2. **Narrow to what matters.**
 
@@ -176,7 +176,7 @@ The panel is driven by a **stems file**: a mapping from signal hierarchy paths t
 
 The Debug Advisor (**Tools → Toggle Debug Advisor Panel**, ++cmd+shift+b++ / ++ctrl+shift+b++) is a **rule-based heuristic engine, not an LLM**. It surfaces likely problems **for the current cursor position** as a ranked list of suggestions, each with a severity (Info / Warning / Error) and a confidence percentage. The list re-computes when you move the cursor and when signals you add finish loading, so it reads the part of the run you are actually looking at rather than dumping every issue in the file at once.
 
-The X-propagation rule does not wait for you to find the `X`. If nothing is `X` at the cursor, it analyses the earliest `X` in the loaded signals and says so on the card: *Nothing is X at the cursor. This chain starts at the first X in the loaded signals, at &lt;time&gt;.* If the loaded signals hold `X` values but no chain can be built from them, a line at the top of the panel says where the first one is (*X values exist in the loaded signals at &lt;time&gt;, but no X-propagation chain could be built from them.*); select it to move the cursor there.
+The X-propagation rule does not wait for you to find the `X`. If nothing is `X` at the cursor, it analyzes the earliest `X` in the loaded signals and says so on the card: *Nothing is X at the cursor. This chain starts at the first X in the loaded signals, at &lt;time&gt;.* If the loaded signals hold `X` values but no chain can be built from them, a line at the top of the panel says where the first one is (*X values exist in the loaded signals at &lt;time&gt;, but no X-propagation chain could be built from them.*); select it to move the cursor there.
 
 It checks four families of rules:
 
@@ -193,13 +193,13 @@ Each suggestion explains itself in plain language with the specific signals, clo
 
 ## AI assistant *(experimental)* { #ai }
 
-The Debug Advisor above is a fixed set of rules. The [AI assistant](ai-assistant.md) puts a model on top of those same engines: you connect **your own** API key (Anthropic, OpenAI, Google, or a local Ollama model), then ask questions in plain English. A free **Explain Selection** gives a single-shot, grounded explanation of any region you select; the <span class="tier tier-pro">Pro</span> **AI Waveform Assistant** works agentically: searching signals, querying decoded transactions, and running the Debug Advisor and [X-trace](#x-trace) on your behalf to find a condition, explain a region with follow-ups, or hypothesise why a design hung.
+The Debug Advisor above is a fixed set of rules. The [AI assistant](ai-assistant.md) puts a model on top of those same engines: you connect **your own** API key (Anthropic, OpenAI, Google, or a local Ollama model), then ask questions in plain English. A free **Explain Selection** gives a single-shot, grounded explanation of any region you select; the <span class="tier tier-pro">Pro</span> **AI Waveform Assistant** works agentically: searching signals, querying decoded transactions, and running the Debug Advisor and [X-trace](#x-trace) on your behalf to find a condition, explain a region with follow-ups, or hypothesize why a design hung.
 
 The guiding rule is that every answer is **grounded**: each claim cites real signal data, and clicking it jumps the cursor to that evidence so you can verify it. WaveCrux runs no model and ships no key: you choose the provider and your data goes only where you send it. It is experimental and off by default. The full how-to lives on the dedicated [AI assistant](ai-assistant.md) page.
 
 ## SystemVerilog assertion (SVA) visualization <span class="tier tier-pro">Pro</span> { #sva }
 
-SVA visualization (**View → Toggle SystemVerilog Assertion Panel**, ++cmd+shift+v++ / ++ctrl+shift+v++) brings your simulator's assertion results onto the waveform. It parses the assertion log, auto-detects the format (**Verilator**, **VCS**, or **Questa**) and renders each evaluation as a coloured band on the timeline: pass, fail, vacuous (the precondition never triggered), and cover.
+SVA visualization (**View → Toggle SystemVerilog Assertion Panel**, ++cmd+shift+v++ / ++ctrl+shift+v++) brings your simulator's assertion results onto the waveform. It parses the assertion log, auto-detects the format (**Verilator**, **VCS**, or **Questa**) and renders each evaluation as a colored band on the timeline: pass, fail, vacuous (the precondition never triggered), and cover.
 
 1. **Load the results.**
 

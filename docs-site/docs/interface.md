@@ -67,7 +67,7 @@ Almost every action in WaveCrux is reachable from more than one place, across se
 
 1. **Toolbar icons**: the frequent actions, one click away across the top. When the window is too narrow for all of them, the rest move into the toolbar's overflow menu.
 2. **Menus**: the menu bar on desktop (the system menu bar on macOS, an in-window menu bar on Windows and Linux), and the categorized overflow menu on every device class, presented as a bottom sheet on phone.
-3. **The command palette**: open it with ++cmd+shift+p++ / ++ctrl+shift+p++ (or **View → Command Palette…**) and fuzzy-search any action by name. Each result shows its keyboard shortcut and its required license tier inline. The palette lists only actions you can run right now; menus show the rest greyed out.
+3. **The command palette**: open it with ++cmd+shift+p++ / ++ctrl+shift+p++ (or **View → Command Palette…**) and fuzzy-search any action by name. Each result shows its keyboard shortcut and its required license tier inline. The palette lists only actions you can run right now; menus show the rest grayed out.
 
 Pro and Enterprise actions carry a tier badge wherever they are listed in the menu bar, the overflow menu and the command palette, so you can always see what a command requires before you run it. See [Tiers & licensing](licensing.md) for what each tier covers.
 
@@ -79,7 +79,7 @@ Pro and Enterprise actions carry a tier badge wherever they are listed in the me
 
 On tablet and desktop, the left, right, and bottom regions are tabbed docks in the VS Code style. Each dock carries a tab strip: click a tab to switch surfaces, click a tab's **×** to close that surface, and use the action cluster at the strip's edge: it changes with the active tab. The bottom dock adds a maximize button, and you can drag an analysis tab or the Cross-Probe tab between the right and bottom docks to put it where you want it; the placement is saved with the session.
 
-From WaveCrux 1.2 the bottom dock can also show two tabs side by side, for example the transaction table beside a Stage panel such as the RVFI Commit Inspector. Make the tab you want to keep on the right active, then choose **Split: Keep This Tab on the Right** in the strip's action cluster: that tab moves to a second pane on the right and the next tab opens on the left. Choose any other tab to change the left pane; choosing the right pane's tab swaps the two. Drag the divider to resize the panes (double-click it to centre it again), and choose **Close Split** to go back to one tab. When the window is too narrow for two panes the dock shows plain tabs, and the split comes back when it widens. The split is saved with the session; on a phone the dock is a sheet and shows one tab.
+From WaveCrux 1.2 the bottom dock can also show two tabs side by side, for example the transaction table beside a Stage panel such as the RVFI Commit Inspector. Make the tab you want to keep on the right active, then choose **Split: Keep This Tab on the Right** in the strip's action cluster: that tab moves to a second pane on the right and the next tab opens on the left. Choose any other tab to change the left pane; choosing the right pane's tab swaps the two. Drag the divider to resize the panes (double-click it to center it again), and choose **Close Split** to go back to one tab. When the window is too narrow for two panes the dock shows plain tabs, and the split comes back when it widens. The split is saved with the session; on a phone the dock is a sheet and shows one tab.
 
 To hide a whole dock, click its **double-arrow** button: it points toward the window edge the panel will slide into. A hidden dock leaves a slim restore bar of its tab icons along that edge; click an icon to reopen the dock on that tab.
 
@@ -113,7 +113,7 @@ WaveCrux keeps a rolling, in-memory log of what it is doing: files opening, deco
 
 ### The Logs view { #logs-panel }
 
-Open the **App Diagnostics** dialog (++cmd+shift+m++ / ++ctrl+shift+m++) and scroll to the **Logs** section, below Frame Stats. Each line reads `time LEVEL source: message`, newest first, colour-coded by severity: errors in red, warnings in amber, ordinary events in the default text colour, and fine-grained traces muted.
+Open the **App Diagnostics** dialog (++cmd+shift+m++ / ++ctrl+shift+m++) and scroll to the **Logs** section, below Frame Stats. Each line reads `time LEVEL source: message`, newest first, color-coded by severity: errors in red, warnings in amber, ordinary events in the default text color, and fine-grained traces muted.
 
 - **Level filter.** The dropdown limits the view to a minimum level: pick *Quiet* to see only warnings and errors, or *Verbose* to see everything down to fine-grained traces. It starts at your saved verbosity (below) and only changes this view. From WaveCrux 1.2 it is a pop-up button: open it with a click, ++space++, ++enter++ or ++alt+down++, type the start of an item to jump to it, and press ++esc++ to close it.
 - **Copy.** Puts the lines that pass the filter on your clipboard as plain text, oldest first with full timestamps: handy for pasting into a bug report or a message.

@@ -19,7 +19,7 @@ Desktop and mobile builds are native binaries, not webview wrappers. Installers 
 
 !!! note "No activation step"
 
-    You do not need an account or a license key to begin, on any build: the free Open Core viewer opens waveforms with no key, no account and no network call. Only the Pro and Enterprise features ask for a key. See [Tiers & licensing](licensing.md) for how tiers and license keys work.
+    You do not need an account or a license key to begin, on any build: the free Open Core viewer opens waveforms with no key, no account and no license check over the network. Only the Pro and Enterprise features ask for a key. The app does use the network for two other things: anonymous usage statistics, which you can switch off (see [below](#telemetry)), and the check for a newer version (see [Managed installs and updates](administration.md#packaging)). See [Tiers & licensing](licensing.md) for how tiers and license keys work.
 
 !!! warning "Web requires WebAssembly"
 

@@ -1,14 +1,14 @@
 # AI assistant *(experimental)*
 
-The WaveCrux AI assistant reads your signals with you. Ask it to **explain a region**, **find a condition in plain English**, or **hypothesise why your design hung**, and every answer it gives points at a real moment in your capture that you can click to jump to and check. It is **bring-your-own-key**: WaveCrux runs no model of its own, so you choose the provider, you hold the key, and your tokens are yours. The single-shot [Explain Selection](#explain) carries no tier badge; the agentic [AI Waveform Assistant](#advisor) is Pro.
+The WaveCrux AI assistant reads your signals with you. Ask it to **explain a region**, **find a condition in plain English**, or **hypothesize why your design hung**, and every answer it gives points at a real moment in your capture that you can click to jump to and check. It is **bring-your-own-key**: WaveCrux runs no model of its own, so you choose the provider, you hold the key, and your tokens are yours. The single-shot [Explain Selection](#explain) carries no tier badge; the agentic [AI Waveform Assistant](#advisor) is Pro.
 
 !!! warning "Experimental"
 
-    The AI assistant is an **experimental** feature. It is off by default, you turn it on in **Settings → AI Assistant**, and it may change or be removed. AI behaviour depends on a third-party model you supply, so treat its output as a fast, well-grounded lead to verify, never as a signed-off result.
+    The AI assistant is an **experimental** feature. It is off by default, you turn it on in **Settings → AI Assistant**, and it may change or be removed. AI behavior depends on a third-party model you supply, so treat its output as a fast, well-grounded lead to verify, never as a signed-off result.
 
 ## AI, done right { #philosophy }
 
-A chat box bolted onto a waveform viewer is easy to build and worth very little. A waveform is millions of transitions: you cannot paste it into a model and expect a useful answer, and a tool that confidently invents signal behaviour is worse than no tool at all for an engineer who has to be *right*. WaveCrux takes a different position, built on three rules.
+A chat box bolted onto a waveform viewer is easy to build and worth very little. A waveform is millions of transitions: you cannot paste it into a model and expect a useful answer, and a tool that confidently invents signal behavior is worse than no tool at all for an engineer who has to be *right*. WaveCrux takes a different position, built on three rules.
 
 - **The viewer owns the context, not a prompt box.** WaveCrux already holds the parsed signal hierarchy, the decoded protocol transactions, and the deterministic analysis engines. The assistant is given precise, structured access to that, so it reasons about *your* capture, not a vague description of it.
 - **Ground everything; invent nothing.** The assistant answers by calling deterministic tools: signal search, transition lookup, transaction queries, and in Pro the [Debug Advisor](analysis.md#debug-advisor) rule engine with its [X-trace](analysis.md#x-trace) causal chain. Every claim it makes is meant to carry a citation to a real time (and signal) in the trace, and [clicking it jumps the cursor there](#citations). WaveCrux re-checks every citation against the loaded trace instead of trusting the model.
@@ -74,7 +74,7 @@ Describe the condition instead of building a query. Ask *"find the first place `
 
 Like Explain Selection, but conversational: the panel's **Explain selection** quick action starts it. Ask a follow-up, *"why is `wready` low for so long here?"*, and the assistant pulls in the decoded handshake transactions, the relevant clock, and the surrounding transitions to answer, then lets you keep digging.
 
-### Hypothesise a root cause
+### Hypothesize a root cause
 
 Point it at a symptom (the **Why did it hang here?** quick action, or a question such as *"why did the design hang around `1.2 ms`?"*) and the assistant runs the Debug Advisor's X-propagation, clock-domain-crossing, stuck-at, and setup/hold detectors, follows the X-trace causal chain, and proposes evidence-backed hypotheses. Each one cites the signals and timestamps it is built on.
 

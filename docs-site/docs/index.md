@@ -45,10 +45,10 @@ WaveCrux ships as a single application. The free **Open Core** viewer is fully f
 ## Conventions used in this guide { #conventions }
 
 - Keyboard shortcuts are written for both platforms, macOS first: ++cmd+o++ / ++ctrl+o++. Where only one key is shown, it applies to all platforms.
-- `Monospace` marks file names, formats, signal paths, and anything you type; **bold** marks menu items, buttons and settings as they are labelled in the app.
+- `Monospace` marks file names, formats, signal paths, and anything you type; **bold** marks menu items, buttons and settings as they are labeled in the app.
 - A <span class="tier tier-pro">Pro</span> or <span class="tier tier-enterprise">Enterprise</span> badge beside a heading means everything under it requires that tier.
 - Screens differ by device class: phone, tablet, and desktop. Where layout matters, the text says so.
-- A **Known issue** box marks behaviour that does not work yet in current builds.
+- A **Known issue** box marks behavior that does not work yet in current builds.
 
 !!! note "Quick links"
 
