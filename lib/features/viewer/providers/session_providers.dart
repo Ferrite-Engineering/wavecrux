@@ -36,6 +36,7 @@ import 'package:wavecrux/features/viewer/providers/waveform_source_provider.dart
 import 'package:wavecrux/features/workspace/providers/recent_lists.dart';
 import 'package:wavecrux/features/workspace/providers/workspace_provider.dart';
 import 'package:wavecrux/services/session/binding_paths.dart';
+import 'package:wavecrux/services/session/legacy_array_paths.dart';
 import 'package:wavecrux/services/session/session_extension_codec.dart';
 import 'package:wavecrux/services/session/session_service.dart';
 
@@ -375,9 +376,10 @@ class SessionNotifier extends _$SessionNotifier {
   /// `session.sourceFilePath` from the filesystem", which is every route but
   /// the web pack.
   Future<void> _restore(
-    SessionState session, {
+    SessionState loaded, {
     Future<void> Function()? openSource,
   }) async {
+    var session = loaded;
     // 0. Stash the loaded `extensions` map as the preserve-unknown base for
     // the next snapshot. Namespaces with no registered codec ride through a
     // load → save cycle untouched; registered codecs overlay fresh payloads.
@@ -406,6 +408,15 @@ class SessionNotifier extends _$SessionNotifier {
       await ref
           .read(waveformSourceProvider.notifier)
           .openFile(sourcePath, preserveDecoders: true);
+    }
+
+    // 2a. A session saved before array elements kept their own name stores
+    // them under wellen's split path (`top.\mem.[0]`); move every row,
+    // binding and annotation onto the path the opened file has now
+    // (`top.\mem[0]`) before anything resolves against it.
+    final opened = ref.read(waveformSourceProvider).value;
+    if (opened != null) {
+      session = LegacyArrayPaths.migrateFor(session, opened);
     }
 
     // 3. Restore the ordered signal list.

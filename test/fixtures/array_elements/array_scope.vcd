@@ -1,0 +1,17 @@
+$timescale 1ns $end
+$scope module top $end
+$var wire 1 # clk $end
+$scope module cam_dphy_dat $end
+$var wire 2 ! cam_dphy_dat[0] $end
+$var wire 2 " cam_dphy_dat[1] $end
+$upscope $end
+$upscope $end
+$enddefinitions $end
+#0
+b01 !
+b10 "
+0#
+#10
+b10 !
+b01 "
+1#

@@ -45,6 +45,13 @@ import 'package:wavecrux/domain/models/stage_workspace_state.dart';
 ///   and therefore live on the document proper rather than in `extensions`,
 ///   which is the Pro-overlay payload seam — a note written by an open-core
 ///   build must be readable by one.
+///
+/// Not a version bump: from 2.1 a VCD or FST array element is stored under
+/// the name the dump gives it (`top.\mem[0]`) where earlier builds wrote
+/// wellen's split path (`top.\mem.[0]`). The document shape is the same; an
+/// older session's paths are moved onto the new ones when it is restored
+/// against its file (`LegacyArrayPaths`), not here, because only the opened
+/// file can tell an old element path from a GHW array's, which keeps it.
 const _kCurrentVersion = 4;
 
 /// Serializes and deserializes [SessionState] to/from `.wavecrux` JSON files.

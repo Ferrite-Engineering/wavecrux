@@ -31,6 +31,7 @@ import 'package:wavecrux/domain/models/signal_change.dart';
 import 'package:wavecrux/domain/models/signal_filter.dart';
 import 'package:wavecrux/domain/models/timescale.dart';
 import 'package:wavecrux/domain/models/variable.dart';
+import 'package:wavecrux/services/waveform/array_element_names.dart';
 import 'package:wavecrux/services/waveform/compact_changes.dart';
 import 'package:wavecrux/services/waveform/display_changes.dart';
 
@@ -271,7 +272,13 @@ class WellenWasmProvider implements WaveformDataSource, CompactChangesSource {
     _fileFormatCache = _formatIntToString(handle.fileFormat());
     _timescale = _readTimescale(handle);
 
-    _rootScopes = _buildRootScopes(handle);
+    // wellen splits a VCD or FST array element's name at its index
+    // (`top.\mem.[0]`); give it back the name the dump uses, as the FFI
+    // provider does.
+    final built = _buildRootScopes(handle);
+    _rootScopes = appliesToFormat(_fileFormatCache)
+        ? nameArrayElements(built)
+        : built;
     _allVariables = _flattenVariables(_rootScopes);
     // The file-wide transition total is derived lazily from
     // _loadedSignals at query time. Earlier builds load+counted+

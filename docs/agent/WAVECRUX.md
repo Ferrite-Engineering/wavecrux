@@ -53,7 +53,9 @@ agent read the same document.
 Start with `info` (the timescale, the time range and the top of the
 hierarchy), then `search` to find the full path of each signal you need.
 Signal names in the other tools are full hierarchical paths, as `search`
-returns them.
+returns them. An array element keeps the name the dump gives it, index
+included: Icarus' escaped word is `top.\mem[0]`, and a Verilator element
+under its array's scope is `top.cam_dphy_dat.cam_dphy_dat[0]`.
 
 ## The five tools
 

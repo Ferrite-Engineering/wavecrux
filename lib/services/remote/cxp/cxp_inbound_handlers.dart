@@ -821,11 +821,15 @@ Variable? _resolveSignalLike(String path, List<Variable> allVars) {
   final sentSegments = _signalLikeScopeTail(path);
   Variable? best;
   var bestAgreement = -1;
+  // A Verilog escaped identifier keeps its `\` in the dump (`\mem[0]`) but
+  // not in a netlist's or editor's name for it (`mem[0]`).
+  final bareLeaf = _withoutEscape(leaf);
   for (final v in allVars) {
     final isLeafMatch =
         v.fullPath.endsWith(suffix) ||
         v.fullPath == leaf ||
-        v.signalRef == leaf;
+        v.signalRef == leaf ||
+        _withoutEscape(v.name) == bareLeaf;
     if (!isLeafMatch) continue;
     final agreement = _trailingAgreement(v.fullPath.split('.'), sentSegments);
     if (best == null ||
@@ -840,6 +844,10 @@ Variable? _resolveSignalLike(String path, List<Variable> allVars) {
   }
   return best;
 }
+
+/// [name] without the leading `\` of a Verilog escaped identifier.
+String _withoutEscape(String name) =>
+    name.startsWith(r'\') ? name.substring(1) : name;
 
 /// How many trailing segments [candidate] and [sent] share.
 ///

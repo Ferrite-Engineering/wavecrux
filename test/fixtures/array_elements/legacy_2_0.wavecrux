@@ -1,0 +1,69 @@
+{
+  "version": 4,
+  "sourceFilePath": "array_scope.vcd",
+  "signals": [
+    { "kind": "signal", "id": "row-clk", "ref": "70", "path": "top.clk", "name": "clk", "format": "binary", "height": 30.0 },
+    {
+      "kind": "group",
+      "name": "Lanes",
+      "collapsed": false,
+      "children": [
+        { "kind": "signal", "id": "row-dat0", "ref": "71", "path": "top.cam_dphy_dat.cam_dphy_dat.[0]", "name": "[0]", "format": "binary", "height": 30.0 },
+        { "kind": "signal", "id": "row-dat1", "ref": "72", "path": "top.cam_dphy_dat.cam_dphy_dat.[1]", "name": "lane one", "format": "binary", "height": 30.0 }
+      ]
+    }
+  ],
+  "cursor": { "primary": 10, "secondary": null },
+  "markers": {},
+  "view": { "ticksPerPixel": 0.1, "panOffsetTicks": 0.0 },
+  "panels": { "signalTree": true, "valueColumn": true, "transactionView": false, "stageView": false },
+  "translateFilters": {},
+  "stage": {
+    "activePanelId": "stagePanel_lanes",
+    "panels": [
+      {
+        "id": "stagePanel_lanes",
+        "name": "Lanes",
+        "instances": [
+          {
+            "id": "lanes_pipeline",
+            "widgetId": "pipeline",
+            "bindings": {
+              "clk": { "ref": "70", "path": "top.clk" },
+              "instruction": { "ref": "71", "path": "top.cam_dphy_dat.cam_dphy_dat.[0]" }
+            },
+            "x": 0.0,
+            "y": 0.0,
+            "width": 400.0,
+            "height": 300.0
+          }
+        ]
+      }
+    ]
+  },
+  "activeTheme": "wavecrux-dark",
+  "decoders": [
+    {
+      "decoderId": "uart",
+      "instanceNumber": 1,
+      "config": {
+        "bindings": { "rx": "72" },
+        "bindingPaths": { "rx": "top.cam_dphy_dat.cam_dphy_dat.[1]" },
+        "parameters": { "baud_rate": 1000000 }
+      }
+    }
+  ],
+  "annotations": [
+    {
+      "id": "note-dat0",
+      "shape": "callout",
+      "anchor": { "kind": "point", "time": 10, "rowId": "top.cam_dphy_dat.cam_dphy_dat.[0]" },
+      "text": "lane 0 steps to 10 here",
+      "author": "test",
+      "createdAt": "2026-12-01T09:00:00.000Z",
+      "labelDx": 30,
+      "labelDy": -46
+    }
+  ],
+  "extensions": {}
+}

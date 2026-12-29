@@ -144,6 +144,37 @@ void main() {
       expect(r.unmatchedSignalPaths, isEmpty);
     });
 
+    test('an array element keeps its index; only the bit range goes', () {
+      // GTKWave writes Icarus' escaped word `\mem[0]` (8 bits) as
+      // `top.\mem[0][7:0]`, and Verilator's `cam_dphy_dat[0]` (2 bits) under
+      // its scope as `top.cam_dphy_dat.cam_dphy_dat[0][1:0]`.
+      const gtkw = GtkwFile(
+        entries: [
+          GtkwSignalEntry(
+            path: r'top.\mem[0][7:0]',
+            format: DisplayFormat.hexadecimal,
+          ),
+          GtkwSignalEntry(
+            path: 'top.cam_dphy_dat.cam_dphy_dat[0][1:0]',
+            format: DisplayFormat.binary,
+          ),
+        ],
+      );
+      final r = _import(
+        gtkw,
+        variables: [
+          _mkVar('top', 'memory', ref: 'ref_memory'),
+          _mkVar('top', r'\mem[0]', ref: 'ref_mem0'),
+          _mkVar('top.cam_dphy_dat', 'cam_dphy_dat[0]', ref: 'ref_dat0'),
+        ],
+      );
+      expect(r.unmatchedSignalPaths, isEmpty);
+      expect(
+        r.sessionState.signalGroup.entries.map((e) => e.signalRef),
+        ['ref_mem0', 'ref_dat0'],
+      );
+    });
+
     test('unresolvable path goes to unmatchedSignalPaths', () {
       const gtkw = GtkwFile(
         entries: [

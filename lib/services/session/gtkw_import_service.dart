@@ -519,16 +519,26 @@ class GtkwImportService {
     Map<String, Variable> lowerLookup,
     Map<String, Variable> nameLookup,
   ) {
-    // Strip bit-range suffix: `top.data[7:0]` → `top.data`.
+    // Strip bit-range suffix: `top.data[7:0]` → `top.data`. An array element
+    // keeps its index in its name (`top.\mem[0]`, written `top.\mem[0][7:0]`),
+    // so the path as written and with only its last bracket group removed are
+    // tried first.
     final normalised = _stripBitRange(gtkwPath);
+    final candidates = <String>{
+      gtkwPath,
+      _stripLastBitRange(gtkwPath),
+      normalised,
+    };
 
-    // 1. Exact match.
-    final exact = exactLookup[normalised];
-    if (exact != null) return exact;
+    for (final candidate in candidates) {
+      // 1. Exact match.
+      final exact = exactLookup[candidate];
+      if (exact != null) return exact;
 
-    // 2. Case-insensitive full-path match.
-    final lower = lowerLookup[normalised.toLowerCase()];
-    if (lower != null) return lower;
+      // 2. Case-insensitive full-path match.
+      final lower = lowerLookup[candidate.toLowerCase()];
+      if (lower != null) return lower;
+    }
 
     // 3. Name-only suffix match (last dot-component).
     final lastDot = normalised.lastIndexOf('.');
@@ -547,6 +557,14 @@ class GtkwImportService {
   static String _stripBitRange(String path) {
     final bracketIdx = path.indexOf('[');
     return bracketIdx >= 0 ? path.substring(0, bracketIdx) : path;
+  }
+
+  /// Strips only a trailing `[...]` group: `top.\mem[0][7:0]` →
+  /// `top.\mem[0]`.
+  static String _stripLastBitRange(String path) {
+    if (!path.endsWith(']')) return path;
+    final bracketIdx = path.lastIndexOf('[');
+    return bracketIdx > 0 ? path.substring(0, bracketIdx) : path;
   }
 
   /// Recursively counts [SignalEntryKind.signal] rows in [entries].

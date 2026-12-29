@@ -30,6 +30,7 @@ import 'package:wavecrux/domain/models/timescale.dart';
 import 'package:wavecrux/domain/models/variable.dart';
 import 'package:wavecrux/native/bindings/wellen_ffi_bindings.dart';
 import 'package:wavecrux/native/wellen_ffi_library_io.dart';
+import 'package:wavecrux/services/waveform/array_element_names.dart';
 import 'package:wavecrux/services/waveform/compact_changes.dart';
 import 'package:wavecrux/services/waveform/display_changes.dart';
 import 'package:wavecrux/services/waveform/wellen_isolate_orchestrator.dart';
@@ -489,12 +490,18 @@ void _wellenWorkerEntry(SendPort mainPort) {
           handle = newHandle;
           currentEndTime = wffi.wellen_time_end(handle!);
 
-          final rootScopes = _buildRootScopes(wffi, handle!);
+          final formatInt = wffi.wellen_file_format(handle!);
+          final fileFormat = _formatIntToString(formatInt);
+          // wellen splits a VCD or FST array element's name at its index
+          // (`top.\mem.[0]`); give it back the name the dump uses.
+          final built = _buildRootScopes(wffi, handle!);
+          final rootScopes = appliesToFormat(fileFormat)
+              ? nameArrayElements(built)
+              : built;
           final timescale = _readTimescale(wffi, handle!);
           final date = _readCString(wffi.wellen_date(handle!));
           final version = _readCString(wffi.wellen_version(handle!));
 
-          final formatInt = wffi.wellen_file_format(handle!);
           mainPort.send({
             'id': id,
             'ok': true,
@@ -503,7 +510,7 @@ void _wellenWorkerEntry(SendPort mainPort) {
             'timescale': timescale,
             'date': date,
             'version': version,
-            'fileFormat': _formatIntToString(formatInt),
+            'fileFormat': fileFormat,
           });
 
         case 'loadSignal':
