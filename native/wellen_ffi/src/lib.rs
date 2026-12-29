@@ -300,7 +300,23 @@ fn find_time_table_idx(time_table: &[u64], target: u64) -> Option<u32> {
 
 // ── lifecycle ─────────────────────────────────────────────────────────────────
 
+/// The format of the file at `path`: what wellen recognises from the file's
+/// contents, and only when the contents say nothing (or the file cannot be
+/// read here) the extension. A dump renamed or mis-named still reports and
+/// is handled as what it is.
 fn detect_format(path: &str) -> i32 {
+    let by_content = std::fs::File::open(path)
+        .ok()
+        .map(|f| wellen::viewers::detect_file_format(&mut std::io::BufReader::new(f)));
+    match by_content {
+        Some(wellen::FileFormat::Vcd) => FORMAT_VCD,
+        Some(wellen::FileFormat::Fst) => FORMAT_FST,
+        Some(wellen::FileFormat::Ghw) => FORMAT_GHW,
+        _ => detect_format_by_extension(path),
+    }
+}
+
+fn detect_format_by_extension(path: &str) -> i32 {
     match path
         .rsplit('.')
         .next()
@@ -1406,7 +1422,7 @@ mod tests {
     }
 
     #[test]
-    fn test_file_format_unknown_extension() {
+    fn test_file_format_follows_content_not_extension() {
         // Write the same content but with an unrecognised extension.
         let content = b"$timescale 1ns $end\n\
             $scope module top $end\n\
@@ -1418,11 +1434,10 @@ mod tests {
         std::fs::write(&path, content).unwrap();
         let cpath = CString::new(path.to_str().unwrap()).unwrap();
         let h = wellen_open(cpath.as_ptr());
-        // wellen can still parse it, but the format should be unknown.
-        if !h.is_null() {
-            assert_eq!(wellen_file_format(h), FORMAT_UNKNOWN);
-            wellen_close(h);
-        }
+        // The contents are VCD, whatever the extension says.
+        assert!(!h.is_null());
+        assert_eq!(wellen_file_format(h), FORMAT_VCD);
+        wellen_close(h);
     }
 
     #[test]
@@ -1884,6 +1899,63 @@ mod fst_in_memory {
             "the memory estimate counts the file held in memory"
         );
 
+        wellen_close(h);
+        let _ = std::fs::remove_file(&dst);
+    }
+
+    fn copy_as(fixture: &str, name: &str) -> (std::path::PathBuf, CString) {
+        let tid = std::thread::current().id();
+        let dst = std::env::temp_dir()
+            .join(format!("wellen_ffi_{tid:?}_{name}").replace(['(', ')'], "_"));
+        std::fs::copy(fixture, &dst).expect("copy the fixture");
+        let c = CString::new(dst.to_str().unwrap()).unwrap();
+        (dst, c)
+    }
+
+    /// An FST fixture (written by an FST writer, so FST by construction)
+    /// named `.vcd` is an FST: reported as one and read through the
+    /// in-memory path, which the extension used to gate.
+    #[test]
+    fn fst_named_vcd_is_fst_and_held_in_memory() {
+        let (dst, c) = copy_as(FIXTURE, "renamed_fst.vcd");
+        let h = wellen_open(c.as_ptr());
+        assert!(!h.is_null(), "an FST named .vcd opens");
+        assert_eq!(wellen_file_format(h), FORMAT_FST);
+        let held = std::fs::metadata(FIXTURE).unwrap().len();
+        assert!(
+            wellen_memory_usage_bytes(h) >= held,
+            "the FST named .vcd is held in memory"
+        );
+        wellen_close(h);
+        let _ = std::fs::remove_file(&dst);
+    }
+
+    /// A VCD (ASCII text by construction) named `.fst` is a VCD.
+    #[test]
+    fn vcd_named_fst_is_vcd() {
+        let vcd = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../test/fixtures/vcd/scalar_basics.vcd"
+        );
+        let (dst, c) = copy_as(vcd, "renamed_vcd.fst");
+        let h = wellen_open(c.as_ptr());
+        assert!(!h.is_null(), "a VCD named .fst opens");
+        assert_eq!(wellen_file_format(h), FORMAT_VCD);
+        wellen_close(h);
+        let _ = std::fs::remove_file(&dst);
+    }
+
+    /// A GHW (written by GHDL) named `.vcd` is a GHW.
+    #[test]
+    fn ghw_named_vcd_is_ghw() {
+        let ghw = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../test/fixtures/ghw/vhdl_types.ghw"
+        );
+        let (dst, c) = copy_as(ghw, "renamed_ghw.vcd");
+        let h = wellen_open(c.as_ptr());
+        assert!(!h.is_null(), "a GHW named .vcd opens");
+        assert_eq!(wellen_file_format(h), FORMAT_GHW);
         wellen_close(h);
         let _ = std::fs::remove_file(&dst);
     }

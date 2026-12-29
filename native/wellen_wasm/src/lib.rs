@@ -83,22 +83,22 @@ fn detect_format(filename: &str) -> i32 {
     }
 }
 
+/// What wellen recognises from the bytes themselves.
 fn detect_format_from_bytes(bytes: &[u8]) -> i32 {
-    // Magic-byte detection for the binary formats; VCD is ASCII text, so the
-    // fallback handles it.
-    if bytes.len() >= 8 && &bytes[0..1] == b"\xf2" {
-        // FST starts with 0xf2 0xff 0xee... (block-type byte 0xf2).
-        return FORMAT_FST;
+    match wellen::viewers::detect_file_format(&mut Cursor::new(bytes)) {
+        wellen::FileFormat::Vcd => FORMAT_VCD,
+        wellen::FileFormat::Fst => FORMAT_FST,
+        wellen::FileFormat::Ghw => FORMAT_GHW,
+        _ => FORMAT_UNKNOWN,
     }
-    if bytes.len() >= 4 && &bytes[0..4] == b"GHDL" {
-        // GHW header begins with "GHDL".
-        return FORMAT_GHW;
+}
+
+/// The contents decide; the extension is used only when they say nothing.
+fn resolve_format(filename: &str, bytes: &[u8]) -> i32 {
+    match detect_format_from_bytes(bytes) {
+        FORMAT_UNKNOWN => detect_format(filename),
+        by_content => by_content,
     }
-    // VCD starts with text — usually $date or $timescale or $version.
-    if bytes.len() >= 8 && (bytes.starts_with(b"$") || bytes.starts_with(b"\n$")) {
-        return FORMAT_VCD;
-    }
-    FORMAT_UNKNOWN
 }
 
 fn scope_type_to_int(st: ScopeType) -> i32 {
@@ -225,21 +225,16 @@ where
 impl WellenWasm {
     /// Open a waveform from a byte buffer.
     ///
-    /// `filename` is the user-visible filename (used for extension-based
-    /// format detection); the file contents come from `bytes`. Returns a
+    /// `filename` is the user-visible filename (used for format detection
+    /// only when the contents are not recognised); the file contents come
+    /// from `bytes`. Returns a
     /// `WellenWasm` handle that must be `.free()`d by the JS caller.
     #[wasm_bindgen(constructor)]
     pub fn new(filename: &str, bytes: &[u8]) -> Result<WellenWasm, JsValue> {
         let filename_owned = filename.to_string();
         let bytes_owned = bytes.to_vec();
         run_guarded(move || {
-            let format_by_ext = detect_format(&filename_owned);
-            let format_by_magic = detect_format_from_bytes(&bytes_owned);
-            let file_format = if format_by_ext != FORMAT_UNKNOWN {
-                format_by_ext
-            } else {
-                format_by_magic
-            };
+            let file_format = resolve_format(&filename_owned, &bytes_owned);
 
             // wellen's read_from_reader needs BufRead + Seek + Send + Sync + 'static.
             // Cursor<Vec<u8>> satisfies all of these.
@@ -704,23 +699,32 @@ mod tests {
         assert_eq!(detect_format("dump.fsdb"), FORMAT_UNKNOWN);
     }
 
+    // Fixtures made by the tools that own each format (see test/fixtures).
+    const VCD_BYTES: &[u8] = include_bytes!("../../../test/fixtures/vcd/scalar_basics.vcd");
+    const FST_BYTES: &[u8] = include_bytes!("../../../test/fixtures/fst/scalar_basics.fst");
+
     #[test]
-    fn detect_format_by_magic_bytes() {
-        // VCD begins with `$date` / `$timescale` / `$comment` etc.
-        let vcd = b"$date Today $end\n$timescale 1ns $end\n";
-        assert_eq!(detect_format_from_bytes(vcd), FORMAT_VCD);
+    fn detect_format_by_content() {
+        assert_eq!(detect_format_from_bytes(VCD_BYTES), FORMAT_VCD);
+        assert_eq!(detect_format_from_bytes(FST_BYTES), FORMAT_FST);
 
-        // FST first byte 0xf2 marks the block-type header.
-        let fst = [0xf2u8, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00];
-        assert_eq!(detect_format_from_bytes(&fst), FORMAT_FST);
-
-        // GHW header begins with "GHDL".
-        let ghw = b"GHDLWAVE_HEADER";
-        assert_eq!(detect_format_from_bytes(ghw), FORMAT_GHW);
-
-        // Random bytes — unknown.
+        // Random bytes: unknown.
         let garbage = b"\xab\xcd\xef\x12\x34\x56\x78\x9a";
         assert_eq!(detect_format_from_bytes(garbage), FORMAT_UNKNOWN);
+    }
+
+    #[test]
+    fn content_wins_over_a_misleading_extension() {
+        assert_eq!(resolve_format("dump.vcd", FST_BYTES), FORMAT_FST);
+        assert_eq!(resolve_format("dump.fst", VCD_BYTES), FORMAT_VCD);
+        assert_eq!(resolve_format("dump.dat", FST_BYTES), FORMAT_FST);
+    }
+
+    #[test]
+    fn extension_is_the_fallback_when_content_says_nothing() {
+        let garbage = b"\xab\xcd\xef\x12\x34\x56\x78\x9a";
+        assert_eq!(resolve_format("dump.ghw", garbage), FORMAT_GHW);
+        assert_eq!(resolve_format("dump.bin", garbage), FORMAT_UNKNOWN);
     }
 
     #[test]
