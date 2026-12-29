@@ -298,7 +298,8 @@ class UnknownSignal {
     required this.since,
   });
 
-  /// The signal: the first of its aliases in hierarchy order.
+  /// The signal under one of its names: an aliased signal has one
+  /// [UnknownSignal] per name, each under its own scope.
   final Variable variable;
 
   /// Its value, in the form `values` gives it; `x` when nothing was recorded
@@ -325,11 +326,13 @@ class UnknownsAnswer {
   /// The tick asked about.
   final int time;
 
-  /// How many signals matched, before the limit. When the walk stopped early
-  /// ([complete] false), how many matched among the signals read.
+  /// How many names matched, before the limit (an aliased signal counts once
+  /// per name). When the walk stopped early ([complete] false), how many
+  /// matched among the signals read.
   final int total;
 
-  /// How many signals were read.
+  /// How many signals (distinct signal references) were read, which is what
+  /// the scan budget counts; never more than the names under the scopes.
   final int scanned;
 
   /// Whether every signal under the scopes was read. False when the walk
@@ -383,12 +386,15 @@ int? _since(WaveformDataSource source, String signalRef, int time) {
 ///
 /// Scopes are walked in hierarchy order and signals sorted by path within
 /// each; a signal with several names (aliases, which share a signal
-/// reference) is listed once, under the first of them. Events are skipped:
-/// they carry no value to be unknown. Each signal is loaded to be read, and
-/// unloaded again unless it was loaded before.
+/// reference) is listed under each of them, in its own scope, with the one
+/// value and `since` they share, and [UnknownsAnswer.total] counts names.
+/// Events are skipped: they carry no value to be unknown. Each signal is
+/// loaded to be read once, and unloaded again unless it was loaded before.
 ///
 /// The walk stops, with [UnknownsAnswer.complete] false, after [scanBudget]
-/// signals, or as soon as [isCancelled] says so: every signal is a load from
+/// signal references read (a second name of one costs nothing, so the budget
+/// counts signals read while the list and total count names), or as soon as
+/// [isCancelled] says so: every signal is a load from
 /// the file, and an MCP server answers one call at a time, so a walk over a
 /// whole SoC dump that nobody is waiting for any more blocks every call
 /// after it.
@@ -401,8 +407,13 @@ Future<UnknownsAnswer> unknownsAt(
   int? scanBudget,
   bool Function()? isCancelled,
 }) async {
-  final seen = <String>{};
+  // What was read for each signal reference: its value at [time] (null when
+  // nothing was recorded) and, once an alias needed it, the tick it took it.
+  final read = <String, ({String? value, int? since, bool hasSince})>{};
   final matches = <UnknownSignal>[];
+  // The budget counts signal references read (one load each), not names: a
+  // second name of a signal already read costs nothing. The list and
+  // [UnknownsAnswer.total] count names.
   var scanned = 0;
   var stopped = false;
   Future<void> walk(Scope scope) async {
@@ -412,31 +423,46 @@ Future<UnknownsAnswer> unknownsAt(
       if (v.varType == VarType.event || v.varType == VarType.eventParameter) {
         continue;
       }
-      if (seen.contains(v.signalRef)) continue;
-      if ((scanBudget != null && scanned >= scanBudget) ||
-          (isCancelled?.call() ?? false)) {
-        stopped = true;
-        return;
-      }
-      seen.add(v.signalRef);
-      scanned++;
-      final wasLoaded = source.isSignalLoaded(v.signalRef);
-      if (!wasLoaded) await source.loadSignal(v.signalRef);
-      try {
-        final value = source.valueAt(v.signalRef, time);
-        if (value == null) {
-          matches.add(UnknownSignal(variable: v, value: 'x', since: null));
-        } else if (isUnknown(v, value)) {
-          matches.add(
-            UnknownSignal(
-              variable: v,
-              value: value,
-              since: _since(source, v.signalRef, time),
-            ),
-          );
+      var cached = read[v.signalRef];
+      if (cached == null) {
+        if ((scanBudget != null && scanned >= scanBudget) ||
+            (isCancelled?.call() ?? false)) {
+          stopped = true;
+          return;
         }
-      } finally {
-        if (!wasLoaded) await source.unloadSignal(v.signalRef);
+        scanned++;
+        final wasLoaded = source.isSignalLoaded(v.signalRef);
+        if (!wasLoaded) await source.loadSignal(v.signalRef);
+        try {
+          final value = source.valueAt(v.signalRef, time);
+          final hasSince = value != null && isUnknown(v, value);
+          cached = (
+            value: value,
+            since: hasSince ? _since(source, v.signalRef, time) : null,
+            hasSince: hasSince,
+          );
+          read[v.signalRef] = cached;
+        } finally {
+          if (!wasLoaded) await source.unloadSignal(v.signalRef);
+        }
+      }
+      final value = cached.value;
+      if (value == null) {
+        matches.add(UnknownSignal(variable: v, value: 'x', since: null));
+      } else if (isUnknown(v, value)) {
+        var since = cached.since;
+        if (!cached.hasSince) {
+          // An alias that is unknown where the name read first was not (a
+          // variable type that differs between the names): read its since.
+          final wasLoaded = source.isSignalLoaded(v.signalRef);
+          if (!wasLoaded) await source.loadSignal(v.signalRef);
+          try {
+            since = _since(source, v.signalRef, time);
+          } finally {
+            if (!wasLoaded) await source.unloadSignal(v.signalRef);
+          }
+        }
+        matches.add(UnknownSignal(variable: v, value: value, since: since));
       }
     }
     for (final child in scope.childScopes) {

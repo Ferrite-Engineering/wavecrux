@@ -76,8 +76,11 @@ with no reset on a feedback loop stays `x` for ever in a 4-state simulator.
 A signal is listed when any bit is `x` or `z` (so a bus that is partly known
 is listed), when it is VHDL's `U` or `W`, and when nothing was recorded for it
 by then (`value` `"x"`, `since` null). A real or string variable is listed
-only in that last case, and an event never. A signal with several names is
-listed once, under the first in hierarchy order. `unknowns` names the signals
+only in that last case, and an event never. A signal with several names (an
+alias, such as a port and the net wired to it) is listed under each name, in
+its own scope, with the same value and `since`; `total` counts names. One call
+reads at most 50,000 signals, and a second name of a signal already read does
+not count against that. `unknowns` names the signals
 and cites them; it does not trace an `x` back to what drove it, which needs
 the netlist (NetCrux).
 

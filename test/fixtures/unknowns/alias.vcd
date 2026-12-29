@@ -1,0 +1,12 @@
+$timescale 1ns $end
+$scope module top $end
+$var wire 1 ! a $end
+$scope module u $end
+$var wire 1 ! b $end
+$upscope $end
+$upscope $end
+$enddefinitions $end
+#0
+x!
+#10
+1!

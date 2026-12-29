@@ -87,6 +87,11 @@ const Map<String, (String, int?)> _at30 = <String, (String, int?)>{
   'tb.parity': ('x', 0),
   'tb.u_core.mixed': ('xx01', 25),
   'tb.u_core.never': ('xxxxxxxx', 0),
+  // The aliases: `spare_in` shares `floating`'s identifier (`!`) and
+  // `u_core.parity` shares `parity`'s (`"`), so each is listed under its own
+  // name with the value and since of the signal it names.
+  'tb.u_core.parity': ('x', 0),
+  'tb.u_core.spare_in': ('z', 0),
 };
 
 /// How [command]'s answer at tick 30 differs from the dump's own lines;
@@ -143,7 +148,7 @@ void main() {
         expect(problems, <String>[
           'tb.mixed is not listed',
           'tb.u_core.mixed is not listed',
-          'total 4',
+          'total 6',
         ]);
       },
     );
@@ -173,16 +178,93 @@ void main() {
     });
 
     test(
-      'aliases appear once, under the first name in hierarchy order',
+      'an aliased signal is listed under every name, with one value',
       () async {
         final (doc, _) = await _run(<String>[_dump, '--at', '30']);
         final listed = _listed(doc);
-        expect(listed.containsKey('tb.parity'), isTrue);
-        expect(listed.containsKey('tb.u_core.parity'), isFalse);
-        expect(listed.containsKey('tb.floating'), isTrue);
-        expect(listed.containsKey('tb.u_core.spare_in'), isFalse);
+        expect(listed['tb.parity'], ('x', 0));
+        expect(listed['tb.u_core.parity'], ('x', 0));
+        expect(listed['tb.floating'], ('z', 0));
+        expect(listed['tb.u_core.spare_in'], ('z', 0));
       },
     );
+
+    test('alias.vcd: one identifier under two names is two unknowns', () async {
+      final alias = p.absolute('test', 'fixtures', 'unknowns', 'alias.vcd');
+      final (doc, _) = await _run(<String>[alias, '--at', '0']);
+      // The dump's own lines: `!` is declared as top.a and top.u.b, and
+      // `x!` at #0 makes both unknown since tick 0.
+      expect(_listed(doc), <String, (String, int?)>{
+        'top.a': ('x', 0),
+        'top.u.b': ('x', 0),
+      });
+      final body = doc['body']! as Map<String, Object?>;
+      expect(body['total'], 2);
+      expect(body['truncated'], isFalse);
+      final cli = WaveCruxCli(telemetry: () => null);
+      final out = StringBuffer();
+      await cli.run(
+        <String>['unknowns', alias, '--at', '0'],
+        out: out,
+        err: StringBuffer(),
+      );
+      expect(out.toString().split('\n'), <String>[
+        'top',
+        '  top.a  x  since tick 0',
+        'top.u',
+        '  top.u.b  x  since tick 0',
+        '2 unknown at tick 0',
+        '',
+      ]);
+      // The scoped query is as it was.
+      final (scoped, _) = await _run(<String>[
+        alias,
+        '--at',
+        '0',
+        '--scope',
+        'top.u',
+      ]);
+      expect(_listed(scoped), <String, (String, int?)>{'top.u.b': ('x', 0)});
+    });
+
+    test('the scan budget counts signals read, the answer counts names', () {
+      final a = testVariable('a', '0', 'top');
+      final b = testVariable('b', '0', 'top.u');
+      final c = testVariable('c', '1', 'top');
+      final source = FakeWaveformDataSource(
+        scopes: <Scope>[
+          testScope(
+            'top',
+            'top',
+            <Variable>[a, c],
+            children: <Scope>[
+              testScope('u', 'top.u', <Variable>[b]),
+            ],
+          ),
+        ],
+        signals: <String, List<SignalChange>>{
+          for (final ref in <String>['0', '1'])
+            ref: const <SignalChange>[SignalChange(time: 0, value: 'x')],
+        },
+      );
+      return unknownsAt(
+        source,
+        source.rootScopes,
+        time: 5,
+        limit: 10,
+        scanBudget: 2,
+      ).then((answer) {
+        // Two signals read, within the budget of 2; three names listed.
+        expect(answer.complete, isTrue);
+        expect(answer.scanned, 2);
+        expect(answer.total, 3);
+        expect(answer.returned.map((u) => u.variable.fullPath), <String>[
+          'top.a',
+          'top.c',
+          'top.u.b',
+        ]);
+      });
+    });
 
     test(
       '--scope lists that scope and below, aliases there included',
@@ -240,7 +322,7 @@ void main() {
         ]);
         final body = doc['body']! as Map<String, Object?>;
         expect(_listed(doc).keys, <String>['tb.floating', 'tb.mixed']);
-        expect(body['total'], 6);
+        expect(body['total'], 8);
         expect(body['truncated'], isTrue);
         expect(body['scopes']! as List<Object?>, hasLength(1));
       },
@@ -294,7 +376,7 @@ void main() {
       expect(out.toString().split('\n'), <String>[
         'tb',
         '  tb.floating  z  since tick 0',
-        '1 of 6 unknown at tick 30; narrow with --scope or raise --limit',
+        '1 of 8 unknown at tick 30; narrow with --scope or raise --limit',
         '',
       ]);
     });

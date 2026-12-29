@@ -44,7 +44,12 @@ output:
   `#12`; both `mixed` change to `xx01` at `#25`. At tick 30 the unknown
   signals are therefore `tb.floating` (`z` since 0), `tb.mixed` (`xx01`
   since 25), `tb.never` (`xxxxxxxx` since 0), `tb.parity` (`x` since 0),
-  `tb.u_core.mixed` and `tb.u_core.never`: six.
+  `tb.u_core.mixed` and `tb.u_core.never`, and the two names that share an
+  identifier with a listed one, `tb.u_core.parity` (`x` since 0) and
+  `tb.u_core.spare_in` (`z` since 0): eight names, six signals.
+- `alias.vcd`: written by hand, verbatim from the report that asked for
+  aliases to be listed. `!` is declared as `top.a` and `top.u.b`, and `x!` at
+  `#0` makes both unknown since tick 0: two names at tick 0.
 - `no_reset_loop_late.vcd`: `$dumpvars` runs at `#20`, so before tick 20
   nothing is recorded for any signal but the parameter, whose value Icarus
   writes in a `$dumpall` before the first time stamp.
