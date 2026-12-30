@@ -28,8 +28,9 @@ import 'package:wavecrux/shared/widgets/glowing_app_icon.dart';
 /// Composes WaveCrux's product-specific empty-canvas content (waves header,
 /// open/new-tab actions, recent files / workspaces, web drop-zone, phone
 /// "other tabs from last session") into the cross-suite
-/// [`crux.EmptyCanvasState`] shell (`useCard: false`), so the shared scroll +
-/// width-constraint chrome is reused while WaveCrux owns the body composition.
+/// [`crux.EmptyCanvasState`] shell, which wraps the body in a [Card] as
+/// NetCrux, LintCrux and SimCrux do, so the shared scroll + width-constraint
+/// chrome is reused while WaveCrux owns the body composition.
 ///
 /// It is *not* a route or scaffold — `ViewerScreen` keeps the toolbar, menu
 /// bar, status bar, and command palette rendered around this widget so
@@ -85,7 +86,6 @@ class WaveCruxEmptyCanvas extends ConsumerWidget {
         // The shared canvas names itself after `title`, which WaveCrux
         // replaces with its own header, so the region name is passed here.
         semanticLabel: L10N.of(context).emptyCanvasTitle,
-        useCard: false,
         maxContentWidth: isPhone ? double.infinity : 560,
         children: [
           const _Header(),
