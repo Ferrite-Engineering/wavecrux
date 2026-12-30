@@ -33,7 +33,6 @@ class WaveCruxInspectorPanel extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = L10N.of(context);
     final theme = Theme.of(context);
-    final pro = ref.watch(proInspectorSectionsProvider);
     // The headings name decoders and rows by their current values, and a
     // decoder or row that is gone shows the empty state.
     final rows = ref.watch(signalGroupsProvider).entries;
@@ -87,7 +86,6 @@ class WaveCruxInspectorPanel extends ConsumerWidget {
                   hasStates: hasFsmStates,
                 )
               : null,
-          ...pro,
         ],
       ),
     );

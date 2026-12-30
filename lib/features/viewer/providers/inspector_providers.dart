@@ -441,11 +441,3 @@ class FsmKnownStateIdsNotifier extends Notifier<Map<String, List<String>>> {
   /// Forgets every signal's ids; a new file was loaded.
   void clear() => state = const <String, List<String>>{};
 }
-
-/// The Pro overlay's Inspector sections, after open core's own. Empty in
-/// open core; the overlay overrides it in its override list.
-final proInspectorSectionsProvider =
-    Provider<List<CruxInspectorSectionBuilder<WaveCruxInspectable>>>(
-      (_) => const <CruxInspectorSectionBuilder<WaveCruxInspectable>>[],
-      name: 'proInspectorSectionsProvider',
-    );
