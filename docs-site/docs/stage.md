@@ -36,6 +36,12 @@ For a full dashboard with a virtual board, follow the cookbook recipe [Build a l
 
     From 2.1, when another waveform is loaded into a tab that already shows one (for example by a script over WCP), the tab keeps its Stage panels and widgets. Each binding follows its signal's hierarchical path, so a pin bound to `top.cpu.valid` is bound to `top.cpu.valid` in the new file, even when the new file lists its signals in another order. A pin whose signal the new file does not have is left unbound, and a banner above the waveform names the missing paths. The pin binds again as soon as you load a file that has that signal. **File → Open File…** always opens a new tab, which starts with an empty Stage.
 
+### Loading, progress and Cancel { #loading-and-cancel }
+
+On a large waveform a widget's signals can take a while to load. Until they have, the widget shows **Loading signals: 2 of 5** with a progress bar and a **Cancel** button. **Cancel** stops those loads and frees what they had read; the widget then shows **Signal loading canceled** with **Retry**, which starts them again. A widget that has to work through the trace up to the cursor before it can draw (the Pro framebuffer replays every pixel clock from the start) shows **Preparing the widget** with a percentage, the same **Cancel**, and **Retry** to carry on from where it stopped. The rest of the window, and every other tab, stays responsive meanwhile. Both buttons are reachable with ++tab++, and a screen reader announces each change.
+
+Closing a tab stops everything it was loading or preparing and frees its memory, so a heavy file never slows down the tabs you open after it.
+
 ## Playing the Stage { #playback }
 
 Scrubbing the cursor by hand is fine for picking apart a single event, but when you want to *watch* a design run (an FSM walk its states, a frame paint, a gauge sweep) let WaveCrux drive the cursor for you. The Stage has a built-in **playback transport** (play/pause, speed, loop, and follow controls in the Stage tab's strip (not the main toolbar)) that advances the primary cursor through time at a steady rate, so every signal-bound widget animates together. Because it is the ordinary cursor that moves, the waveform canvas, the value column, and the Stage all stay in lock-step: playback is not a separate mode, just an automatic scrub.
