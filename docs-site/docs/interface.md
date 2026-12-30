@@ -103,6 +103,10 @@ Three deeper diagnostics surfaces are available on tablet and desktop, and are h
 | App Diagnostics dialog | **Memory**, **Frame Stats**, a **Per-Tab Memory Breakdown**, and a live [Logs](#logs) view for the whole app, with **Copy Full Diagnostics Report**. | ++cmd+shift+m++ / ++ctrl+shift+m++ (**Tools → App Diagnostics…**) |
 | Pane Render Stats popover | Render statistics for a single pane: paint, layout and per-layer times, visible transitions, line segments, canvas size. | The **i** icon in a pane's tab bar, or **Pane Render Stats** in the command palette (no default shortcut) |
 
+!!! note
+
+    In a release build these three surfaces are off until you turn on **Settings → General → Enable diagnostics**; the switch is off by default and is not shown in debug or profile builds, where the surfaces are always available. While it is off, the menu and command palette entries are unavailable, and a keyboard shortcut for one of them tells you to enable diagnostics in Settings. Turning the switch off closes a drawer or dialog that is open.
+
 !!! tip
 
     **Copy Full Diagnostics Report** in the App Diagnostics dialog puts a complete memory and frame-stats snapshot on your clipboard: the fastest way to attach hard numbers to a bug report. **Tools → Copy Diagnostics Report** (also in the command palette) copies the same report without opening the dialog; its frame-stats section is empty, because frame timings are only sampled while the dialog is open.
