@@ -1222,7 +1222,7 @@ Other fixture families live beside them: `analog/`, `cocotb/`, `decoder_plugins/
 
 **Layer 2 — Known-answer tests.** Of the `.expected.json` companions, `scalar_basics` and `deep_hierarchy` are hand-authored ground truth; the others are the FFI snapshots of Layer 1. See `integration_test/PENDING.md` for what is still outstanding.
 
-**Layer 3 — GTKWave reference comparison.** `tool/gtkwave_reference_compare.sh` uses GTKWave's `fst2vcd` to re-read each committed FST mirror and diffs the signal declarations (name + width) against the hand-crafted VCD, reporting value-change counts for information only. It runs as a non-blocking CI job on Linux, where GTKWave is installed.
+**Layer 3 — GTKWave reference comparison.** `tool/gtkwave_reference_compare.sh` uses GTKWave's `fst2vcd` to re-read each committed FST mirror and diffs the signal declarations (name + width) against the hand-crafted VCD, reporting value-change counts for information only. It runs as a blocking CI job on Linux, where GTKWave is installed (promoted from non-blocking on 2026-12-29 after 17 consecutive green runs).
 
 **Layer 4 — Round-trip tests.** The VCD writer is validated by parse → export → re-parse on a known fixture (`test/services/vcd_writer/vcd_writer_service_test.dart`); the synthetic generator's output is checked for deterministic content.
 

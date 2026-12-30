@@ -823,16 +823,16 @@ jobs:
   # ─────────────────────────────────────────────────────────────────────────────
   # GTKWave reference comparison (ARCHITECTURE.md §8.9, Layer 3) — cross-check
   # the committed FST mirrors against an independent reader from the GTKWave
-  # family (fst2vcd). NON-BLOCKING: continue-on-error so a discrepancy surfaces
-  # as a warning while it is investigated, then promote to blocking once the
-  # signal is trusted. Linux-only (GTKWave is apt-installable there).
+  # family (fst2vcd). BLOCKING: a discrepancy fails CI. It was promoted from
+  # non-blocking on 2026-12-29 after the job passed every run from 2026-12-13
+  # to 2026-12-29 (17 consecutive runs, no failed step), so the signal is
+  # trusted. Linux-only (GTKWave is apt-installable there).
   # ─────────────────────────────────────────────────────────────────────────────
   gtkwave-reference:
-    name: GTKWave reference comparison (non-blocking)
+    name: GTKWave reference comparison
     runs-on: ubuntu-latest
     # Cost guardrail: no job may run unbounded (max observed suite-wide is 29 min).
     timeout-minutes: 45
-    continue-on-error: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 

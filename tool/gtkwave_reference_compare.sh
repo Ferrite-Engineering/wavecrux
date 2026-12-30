@@ -13,9 +13,8 @@
 # look. Value-change counts are reported as information only (formatting and
 # coalescing legitimately differ between writers).
 #
-# Designed to run as a NON-BLOCKING CI job (continue-on-error) on a Linux
-# runner where GTKWave is installable, per the §8.9 Layer-3 plan. Promote to
-# blocking once the signal is trusted. Requires GTKWave's `fst2vcd`.
+# Runs as a blocking CI job on a Linux runner where GTKWave is installable,
+# per the §8.9 Layer-3 plan. Requires GTKWave's `fst2vcd`.
 #
 #   tool/gtkwave_reference_compare.sh
 #
@@ -103,6 +102,6 @@ for vcd in "$vcd_dir"/*.vcd; do
 done
 
 if [ "$status" -ne 0 ]; then
-  echo "── reference comparison found discrepancies (non-blocking) ──"
+  echo "── reference comparison found discrepancies ──"
 fi
 exit "$status"
