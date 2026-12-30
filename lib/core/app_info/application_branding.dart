@@ -23,12 +23,14 @@ final class ApplicationBranding {
   /// `"Ferrite Engineering"`.
   final String companyName;
 
-  /// Asset path for the horizontal logo PNG, e.g.
-  /// `"assets/branding/ferrite_engineering_logo.png"`.
+  /// Asset-bundle key of the horizontal logo PNG, package-qualified so it
+  /// resolves in any app that bundles it, e.g.
+  /// `"packages/wavecrux/assets/branding/ferrite_engineering_logo.png"`.
   final String logoAsset;
 
-  /// Asset path for the square logo PNG used as a compact icon, e.g.
-  /// `"assets/branding/ferrite_engineering_logo_square.png"`.
+  /// Asset-bundle key of the square logo PNG the About banner shows, e.g.
+  /// `kCruxFerriteSquareLogoAsset` from `crux_about_dialog`. Passed to the
+  /// banner as is.
   final String logoSquareAsset;
 
   /// Four-digit copyright year string, e.g. `"2025"`.

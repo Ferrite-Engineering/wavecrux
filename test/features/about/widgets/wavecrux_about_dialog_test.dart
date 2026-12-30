@@ -1,6 +1,8 @@
 // Copyright 2026 Ferrite Engineering LLC
 // SPDX-License-Identifier: Apache-2.0
 
+import 'package:crux_about_dialog/crux_about_dialog.dart'
+    show kCruxFerriteSquareLogoAsset;
 import 'package:crux_license/crux_license.dart';
 import 'package:crux_material/crux_material.dart';
 import 'package:crux_updates/crux_updates.dart';
@@ -40,10 +42,12 @@ const _stubBuildInfo = ApplicationBuildInfo(
   dartVersion: '3.7.0',
 );
 
+// Real asset keys, so no test here leans on the banner's errorBuilder hiding a
+// missing logo (crux-shared#102).
 const _stubBranding = ApplicationBranding(
   companyName: 'Ferrite Engineering',
-  logoAsset: 'assets/branding/ferrite_engineering_logo.png',
-  logoSquareAsset: 'assets/branding/ferrite_engineering_logo_square.png',
+  logoAsset: 'packages/wavecrux/assets/branding/ferrite_engineering_logo.png',
+  logoSquareAsset: kCruxFerriteSquareLogoAsset,
   copyrightYear: '2025',
   websiteUrl: 'https://ferriteengineering.com',
 );
@@ -173,6 +177,24 @@ void main() {
       await tester.pumpWidget(_buildApp());
       await _openDialog(tester);
       expect(find.text('Ferrite Engineering'), findsWidgets);
+    });
+
+    testWidgets('the banner gets the branding square logo key as is', (
+      tester,
+    ) async {
+      // crux-shared#102: the banner must receive exactly the key the branding
+      // provider holds (one that loads; see about_logo_asset_test.dart), not
+      // a re-prefixed copy of it.
+      await tester.pumpWidget(_buildApp());
+      await _openDialog(tester);
+      final logo = find.byWidgetPredicate(
+        (widget) =>
+            widget is Image &&
+            widget.image is AssetImage &&
+            (widget.image as AssetImage).assetName ==
+                _stubBranding.logoSquareAsset,
+      );
+      expect(logo, findsOneWidget);
     });
   });
 
