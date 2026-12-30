@@ -3826,7 +3826,7 @@
     "placeholders": {
       "name": {
         "type": "String",
-        "example": "AN[0]"
+        "example": "HEX0"
       }
     }
   },

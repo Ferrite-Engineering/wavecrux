@@ -23,6 +23,13 @@
 // equal share). There is no fixed default window: a window in ticks would
 // mean different things in different timescales.
 //
+// X or Z on the anodes makes a digit unknown only when it could hide the
+// digit's own anode being active alone (its own bit X/Z, or its own bit
+// active and another bit X/Z with none active) and that X/Z state ended
+// within one scan period of the cursor, measured from the anode states
+// between it and the cursor. So the X a simulator dumps before reset, or X
+// on another digit's anode bit, leaves a digit that is not enabled dark.
+//
 // The search walks back from the cursor one change at a time, each step a
 // binary search on the loaded change list, and gives up (dark) after
 // [kMuxMaxWalk] changes, so a frame costs O(log n) whatever the trace length.
@@ -230,15 +237,23 @@ MuxDigit resolveMultiplexedDigit({
   final activeChar = activeLow ? '0' : '1';
   final inactiveChar = activeLow ? '1' : '0';
 
+  // Whether this digit's anode is the only active one. A digit whose own
+  // bit is known inactive is `other` whatever the rest hold; X or Z makes
+  // it `unknown` only when it decides the answer: on its own bit, or on
+  // another bit while its own is active and no other bit is.
   _Anodes classify(String raw) {
     final bits = anodes.bitsOf(raw);
-    var result = _Anodes.alone;
+    final own = bits[width - 1 - bit];
+    if (own == inactiveChar) return _Anodes.other;
+    if (own != activeChar) return _Anodes.unknown;
+    var otherUnknown = false;
     for (var j = 0; j < width; j++) {
+      if (j == bit) continue;
       final c = bits[width - 1 - j];
-      if (c != activeChar && c != inactiveChar) return _Anodes.unknown;
-      if ((c == activeChar) != (j == bit)) result = _Anodes.other;
+      if (c == activeChar) return _Anodes.other;
+      if (c != inactiveChar) otherUnknown = true;
     }
-    return result;
+    return otherUnknown ? _Anodes.unknown : _Anodes.alone;
   }
 
   final history = anodes.history;
@@ -247,15 +262,25 @@ MuxDigit resolveMultiplexedDigit({
 
   // Walk back from the cursor to the most recent change after which this
   // digit's anode alone was active. Every change crossed on the way lies
-  // between that interval and the cursor, so an X among them makes the
-  // digit unknown.
+  // between that interval and the cursor. An undecidable (X/Z) state among
+  // them could hide this digit's anode being active alone: the digit is
+  // unknown if that state ended within one scan period of the cursor, else
+  // dark (any interval before it ended even earlier).
+  final timing = _ScanTiming(width, activeChar, anodes.bitsOf);
   var current = atCursor;
   int? intervalEnd; // null: the interval is still running at the cursor
   var steps = 0;
   while (true) {
     final cls = classify(current.value);
-    if (cls == _Anodes.unknown) return const MuxDigit.unknown();
     if (cls == _Anodes.alone) break;
+    if (cls == _Anodes.unknown) {
+      if (intervalEnd == null) return const MuxDigit.unknown();
+      final period = timing.periodBefore(current.time, intervalEnd);
+      return cursor - intervalEnd > period
+          ? const MuxDigit.dark()
+          : const MuxDigit.unknown();
+    }
+    timing.cross(current, intervalEnd);
     if (++steps > kMuxMaxWalk) return const MuxDigit.dark();
     final previous = history.before(current.time);
     if (previous == null) return const MuxDigit.dark();
@@ -299,6 +324,76 @@ MuxDigit resolveMultiplexedDigit({
     dpOn = dpBits[dpBits.length - 1] == activeChar;
   }
   return MuxDigit.lit(cathodes: segValue, dpOn: dpOn);
+}
+
+/// Scan timing measured from the anode states crossed while walking back
+/// from the cursor, to decide whether an X/Z state ended within one scan
+/// period. Consecutive changes to the same value count as one state.
+class _ScanTiming {
+  _ScanTiming(this.width, this.activeChar, this.bitsOf);
+
+  final int width;
+  final String activeChar;
+  final String Function(String raw) bitsOf;
+
+  /// Per anode value with an anode active, the start of its latest state
+  /// seen so far (walking back, the one later in time).
+  final Map<String, int> _laterStart = {};
+  int? _longestRepeat;
+  int _longestInterval = 0;
+
+  // The state being merged.
+  String? _value;
+  int _start = 0;
+  int? _end; // null: still running at the cursor
+
+  /// Crosses [change], whose state ends at [end] (null at the cursor).
+  void cross(SignalChange change, int? end) {
+    final value = bitsOf(change.value);
+    if (value == _value) {
+      _start = change.time;
+      return;
+    }
+    _close();
+    _value = value;
+    _start = change.time;
+    _end = end;
+  }
+
+  void _close() {
+    final value = _value;
+    if (value == null) return;
+    final end = _end;
+    if (end != null && end - _start > _longestInterval) {
+      _longestInterval = end - _start;
+    }
+    if (value.contains(activeChar)) {
+      final later = _laterStart[value];
+      if (later != null) {
+        final gap = later - _start;
+        final longest = _longestRepeat;
+        if (longest == null || gap > longest) _longestRepeat = gap;
+      }
+      _laterStart[value] = _start;
+    }
+    _value = null;
+  }
+
+  /// The scan period for an X/Z state from [xStart] to [xEnd] that lies
+  /// before every state crossed: the longest gap between two states with
+  /// the same enabled anode (a regular scan repeats each digit's value once
+  /// per period); before any value has repeated, an upper bound of two
+  /// intervals per digit (a slot and a blanking gap) of the longest
+  /// complete interval crossed, the X/Z state's own included. A state still
+  /// running at the cursor is not complete and does not count.
+  int periodBefore(int xStart, int xEnd) {
+    _close();
+    final repeat = _longestRepeat;
+    if (repeat != null) return repeat;
+    final own = xEnd - xStart;
+    final longest = own > _longestInterval ? own : _longestInterval;
+    return 2 * width * longest;
+  }
 }
 
 /// The digit's refresh period: [start] minus the start of the previous

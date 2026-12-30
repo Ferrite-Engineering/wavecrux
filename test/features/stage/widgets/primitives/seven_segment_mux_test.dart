@@ -280,6 +280,93 @@ void main() {
     });
   });
 
+  // X on the anodes, as a simulator dumps them before reset. Hand-derived:
+  // a digit is unknown only while the X could hide its own anode being
+  // active alone (its own bit X, or its own bit active and another bit X)
+  // and that X state ended within one scan period of the cursor. An X more
+  // than a period back, or on other digits' bits only, leaves it dark.
+  group('resolveMultiplexedDigit, X on the anodes', () {
+    MuxPinSource pin(List<SignalChange> changes, int width) => MuxPinSource(
+      history: CompactSignalHistory(buildCompactFromList(changes)),
+      signalWidth: width,
+    );
+    final seg = pin(const [SignalChange(time: 0, value: 'b0011001')], 7);
+
+    String state(MuxPinSource an, int digit, int cursor) =>
+        resolveMultiplexedDigit(
+          anodes: an,
+          cathodes: seg,
+          digit: digit,
+          cursor: cursor,
+        ).state.name;
+
+    // an[7:0] = X from 0 to 100 (before reset); from 100 the design scans
+    // only an[3:0] (250 each, period 1000) and holds an[7:4] high. Digits
+    // 4..7 are never enabled.
+    final scan4of8 = pin([
+      const SignalChange(time: 0, value: 'bxxxxxxxx'),
+      for (var k = 0; k < 16; k++)
+        SignalChange(
+          time: 100 + 250 * k,
+          value: 'b1111${['1110', '1101', '1011', '0111'][k % 4]}',
+        ),
+    ], 8);
+
+    test('a pre-reset X far behind the cursor leaves never-enabled digits '
+        'dark', () {
+      // At 3000 the X ended 2900 ago; the scan's period, measured from
+      // repeats of the same anode value, is 1000.
+      for (var d = 4; d < 8; d++) {
+        expect(state(scan4of8, d, 3000), 'dark', reason: 'digit $d');
+      }
+      // The scanned digits are lit: 2850..3100 is digit 3's slot, and
+      // digits 0..2 ended 650, 400 and 150 before the cursor, inside their
+      // 1000 refresh period.
+      for (var d = 0; d < 4; d++) {
+        expect(state(scan4of8, d, 3000), 'lit', reason: 'digit $d');
+      }
+    });
+
+    test('an X that ended within the scan period is unknown', () {
+      // At 200 the X ended 100 ago and no period can be measured yet. The
+      // only complete interval crossed is the X state itself (0..100), so
+      // the bound (two intervals per digit) is 2 x 8 x 100 = 1600, which
+      // covers it: a digit the X could have lit is unknown, not dark.
+      expect(state(scan4of8, 5, 200), 'unknown');
+    });
+
+    test("X on other digits' anode bits only leaves the digit dark", () {
+      final an = pin(const [SignalChange(time: 0, value: 'b1111xxxx')], 8);
+      for (var d = 4; d < 8; d++) {
+        expect(state(an, d, 50), 'dark', reason: 'digit $d');
+      }
+      for (var d = 0; d < 4; d++) {
+        expect(state(an, d, 50), 'unknown', reason: 'digit $d');
+      }
+    });
+
+    test('own anode active with another active is dark whatever a third '
+        'bit holds; with the others X it is unknown', () {
+      final both = pin(const [SignalChange(time: 0, value: 'b0x10')], 4);
+      expect(state(both, 0, 10), 'dark');
+      expect(state(both, 2, 10), 'unknown');
+      final maybeAlone = pin(const [SignalChange(time: 0, value: 'b1x10')], 4);
+      expect(state(maybeAlone, 0, 10), 'unknown');
+    });
+
+    test('a short pre-reset X before a held anode value clears', () {
+      // X for 20, then an = 1110 held: no scan to measure, so the bound is
+      // 2 x 4 x 20 = 160 after the X ended.
+      final an = pin(const [
+        SignalChange(time: 0, value: 'bxxxx'),
+        SignalChange(time: 20, value: 'b1110'),
+      ], 4);
+      expect(state(an, 1, 100), 'unknown');
+      expect(state(an, 1, 1000), 'dark');
+      expect(state(an, 0, 1000), 'lit');
+    });
+  });
+
   if (!requireWellenFfiLibrary('multiplexed seven-segment fixture')) return;
 
   group('resolveMultiplexedDigit on the 1 kHz "12.34" scan', () {

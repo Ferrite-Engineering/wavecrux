@@ -3,7 +3,6 @@
 
 import 'package:wavecrux/domain/models/stage_widget_slot.dart';
 import 'package:wavecrux/features/stage/widgets/primitives/bus_readout_stage_widget.dart';
-import 'package:wavecrux/features/stage/widgets/primitives/led_stage_widget.dart';
 import 'package:wavecrux/features/stage/widgets/primitives/seven_segment_stage_widget.dart';
 import 'package:wavecrux/l10n/generated/l10n.dart';
 
@@ -60,9 +59,11 @@ abstract final class SevenSegmentBoardPins {
     required double height,
     bool vertical = false,
   }) {
+    // All three chips show the raw pin value. An LED would light on a 1,
+    // which on these active-low boards is the decimal point being off.
     const chips = [
       (seg, 'SEG', BusReadoutStageWidget.widgetId),
-      (dp, 'DP', LedStageWidget.widgetId),
+      (dp, 'DP', BusReadoutStageWidget.widgetId),
       (an, 'AN', BusReadoutStageWidget.widgetId),
     ];
     final cellW = vertical ? width : width / chips.length;

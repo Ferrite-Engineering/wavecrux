@@ -10,8 +10,9 @@ $comment
   master XDC. seg bit 0 = CA (segment a) ... bit 6 = CG (segment g).
   Patterns: 4 = 0011001, 3 = 0110000, 2 = 0100100, 1 = 1111001 (g..a).
   Three full scans from 0 us, the scan stops (an = 1111) at 3000 us, the
-  anodes go X at 5000 us. See basys3_mux_scan_test.dart for the
-  derivation of each expected value.
+  anodes go X at 5000 us. See
+  test/features/stage/widgets/primitives/seven_segment_mux_test.dart for
+  the derivation of each expected value.
 $end
 $timescale 1us $end
 $scope module top $end

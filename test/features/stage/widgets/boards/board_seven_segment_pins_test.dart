@@ -351,7 +351,7 @@ void main() {
               continue;
             }
             final text = resolveBindingDescription(b.description, l10n);
-            expect(text, isNot(startsWith('__')), reason: '${b.name}');
+            expect(text, isNot(startsWith('__')), reason: b.name);
             expect(text, isNot(contains('—')), reason: 'no em dash');
             if (b.name == 'digit0') expect(text, startsWith('AN[0]'));
             if (b.name == 'hex0') expect(text, startsWith('HEX0'));
