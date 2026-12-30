@@ -336,13 +336,21 @@ The same menu has **Export** *decoder* **as JSON…** for every decoder, not onl
 
 ## PCIe link analysis <span class="tier tier-pro">Pro</span> { #pcie-link-analysis }
 
-From 1.2, WaveCrux Pro analyzes a PCIe link on top of the open-source PCIe decoders in [wavecrux-decoders](https://github.com/Ferrite-Engineering/wavecrux-decoders): the PIPE, Data Link Layer and serial line decoders. Decoding stays free on every tier. The analysis reads what those decoders report, decodes nothing itself, and adds the link's training states, its Ack/Nak timing, its Flow Control credits and its replay timer. It covers x1 links at 2.5 and 5.0 GT/s.
+From 1.2, WaveCrux Pro analyzes a PCIe link on top of the open-source PCIe decoders in [wavecrux-decoders](https://github.com/Ferrite-Engineering/wavecrux-decoders): the PIPE, Data Link Layer and serial line decoders. Decoding stays free on every tier. The analysis reads what those decoders report, decodes nothing itself, and adds the link's training states, its Ack/Nak timing, its Flow Control credits and its replay timer. It covers links at 2.5 and 5.0 GT/s: x1 from 1.2, and from 2.1 links of up to 16 lanes on the PIPE decoders, with the limits for the link's width and its lane-to-lane skew.
 
 ### Setting it up { #pcie-link-setup }
 
 Install the PCIe plugin under **Settings > Extensions > Decoder Plugins**. For each direction of the link, add a symbol decoder (**PCIe serial line (symbols)**, or **PCIe PIPE** on a PIPE interface) and a Data Link Layer decoder (**PCIe serial line (Data Link Layer)**, or **PCIe Data Link Layer**) on the same line or data bus. Decoders that read the same signal are one side of the link.
 
-In the transaction table, **More export options > Analyze PCIe link for** *decoder* opens the **PCIe Link** tab in the bottom dock, with that decoder's side as **Side A**. When the trace has two sides, **Side B** is the other one. Choose either side, **Max payload** and **Rate** at the top of the tab. Choosing the same side for both pairs a loopback testbench's TLPs with its own Acks.
+In the transaction table, **More export options > Analyze PCIe link for** *decoder* opens the **PCIe Link** tab in the bottom dock, with that decoder's side as **Side A**. When the trace has two sides, **Side B** is the other one. Choose either side, **Max payload**, **Rate** and **Link width** at the top of the tab. Choosing the same side for both pairs a loopback testbench's TLPs with its own Acks.
+
+For a link of more than one lane, bind lanes 1 and up next to lane 0 on the PIPE decoder (`data1` and `datak1`, `data2` and `datak2`, and so on, from each receiver's `RxData1`, `RxData2`, …), as the decoders' own documentation describes. The serial line decoders read one lane, so they cover x1 links only.
+
+### Link width { #pcie-link-width }
+
+From WaveCrux 2.1, the analysis takes the link's width from the decoders. On a multi-lane binding, the PIPE decoder reports it (`Link width x4 (4 bound)`, at the end of training, or from the first SKP of a trace that starts in L0) and reports it again when a Recovery narrows the link. On a decoder that reads one lane, a TS2 with a Link and Lane number shows that lane belongs to a configured link, and since that link's packets arrive whole on that one lane, it is x1. The summary reads, for example, "Link width: x4.", and the **States** table has a **Width** column from Configuration.Complete on.
+
+When nothing in the trace gives the width, for example with a Data Link Layer decoder alone on a trace that starts in L0, the width is unknown, and WaveCrux does not guess it: the summary says so, the Ack latency and the replay timer are not judged, and each Ack row reads "Answered, not judged: link width unknown". Set **Link width** to the link's width (x1 to x32) to judge them. **Link width** also overrides a width the trace gives.
 
 ### Link training states { #pcie-link-ltssm }
 
@@ -378,11 +386,17 @@ Each training with such a packet gets one flagged row in the **States** table, r
 
 With a Data Link Layer decoder on both sides, the **Ack/Nak** table pairs each TLP with the first Ack or Nak from the other side whose sequence number covers it. Sequence numbers compare modulo 4096, so one Ack can cover several TLPs. The latency runs from the end of the TLP's END symbol to the start of the Ack's SDP, where the trace was taken, and is shown as a time and in symbol times (4 ns at 2.5 GT/s, 2 ns at 5.0 GT/s).
 
-Each latency is compared with the Ack Transmission Latency Limit in section 3.5.3.1 of the PCI Express Base Specification for an x1 link, the line rate, and **Max payload**. Max payload defaults to 128 bytes, the Device Control default; at 128 bytes the limit is 237 symbol times at 2.5 GT/s and 288 at 5.0 GT/s. The table marks an Ack above the limit, a TLP that a Nak asked to be replayed, a replay, and a TLP with no Ack. A TLP with a bad LCRC or a sequence error is left out, because the receiver does not acknowledge it. The summary counts TLPs, Acks above the limit, Naks and replays, with the shortest, mean and longest latency.
+Each latency is compared with the Ack Transmission Latency Limit in section 3.5.3.1 of the PCI Express Base Specification for the link's width, the line rate, and **Max payload**. Max payload defaults to 128 bytes, the Device Control default; at 128 bytes the limit is 237 symbol times at 2.5 GT/s and 288 at 5.0 GT/s on an x1 link, and 73 and 124 on an x4 link. From WaveCrux 2.1 the limits are the specification's tables for every width from x1 to x32. The table marks an Ack above the limit, a TLP that a Nak asked to be replayed, a replay, and a TLP with no Ack. A TLP with a bad LCRC or a sequence error is left out, because the receiver does not acknowledge it. The summary counts TLPs, Acks above the limit, Naks and replays, with the shortest, mean and longest latency.
 
 From WaveCrux 1.2, the symbol times count only time the link was in L0, and an Ack sent straight after a TLP or DLLP that side was already sending when the limit ran out is within the limit.
 
 **Rate** is **Detect** by default: the serial decoders' symbol lock gives it, and so does a speed change. A PIPE interface carries no rate, so choose 2.5 or 5.0 GT/s for a PIPE trace.
+
+### Lane-to-lane skew { #pcie-link-skew }
+
+From WaveCrux 2.1, each time the PIPE decoder lines the lanes up (`Lanes aligned x4 (offsets 0,2,4,1)`), the analysis turns its offsets into a skew: the largest offset minus the smallest, in symbol times, times the symbol time. It compares that with the lane-to-lane skew a receiver must tolerate, from section 4.2.4.7 of the PCI Express Base Specification: 20 ns at 2.5 GT/s and 8 ns at 5.0 GT/s. More than that is a finding, shown in the error colour. The summary shows each side's largest skew, for example "Side B: lane-to-lane skew 24 ns (6 symbol times, offsets 0,6,3,1) at 16 ns, tolerance 20 ns at 2.5 GT/s. Beyond the receiver's skew tolerance."
+
+The offsets count symbols, so the skew needs the line rate. It comes from **Rate**, the PIPE decoder's rate rows when its `rate` signal is bound, or the rate the trace shows; with none of them the skew reads "Not checked: line rate unknown; set Rate to check it", never a guess. A side whose decoders report no offsets says its skew is not checked.
 
 ### Flow control { #pcie-link-flow-control }
 
@@ -410,7 +424,7 @@ The table has a row per direction, virtual channel and credit type with the cred
 
 From WaveCrux 1.2, the **Replay** table checks each direction's TLPs against the Data Link Layer's replay rules in section 3.5.2.1 of the PCI Express Base Specification, with a Data Link Layer decoder on both sides.
 
-- The REPLAY_TIMER limit for an x1 link is three times the Ack Transmission Latency Limit for the line rate and **Max payload**. At 128 bytes that is 711 symbol times at 2.5 GT/s and 864 at 5.0 GT/s. The table's summary row for each direction states the limit it used.
+- The REPLAY_TIMER limit is three times the Ack Transmission Latency Limit for the link's width, the line rate and **Max payload**. At 128 bytes on an x1 link that is 711 symbol times at 2.5 GT/s and 864 at 5.0 GT/s; on an x4 link 219 and 372. The table's summary row for each direction states the limit it used, or that the link width is unknown and the timer is not checked.
 - The timer starts at the end of a TLP when none is running. It restarts when an Ack or Nak acknowledges some but not all outstanding TLPs, and when the transmitter replays. It stops when every TLP is acknowledged. The limit has a tolerance of +100%, so a TLP still unacknowledged past twice the limit, with no replay since, when the next Ack, Nak or new TLP starts or the trace ends, is flagged: the transmitter ignored the timer's expiry. This needs the trace's timescale.
 - The specification adds an adjustment for a receiver in L0s. WaveCrux does not apply it. Instead, time that either side spent outside L0 (L0s, Recovery, and the training states) is not counted, so the check can only be more lenient than the specification, never stricter.
 - REPLAY_NUM is a two-bit counter. Each replay counts, and a burst of replayed TLPs is one replay. An Ack or Nak that acknowledges a TLP resets the count. The fourth replay without such forward progress rolls the counter over, and the link has to retrain first, so the table flags a fourth replay, and every fourth after it, that no Recovery state of the transmitting side precedes.
@@ -431,7 +445,7 @@ The table has a summary row for each direction and a row for each finding, and t
 
 ### Exporting the analysis as JSON { #pcie-link-json }
 
-From 1.2, **More export options > Export PCIe link analysis for** *decoder* **as JSON…** saves the analysis with that decoder's side as **Side A**, under the **Max payload** and **Rate** set in the PCIe Link tab. The file holds the sides (their decoders, role, Link and Lane numbers, N_FTS and speed changes), the settings, the summary, and every row of the five tables. From 2.1 it also holds `l0Only`: the trainings checked and each packet-before-L0 finding with its side, packet, state, training start and packet count. Times are in ticks, and the file states the timescale. Each finding has:
+From 1.2, **More export options > Export PCIe link analysis for** *decoder* **as JSON…** saves the analysis with that decoder's side as **Side A**, under the **Max payload**, **Rate** and **Link width** set in the PCIe Link tab. The file holds the sides (their decoders, role, Link and Lane numbers, N_FTS and speed changes), the settings, the summary, and every row of the five tables. From 2.1 it also holds `l0Only`: the trainings checked and each packet-before-L0 finding with its side, packet, state, training start and packet count; the link widths (`linkWidths`, each side's `widths`, and a `width` on every state, Ack/Nak row and replay direction, empty or null where the width is unknown); and every lane-to-lane skew measurement (`laneSkew`, with its offsets, skew and tolerance in femtoseconds, and `result` `within`, `beyond` or `rateUnknown`). Times are in ticks, and the file states the timescale. Each finding has:
 
 - `kind` (or `outcome` for an Ack/Nak row): a fixed machine name such as `headerOverrun`, `starvation`, `timerIgnored`, `packetBeforeL0` or `noAck`, so a script never matches translated text. The flow control checks added in 2.1 are `headerBackward`, `dataBackward`, `headerRange`, `dataRange`, `infiniteUpdate`, `initMin` and `tlpEarly`.
 - Its times, and its side or direction (`A>B` for TLPs Side A sent).
