@@ -274,9 +274,9 @@ From 2.1, with both directions bound, the decoder also judges the configuration 
 - **Read-only registers** (§7.4): Vendor ID, Device ID, Revision ID, Class Code, Header Type, Capabilities Pointer, Interrupt Pin, the capability headers and a BAR's type bits keep their value across a write.
 - **Write-1-to-clear bits** (§7.4): an error bit of Status, Device Status or Link Status that reads 1 stays 1 after a write of 0. A Status bit must clear after a write of 1 when the read follows the write directly.
 - **A missing function** (§7.3.3): a request to function 1 to 7 of a single-function device completes with Unsupported Request.
-- **Detected Parity Error** (§7.5.1.2): Status shows it at the first read after the function received a poisoned write.
+- **Detected Parity Error** (§7.5.1.2): Status shows it at the first read after the function received a poisoned write: a configuration write that completed successfully, or a memory write inside one of its memory BARs, whose size and base the trace showed, while Memory Space was enabled. A poisoned memory write the function may not claim is not judged, because an Unsupported Request ranks above a poisoned TLP (§6.2.3.2.3).
 
-A check whose evidence is not in the trace says nothing: a register never read, a read whose byte enables leave out the field, a write with no read after it, or an unsuccessful completion. Expectations that only hold for one device, such as its IDs, its BAR sizes or its role, are not checked.
+A check whose evidence is not in the trace says nothing: a register never read, a read whose byte enables leave out the field, a write with no read after it, or an unsuccessful completion. Expectations that only hold for one device, such as its IDs, its BAR sizes or its role, are not checked. A Type 1 configuration request can reach a conventional PCI or PCI-X device behind a bridge, so the checks that only hold for PCI Express functions (the header fields, the PCI Express Capability's presence, the extended list) wait until a Type 0 request has reached the function or its PCI Express Capability has been read. A Function Level Reset, set in Device Control, makes the decoder forget the register values it has seen; a hot reset or a link that goes down is not visible to the decoder.
 
 ### Checker rule IDs { #pcie-rule-ids }
 
