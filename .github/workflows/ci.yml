@@ -401,6 +401,112 @@ jobs:
         run: flutter test --reporter github
 
   # ─────────────────────────────────────────────────────────────────────────────
+  # The compiled CLI's MCP server, spoken to over stdio. The test in
+  # test/headless/cli_binary_live_test.dart declares nothing unless
+  # CRUX_MCP_SERVER_BIN names a built binary, so the `test` job above never runs
+  # it. This job builds the binary with tool/build_cli.sh and sets the variable.
+  # Linux only, like the count check in `test`.
+  # ─────────────────────────────────────────────────────────────────────────────
+  cli-binary:
+    name: CLI binary / MCP over stdio
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+          token: ${{ secrets.SUBMODULE_PAT || github.token }}
+
+      - name: Install Rust (stable)
+        uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable branch head, 2026-09-03
+
+      - name: Cache Rust build artifacts
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            native/wellen_ffi/target
+          key: rust-ubuntu-latest-${{ hashFiles('native/wellen_ffi/Cargo.lock') }}
+          restore-keys: rust-ubuntu-latest-
+
+      - name: Install Flutter (pinned)
+        id: flutter
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version: '3.50.4'
+          cache: true
+
+      - name: Cache pub dependencies
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ steps.flutter.outputs.pub-cache-path }}
+            .dart_tool/
+          key: pub-ubuntu-latest-${{ hashFiles('pubspec.lock') }}
+          restore-keys: pub-ubuntu-latest-
+
+      # See the same step in `test` for why the restored graph is dropped.
+      - name: Drop the restored build_runner asset graph
+        run: rm -rf .dart_tool/build
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Riverpod codegen
+        run: dart run build_runner build --delete-conflicting-outputs
+
+      - name: Generate l10n
+        run: flutter gen-l10n
+
+      # Builds the wellen library too when the cache has none, then smoke-tests
+      # the binary (--version, --help, info on a fixture).
+      - name: Build the CLI
+        run: tool/build_cli.sh build/cli
+
+      - name: Run the binary MCP test
+        run: flutter test test/headless/cli_binary_live_test.dart --reporter github --file-reporter json:build/cli-binary-results.json
+        env:
+          CRUX_MCP_SERVER_BIN: ${{ github.workspace }}/build/cli/bundle/bin/wavecrux
+
+      # Unset, the test declares nothing and the run passes empty, so only the
+      # count notices. Parsed from the JSON report, as in `test`. MIN_TESTS is
+      # the number of tests that file declares when the variable is set,
+      # measured locally on 2026-12-29: 1.
+      - name: Binary test count did not shrink
+        env:
+          TEST_REPORT: build/cli-binary-results.json
+          MIN_TESTS: '1'
+        run: |
+          python3 - "$TEST_REPORT" <<'PY'
+          import json, os, sys
+          floor = int(os.environ["MIN_TESTS"])
+          ran, skipped, done = 0, 0, None
+          try:
+              lines = open(sys.argv[1], encoding="utf-8").read().splitlines()
+          except OSError as err:
+              sys.exit(f"::error::no JSON test report at {sys.argv[1]} ({err})")
+          for line in lines:
+              if not line.startswith("{"):
+                  continue
+              e = json.loads(line)
+              kind = e.get("type")
+              if kind == "testDone" and not e["hidden"]:
+                  if e["skipped"]:
+                      skipped += 1
+                  else:
+                      ran += 1
+              elif kind == "done":
+                  done = e
+          print(f"{ran} tests ran (floor {floor}), {skipped} skipped")
+          if done is None:
+              sys.exit("::error::the JSON report has no 'done' event; the run did not finish")
+          if ran < floor or skipped:
+              sys.exit(f"::error::{ran} binary tests ran (floor {floor}), {skipped} skipped. An unset CRUX_MCP_SERVER_BIN declares no test at all.")
+          PY
+
+  # ─────────────────────────────────────────────────────────────────────────────
   # Rust quality gates — formatting, Clippy (deny warnings), unit tests.
   # Linux only; no need to triple-run pure Rust checks.
   # ─────────────────────────────────────────────────────────────────────────────
