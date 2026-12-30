@@ -3553,6 +3553,79 @@
   "@stageInstanceRemoveTooltip": {
     "description": "Tooltip on the close icon that removes a Stage widget instance from the panel"
   },
+  "stageOverlayLoadingSignals": "신호 불러오는 중: {loaded} / {total}",
+  "@stageOverlayLoadingSignals": {
+    "description": "Progress text over a Stage widget while the signals bound to it load. loaded is how many of its bound signals have loaded, total how many it binds.",
+    "placeholders": {
+      "loaded": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "stageOverlayBuilding": "위젯 준비 중: {percent}%",
+  "@stageOverlayBuilding": {
+    "description": "Progress text over a Stage widget while it builds its state from the loaded signals (a framebuffer walking every pixel-clock edge up to the cursor). percent is 0 to 100.",
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "stageOverlayCancel": "취소",
+  "@stageOverlayCancel": {
+    "description": "Button over a Stage widget that stops its signal loads or its state build"
+  },
+  "stageOverlayRetry": "다시 시도",
+  "@stageOverlayRetry": {
+    "description": "Button over a Stage widget, after Cancel, that starts its signal loads or its state build again"
+  },
+  "stageOverlayLoadCancelled": "신호 불러오기를 취소했습니다",
+  "@stageOverlayLoadCancelled": {
+    "description": "Text over a Stage widget after the user canceled the loading of its bound signals"
+  },
+  "stageOverlayBuildCancelled": "위젯 준비를 취소했습니다",
+  "@stageOverlayBuildCancelled": {
+    "description": "Text over a Stage widget after the user canceled the build of its state"
+  },
+  "stageOverlayAnnounceLoading": "{widget}: 신호 불러오는 중",
+  "@stageOverlayAnnounceLoading": {
+    "description": "Screen reader announcement when a Stage widget starts waiting for its bound signals to load. widget is the widget's name.",
+    "placeholders": {
+      "widget": {
+        "type": "String"
+      }
+    }
+  },
+  "stageOverlayAnnounceBuilding": "{widget}: 준비 중",
+  "@stageOverlayAnnounceBuilding": {
+    "description": "Screen reader announcement when a Stage widget starts building its state. widget is the widget's name.",
+    "placeholders": {
+      "widget": {
+        "type": "String"
+      }
+    }
+  },
+  "stageOverlayAnnounceCancelled": "{widget}: 취소됨",
+  "@stageOverlayAnnounceCancelled": {
+    "description": "Screen reader announcement after the user canceled a Stage widget's signal loads or state build. widget is the widget's name.",
+    "placeholders": {
+      "widget": {
+        "type": "String"
+      }
+    }
+  },
+  "stageOverlayAnnounceReady": "{widget}: 준비 완료",
+  "@stageOverlayAnnounceReady": {
+    "description": "Screen reader announcement when a Stage widget that was loading or preparing is ready. widget is the widget's name.",
+    "placeholders": {
+      "widget": {
+        "type": "String"
+      }
+    }
+  },
   "stageInstanceUnboundLabel": "신호 바인드…",
   "@stageInstanceUnboundLabel": {
     "description": "Placeholder text shown for an unbound Stage widget pin"

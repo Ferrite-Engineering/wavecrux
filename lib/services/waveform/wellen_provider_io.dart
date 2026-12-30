@@ -47,7 +47,11 @@ part 'wellen_provider_hierarchy.dart';
 /// synchronous query methods ([valueAt] etc.) to run without crossing the
 /// isolate boundary at query time.
 class WellenProvider
-    implements WaveformDataSource, CompactChangesSource, BatchSignalSource {
+    implements
+        WaveformDataSource,
+        CompactChangesSource,
+        BatchSignalSource,
+        CancellableSignalSource {
   WellenProvider({Duration? openTimeout, IsolateSpawner? spawner})
     : _openTimeoutOverride = openTimeout,
       _spawner = spawner ?? defaultIsolateSpawner(_wellenWorkerEntry);
@@ -161,15 +165,26 @@ class WellenProvider
   /// [WellenIsolateOrchestrator.defaultShutdownTimeout] without answering).
   ///
   /// The provider is detached from its worker synchronously: cached state is
-  /// cleared at once and a following [openFile] spawns a fresh worker, so
-  /// callers that do not await this (the [WaveformDataSource.close] path)
-  /// behave exactly as before. Only the kill is deferred until the worker
-  /// has run `wellen_close`; killing first left the file open until exit.
+  /// cleared at once, every unfinished load completes with a
+  /// [SignalLoadCancelledException], and a following [openFile] spawns a
+  /// fresh worker, so callers that do not await this (the
+  /// [WaveformDataSource.close] path, a closing tab) behave the same.
+  ///
+  /// An idle worker is asked to run `wellen_close` first and killed once it
+  /// has. A worker busy with a request (a signal load inside one native
+  /// call) cannot read the close message until that call returns, so it is
+  /// killed at once instead: the kill lands as the call returns, and the
+  /// worker's [ffi.NativeFinalizer] closes the handle as the isolate shuts
+  /// down, freeing the waveform's memory.
   Future<void> closeAndRelease() {
     final orch = _orchestrator;
     _orchestrator = null;
     _resetCachedState();
     if (orch == null) return Future<void>.value();
+    if (orch.hasInFlightRequests) {
+      orch.dispose();
+      return Future<void>.value();
+    }
     return orch.disposeAfter(const {'op': 'close'});
   }
 
@@ -214,6 +229,12 @@ class WellenProvider
     final pending = _queuedLoads[ref] ?? _runningLoads[ref];
     if (pending != null) return pending.future;
     final completer = Completer<void>();
+    if (_cancelledRunning.remove(ref)) {
+      // Cancelled earlier in the batch that is running now and asked for
+      // again before the batch reached it: the batch fetches it after all.
+      _runningLoads[ref] = completer;
+      return completer.future;
+    }
     _queuedLoads[ref] = completer;
     _scheduleBatch();
     return completer.future;
@@ -245,6 +266,32 @@ class WellenProvider
     final stopped = [..._queuedLoads.values, ..._runningLoads.values];
     _queuedLoads.clear();
     _runningLoads.clear();
+    _cancelledRunning.clear();
+    for (final c in stopped) {
+      if (!c.isCompleted) c.completeError(const SignalLoadCancelledException());
+    }
+  }
+
+  /// Stops the unfinished loads of [signalRefs] and no others (a Stage
+  /// widget's Cancel). A queued ref never reaches the worker. A ref in the
+  /// running batch is already inside the batch's one native load call,
+  /// which cannot be interrupted; the batch skips its fetch and unloads the
+  /// native copy instead, so nothing of it stays in memory. Each stopped
+  /// load completes with a [SignalLoadCancelledException].
+  @override
+  void cancelSignalLoads(Iterable<String> signalRefs) {
+    final stopped = <Completer<void>>[];
+    for (final signalRef in signalRefs) {
+      final ref = int.tryParse(signalRef);
+      if (ref == null) continue;
+      final queued = _queuedLoads.remove(ref);
+      if (queued != null) stopped.add(queued);
+      final running = _runningLoads.remove(ref);
+      if (running != null) {
+        stopped.add(running);
+        _cancelledRunning.add(ref);
+      }
+    }
     for (final c in stopped) {
       if (!c.isCompleted) c.completeError(const SignalLoadCancelledException());
     }
@@ -255,6 +302,10 @@ class WellenProvider
   /// Refs waiting for the next batch, and the refs of the batch running now.
   final _queuedLoads = <int, Completer<void>>{};
   final _runningLoads = <int, Completer<void>>{};
+
+  /// Refs of the running batch whose loads [cancelSignalLoads] stopped: the
+  /// batch unloads them instead of fetching them.
+  final _cancelledRunning = <int>{};
   bool _batchScheduled = false;
   bool _batchRunning = false;
 
@@ -308,6 +359,14 @@ class WellenProvider
       final errors = (loaded['errors'] as Map).cast<int, String>();
       for (final ref in refs) {
         if (!stillCurrent()) return;
+        if (_cancelledRunning.remove(ref)) {
+          // Stopped while the native call ran: drop wellen's copy rather
+          // than hand it back.
+          if (!errors.containsKey(ref)) {
+            await orch.send({'op': 'unloadSignal', 'ref': ref});
+          }
+          continue;
+        }
         final error = errors[ref];
         if (error != null) {
           fail(ref, Exception(error));
@@ -337,6 +396,8 @@ class WellenProvider
       for (final ref in refs) {
         fail(ref, e);
       }
+    } finally {
+      if (stillCurrent()) _cancelledRunning.removeAll(refs);
     }
   }
 
@@ -566,23 +627,62 @@ List<Variable> _flattenVariables(List<Scope> scopes) {
 // imports are used here. The entry point must be a top-level function so
 // Isolate.spawn can reference it.
 
+/// The worker's open waveform, as the object its [ffi.NativeFinalizer] is
+/// attached to.
+final class _OpenHandle implements ffi.Finalizable {
+  _OpenHandle(this.pointer);
+  final ffi.Pointer<WellenHandle> pointer;
+}
+
+/// Calls `wellen_close` on the worker's open handle if the worker isolate
+/// dies without closing it. A worker killed while it is inside a native call
+/// (a tab closed during a long signal load) stops when the call returns and
+/// never runs its `close` op; the VM runs the isolate's native finalizers as
+/// it shuts down, so the waveform's memory is freed then instead of being
+/// held until the app exits. Top-level, so it stays reachable for the
+/// isolate's whole life.
+ffi.NativeFinalizer? _workerHandleFinalizer;
+_OpenHandle? _workerOpenHandle;
+
 /// Background isolate entry point.
 void _wellenWorkerEntry(SendPort mainPort) {
   final WellenFfi wffi;
+  final ffi.NativeFinalizer finalizer;
   try {
-    wffi = WellenFfi(_openNativeLibrary());
+    final lib = _openNativeLibrary();
+    wffi = WellenFfi(lib);
+    finalizer = ffi.NativeFinalizer(
+      lib.lookup<ffi.NativeFinalizerFunction>('wellen_close'),
+    );
   } on Object {
     // Cannot load library (ArgumentError from DynamicLibrary.open or similar).
     // Send null to signal failure; _ensureIsolate will completeError.
     mainPort.send(null);
     return;
   }
+  _workerHandleFinalizer = finalizer;
 
   final receivePort = ReceivePort();
   mainPort.send(receivePort.sendPort);
 
   ffi.Pointer<WellenHandle>? handle;
   var currentEndTime = 0;
+
+  void adoptHandle(ffi.Pointer<WellenHandle> opened) {
+    handle = opened;
+    final owner = _OpenHandle(opened);
+    _workerHandleFinalizer?.attach(owner, opened.cast(), detach: owner);
+    _workerOpenHandle = owner;
+  }
+
+  void closeHandle() {
+    final h = handle;
+    handle = null;
+    final owner = _workerOpenHandle;
+    _workerOpenHandle = null;
+    if (owner != null) _workerHandleFinalizer?.detach(owner);
+    if (h != null && h.address != 0) wffi.wellen_close(h);
+  }
 
   receivePort.listen((dynamic raw) {
     final msg = raw as Map<String, dynamic>;
@@ -592,10 +692,7 @@ void _wellenWorkerEntry(SendPort mainPort) {
     try {
       switch (op) {
         case 'open':
-          if (handle != null && handle!.address != 0) {
-            wffi.wellen_close(handle!);
-            handle = null;
-          }
+          closeHandle();
 
           final path = (msg['path'] as String).toNativeUtf8();
           final newHandle = wffi.wellen_open(path.cast<ffi.Char>());
@@ -618,7 +715,7 @@ void _wellenWorkerEntry(SendPort mainPort) {
             break;
           }
 
-          handle = newHandle;
+          adoptHandle(newHandle);
           currentEndTime = wffi.wellen_time_end(handle!);
 
           final formatInt = wffi.wellen_file_format(handle!);
@@ -712,11 +809,7 @@ void _wellenWorkerEntry(SendPort mainPort) {
           });
 
         case 'close':
-          final h = handle;
-          if (h != null && h.address != 0) {
-            wffi.wellen_close(h);
-            handle = null;
-          }
+          closeHandle();
           mainPort.send({'id': id, 'ok': true});
           receivePort.close();
 

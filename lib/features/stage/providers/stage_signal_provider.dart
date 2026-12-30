@@ -5,6 +5,7 @@ import 'dart:async';
 
 import 'package:meta/meta.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
+import 'package:wavecrux/domain/interfaces/waveform_data_source.dart';
 import 'package:wavecrux/domain/models/stage_signal_binding.dart';
 import 'package:wavecrux/domain/models/stage_signal_snapshot.dart';
 import 'package:wavecrux/features/cursors/providers/cursor_providers.dart';
@@ -45,6 +46,10 @@ class StageLoadedSignals extends _$StageLoadedSignals {
   /// recorded), so this plain map never needs to drive rebuilds on its own.
   final Map<String, String> _errors = {};
 
+  /// Refs whose load the user cancelled from a Stage tile. They are settled
+  /// (in [state]) but neither loaded nor failed; [retry] loads them again.
+  final Set<String> _cancelled = {};
+
   @override
   Set<String> build() {
     // Reset the settled-signal set whenever a new file is opened so we don't
@@ -53,8 +58,9 @@ class StageLoadedSignals extends _$StageLoadedSignals {
     ref.listen(waveformSourceProvider, (prev, next) {
       if (prev == null) return;
       if (prev.value != next.value &&
-          (state.isNotEmpty || _errors.isNotEmpty)) {
+          (state.isNotEmpty || _errors.isNotEmpty || _cancelled.isNotEmpty)) {
         _errors.clear();
+        _cancelled.clear();
         state = const {};
       }
     });
@@ -65,10 +71,15 @@ class StageLoadedSignals extends _$StageLoadedSignals {
   /// or `null` if it has not failed (not yet attempted, or loaded fine).
   String? errorFor(String signalRef) => _errors[signalRef];
 
+  /// Whether the user cancelled [signalRef]'s load (see [cancel]).
+  bool isCancelled(String signalRef) => _cancelled.contains(signalRef);
+
   /// Loads [signalRef] into the active waveform source if it is not already
   /// loaded, then records that the attempt has settled. A load failure is
   /// caught and recorded (never rethrown) so it cannot escape as an uncaught
-  /// async error. Safe to call multiple times.
+  /// async error. A cancelled load settles as cancelled, with no error. A
+  /// load that settles after the source was replaced or closed records
+  /// nothing: it belongs to the previous file. Safe to call multiple times.
   Future<void> ensureLoaded(String signalRef) async {
     if (signalRef.isEmpty) return;
     if (state.contains(signalRef)) return;
@@ -77,7 +88,14 @@ class StageLoadedSignals extends _$StageLoadedSignals {
     if (!source.isSignalLoaded(signalRef)) {
       try {
         await source.loadSignal(signalRef);
+      } on SignalLoadCancelledException {
+        if (!_stillCurrent(source)) return;
+        _errors.remove(signalRef);
+        _cancelled.add(signalRef);
+        state = {...state, signalRef};
+        return;
       } on Object catch (error) {
+        if (!_stillCurrent(source)) return;
         // Settle as a failure: record the diagnostic and add the ref to the
         // reactive set so watchers rebuild into the error snapshot and we do
         // not re-kick the load every frame.
@@ -85,15 +103,50 @@ class StageLoadedSignals extends _$StageLoadedSignals {
         state = {...state, signalRef};
         return;
       }
+      if (!_stillCurrent(source)) return;
     }
     _errors.remove(signalRef);
+    _cancelled.remove(signalRef);
     state = {...state, signalRef};
+  }
+
+  bool _stillCurrent(WaveformDataSource source) =>
+      ref.mounted && identical(ref.read(waveformSourceProvider).value, source);
+
+  /// Stops the loads of [signalRefs] that have not settled (a Stage tile's
+  /// Cancel). They settle as cancelled at once, so the tile shows Retry even
+  /// for a source whose loads cannot be stopped; a source that can stop them
+  /// ([CancellableSignalSource]) drops their work and memory.
+  void cancel(Iterable<String> signalRefs) {
+    final source = ref.read(waveformSourceProvider).value;
+    final stopped = {
+      for (final r in signalRefs)
+        if (r.isNotEmpty &&
+            !state.contains(r) &&
+            !(source?.isSignalLoaded(r) ?? false))
+          r,
+    };
+    if (stopped.isEmpty) return;
+    _cancelled.addAll(stopped);
+    state = {...state, ...stopped};
+    source?.cancelSignalLoads(stopped);
+  }
+
+  /// Loads [signalRefs] again after [cancel] (a Stage tile's Retry): they
+  /// leave the settled set, so the bound-signal snapshots ask for them anew.
+  void retry(Iterable<String> signalRefs) {
+    final again = signalRefs.where(_cancelled.contains).toSet();
+    if (again.isEmpty) return;
+    _cancelled.removeAll(again);
+    again.forEach(_errors.remove);
+    state = state.difference(again);
   }
 
   /// Test hook: drops the settled-signal set and recorded errors without
   /// touching the source.
   void reset() {
     _errors.clear();
+    _cancelled.clear();
     state = const {};
   }
 }
@@ -140,6 +193,11 @@ StageSignalSnapshot stageBoundSignal(
     // error). The future never throws out of here: ensureLoaded catches a
     // failed load and settles it as an error instead.
     unawaited(Future<void>(() => loader.ensureLoaded(signalRef)));
+    return const StageSignalSnapshot.loading();
+  }
+  if (!isLoaded && loader.isCancelled(signalRef)) {
+    // Cancelled from the tile, which draws the cancelled state and Retry
+    // over the widget: the widget keeps showing that the value is not here.
     return const StageSignalSnapshot.loading();
   }
   if (!isLoaded) {

@@ -28,6 +28,7 @@ import 'package:wavecrux/features/rtl_source/providers/rtl_source_provider.dart'
 import 'package:wavecrux/features/search/providers/search_providers.dart';
 import 'package:wavecrux/features/signal_tree/providers/signal_tree_providers.dart';
 import 'package:wavecrux/features/stage/providers/riscv_commit_landing_provider.dart';
+import 'package:wavecrux/features/stage/providers/stage_build_progress_provider.dart';
 import 'package:wavecrux/features/stage/providers/stage_selection_provider.dart';
 import 'package:wavecrux/features/stage/providers/stage_signal_provider.dart';
 import 'package:wavecrux/features/stage/providers/stage_workspace_provider.dart';
@@ -362,6 +363,13 @@ List<Override> wavecruxTabOverrides(crux.TabId tabId) {
     // `StageSignalSnapshot.noFile()` and every Stage widget rendered "–"
     // (inactive) regardless of cursor position. See GitHub issue #44.
     stageBoundSignalProvider.overrideWith(stageBoundSignal),
+    // A Stage widget's state-build progress and its Cancel, keyed by
+    // instance id: per-tab, because instance ids are only unique within a
+    // tab's workspace and a root-scope entry would let one tab's Cancel stop
+    // another tab's build.
+    stageBuildProgressProvider.overrideWith2(
+      (_) => StageBuildProgressNotifier(),
+    ),
     // Where an inbound CXP stream coordinate landed — per-tab, because
     // the cross-probe opens the trace in its own tab and a root-scope
     // singleton would caption every other tab's Commit Inspector with a

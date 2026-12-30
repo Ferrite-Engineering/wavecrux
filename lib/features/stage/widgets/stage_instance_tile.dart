@@ -11,6 +11,7 @@ import 'package:wavecrux/features/stage/bundle/custom_widget_bundle_provider.dar
 import 'package:wavecrux/features/stage/providers/stage_config_label_resolver_provider.dart';
 import 'package:wavecrux/features/stage/providers/stage_selection_provider.dart';
 import 'package:wavecrux/features/stage/providers/stage_workspace_provider.dart';
+import 'package:wavecrux/features/stage/widgets/stage_instance_progress_overlay.dart';
 import 'package:wavecrux/features/stage/widgets/stage_widget_renderer_registry.dart';
 import 'package:wavecrux/l10n/generated/l10n.dart';
 import 'package:wavecrux/plugins/custom_stage_widget_registry_provider.dart';
@@ -112,19 +113,32 @@ class StageInstanceTile extends ConsumerWidget {
           ),
           const Divider(height: 1),
           Expanded(
-            child: Padding(
-              // Breathing room between the tile border and the
-              // renderer's outer edge — without this, renderers that
-              // draw their own bordered container (bus readout,
-              // seven-segment) merge visually with the card border.
-              padding: const EdgeInsets.all(4),
-              child: _Body(
-                instance: instance,
-                widgetDef: widgetDef,
-                customWidgetsLoading: customWidgetsLoading,
-                withheldTier: unlocked ? null : requiredTier,
-                featureLabel: defName ?? instance.widgetId,
-              ),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Padding(
+                  // Breathing room between the tile border and the
+                  // renderer's outer edge — without this, renderers that
+                  // draw their own bordered container (bus readout,
+                  // seven-segment) merge visually with the card border.
+                  padding: const EdgeInsets.all(4),
+                  child: _Body(
+                    instance: instance,
+                    widgetDef: widgetDef,
+                    customWidgetsLoading: customWidgetsLoading,
+                    withheldTier: unlocked ? null : requiredTier,
+                    featureLabel: defName ?? instance.widgetId,
+                  ),
+                ),
+                // Progress, Cancel and Retry while the widget's signals load
+                // or its state builds (wavecrux#140). Only over a widget that
+                // renders: a locked or unknown one loads nothing.
+                if (widgetDef != null && unlocked)
+                  StageInstanceProgressOverlay(
+                    instance: instance,
+                    widgetName: title,
+                  ),
+              ],
             ),
           ),
         ],

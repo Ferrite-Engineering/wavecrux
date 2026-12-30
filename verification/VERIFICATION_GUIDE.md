@@ -5023,6 +5023,34 @@ process's memory.
 - Open a different file while a session is still loading: nothing from the
   first file appears in the second.
 
+### 13.8C Closing a tab stops its work; Stage progress and Cancel
+
+Closing a tab cancels its signal loads and frees their memory, one heavy tab
+never holds up another, and a Stage widget shows its loading (and, for a
+widget that builds its state in steps, its preparation) with Cancel and Retry
+(ARCHITECTURE §6.3.1).
+
+**Steps.**
+
+1. Use the large FST of 13.8B. Open it in tab A, bind its dense clock and two
+   other signals to a Stage widget, and note the process memory once loaded.
+2. While tab A's Stage widget shows "Loading signals: 1 of 3", close tab A.
+   Within a few seconds the process drops back to about its memory before the
+   file was opened, and no core stays busy.
+3. Open the same file in tab A again and, while it loads, open a small VCD in
+   tab B. Tab B's waveforms and Stage widgets appear at once; they do not wait
+   for tab A.
+4. In tab A, click Cancel on the Stage widget's overlay (or Tab to it and
+   press Space). It reads "Signal loading canceled" with Retry; the status
+   bar's count completes. Click Retry: the count runs again and the widget
+   fills in.
+5. Bind a framebuffer (Pro) to the HDMI capture and move the cursor near the
+   end of the trace. The widget shows "Preparing the widget" with a
+   percentage while the rest of the window, and every other tab, stays
+   responsive. Cancel stops it where it is; Retry finishes it.
+6. With VoiceOver (macOS) or NVDA (Windows) on, each change of the overlay is
+   spoken: loading, canceled, preparing, ready.
+
 ### 13.9 Automation Assessment
 
 | Test | Coverage |
@@ -5032,6 +5060,9 @@ process's memory.
 | Batched loading: signals asked for together take one native load call; a 1M-change clock, a 7-change signal and a counter equal their generator's definition; FST values equal the per-signal path; a bad ref fails alone; refs outside u32 are refused; cancel stops a batch between native calls; close cancels | **UNIT** (`test/services/waveform/wellen_provider_batch_load_test.dart`) |
 | Native batch load and compact change list on a synthetic FST (2M-change clock): one load call for three signals, values equal the generator's definition and `wellen_signal_changes`, short buffers refused untouched | **UNIT** (Rust, `native/wellen_ffi/src/lib.rs` — `batch_load` module, `cargo test`) |
 | Session load time and peak RSS on a real capture | **HYBRID** (`test/perf/session_load_bench.dart`, runs only with `PERF_SESSION`; perf.yml runs it report-only on a generated FST) |
+| Closing a tab (disposing its container) cancels pending and in-flight loads, kills the worker and clears the cache; a busy worker is killed at once; chosen loads cancel alone; one tab's blocked worker does not hold up another's load | **UNIT** (`test/services/waveform/wellen_provider_cancel_test.dart`) |
+| Stage overlay: loaded of bound with a determinate bar, Cancel gives the canceled state, Retry reloads, Tab reaches Cancel, each change announced, build percentage and its Cancel and Retry | **WIDGET** (`test/features/stage/widgets/stage_instance_progress_overlay_test.dart`) |
+| Process memory falls back after closing a tab mid-load (the worker's native finalizer frees the waveform) | **MANUAL** (13.8C step 2; tests assert state, not RSS) |
 | Hierarchy walk correctness (shared scratch buffers) | **UNIT** (existing known-answer FFI fixture tests in `test/services/waveform/` — hierarchy equality against `.expected.json`) |
 | Massive-hierarchy open end-to-end (1M+ vars) | **MANUAL** (no committed fixture — a representative gate-level FST is ~18 MB; revisit if a compact netlist fixture becomes available) |
 | Flat-tree row assembly: order/indent/pruning parity with `variablesInTreeOrder`, search filter, 64k flatten <500 ms | **UNIT** (`test/features/signal_tree/utils/signal_tree_rows_test.dart`) |

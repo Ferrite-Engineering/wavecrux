@@ -130,6 +130,11 @@ class WellenIsolateOrchestrator {
   /// Whether the worker isolate is currently running.
   bool get isRunning => _workerPort != null;
 
+  /// Whether a request is waiting for the worker's reply. The worker answers
+  /// one message at a time, so while one is in flight it is busy (possibly
+  /// inside a long native call) and cannot read another until it returns.
+  bool get hasInFlightRequests => _pending.isNotEmpty;
+
   /// Spawn the worker isolate (idempotent — second call while running is a
   /// no-op). Returns the SendPort the worker reports back, or throws
   /// [WellenIsolateInitException] if the worker cannot come up.

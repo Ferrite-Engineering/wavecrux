@@ -158,6 +158,30 @@ extension WaveformDataSourceLoadSignals on WaveformDataSource {
   }
 }
 
+/// A [WaveformDataSource] whose loads run in the background and can be
+/// stopped one signal at a time (the FFI provider's worker isolate).
+///
+/// Callers use the [WaveformDataSourceCancelLoads.cancelSignalLoads]
+/// extension, which is a no-op for a source whose loads finish at once.
+abstract interface class CancellableSignalSource {
+  /// Stops the loads of [signalRefs] that have not finished. Each stopped
+  /// load completes with a [SignalLoadCancelledException]; a signal already
+  /// loaded stays loaded.
+  void cancelSignalLoads(Iterable<String> signalRefs);
+}
+
+/// Stopping signal loads through any [WaveformDataSource].
+extension WaveformDataSourceCancelLoads on WaveformDataSource {
+  /// Stops the unfinished loads of [signalRefs] (see
+  /// [CancellableSignalSource.cancelSignalLoads]). Does nothing for a source
+  /// that is not a [CancellableSignalSource].
+  void cancelSignalLoads(Iterable<String> signalRefs) {
+    if (this case final CancellableSignalSource cancellable) {
+      cancellable.cancelSignalLoads(signalRefs);
+    }
+  }
+}
+
 /// Completes a signal load that was stopped before it finished: the source
 /// opened another file or closed, or its pending loads were cancelled. The
 /// signal is not loaded; asking again loads it.
