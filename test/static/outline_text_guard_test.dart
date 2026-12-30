@@ -48,7 +48,7 @@ void main() {
   final exemptions = <CruxOutlineExemption>[
     const CruxOutlineExemption(
       file: 'lib/core/theme/wavecrux_theme.dart',
-      line: 275,
+      line: 284,
       expectedTrimmed: 'borderSide: BorderSide(color: colorScheme.outline),',
       reason:
           'the default TextField border color (OutlineInputBorder.borderSide) '
