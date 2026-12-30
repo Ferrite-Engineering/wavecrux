@@ -105,6 +105,8 @@ The layout editor is free. You arrange the Stage directly: drag widgets to move 
 
 Widgets with knobs (sample rate, color depth, character columns, gauge ranges, and so on) expose them through a schema-driven config editor. Each instance is configured independently: two copies of the same widget on one Stage can hold different settings. A widget's configuration persists in the session, and missing or invalid values fall back to that widget's defaults rather than failing.
 
+A number field takes any value in its range. Some also have a presets pop-up beside them: pick a preset to fill the field, or type a value no preset holds. An empty entry, one that is not a number (or not a whole number where one is needed) or one outside the range shows an error under the field and is not saved until you correct it; it is never rounded to the nearest limit.
+
 !!! tip "Build your own widget"
 
     The Stage widget SDK, the capability to author and run custom widgets, is Open Core and free. The curated pack below is premium *content*, not a gate on authoring: you can always build your own. See [Authoring Rive widgets](authoring-rive-widgets.md) for exactly what a Rive file needs to run on the Stage.
@@ -151,7 +153,7 @@ Instruments for people building cores, alongside the free RVFI Commit Inspector 
 | Widget | What it shows |
 |---|---|
 | Framebuffer | Reconstructs a frame from address, data, and sync traffic. |
-| Audio Waveform | Time-domain plot plus FFT spectrum, with configurable sample rate and bit depth, mono or stereo. |
+| Audio Waveform | Time-domain plot plus FFT spectrum, with configurable bit depth, mono or stereo. **Sample rate (Hz)** takes any whole number of Hz from 1 to 1,000,000,000, so a rate derived from a CPU clock (for example 24107 Hz) labels pitch and the FFT axis correctly; 8, 16, 22.05, 44.1, 48 and 96 kHz are presets beside it. |
 | Character LCD | A dot-matrix character display emulator (for example 16×2 or 20×4). |
 | OLED Graphic Display | A graphic OLED panel emulator. |
 | 3-Axis Orientation | Orientation from accelerometer, gyroscope, or sensor-fusion data. |
