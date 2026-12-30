@@ -10,6 +10,7 @@ import 'package:wavecrux/domain/interfaces/waveform_data_source.dart';
 import 'package:wavecrux/domain/models/signal_filter.dart';
 import 'package:wavecrux/domain/models/signal_group.dart';
 import 'package:wavecrux/domain/models/variable.dart';
+import 'package:wavecrux/features/settings/providers/settings_providers.dart';
 import 'package:wavecrux/services/collaboration/signal_identity_resolver.dart';
 import 'package:wavecrux/services/policy/org_signal_groups.dart';
 
@@ -25,6 +26,35 @@ class SignalGroupsNotifier extends _$SignalGroupsNotifier {
   @override
   SignalGroup build() => const SignalGroup();
 
+  /// The Settings > Default Display Format a brand-new row starts in.
+  ///
+  /// Read, not watched, and only when a row is built from scratch: rows
+  /// restored from a session or template carry their stored format. Hexadecimal
+  /// until the settings have loaded.
+  DisplayFormat get _defaultFormat =>
+      ref.read(appSettingsProvider).value?.defaultDisplayFormat ??
+      DisplayFormat.hexadecimal;
+
+  /// The format a new row for [v] gets, given [setting].
+  ///
+  /// Only a multi-bit vector takes the setting: a 1-bit, real or string
+  /// signal keeps hexadecimal, which is what it rendered in before the setting
+  /// was read. The two formats that cannot render without a per-signal
+  /// configuration (fixed-point Q and named enum, which need a Q format or a
+  /// label table a new row does not have) also stay hexadecimal.
+  @visibleForTesting
+  static DisplayFormat formatForNewRow(Variable v, DisplayFormat setting) {
+    final width = v.bitWidth;
+    if (width == null || width < 2 || v.isReal) {
+      return DisplayFormat.hexadecimal;
+    }
+    return switch (setting) {
+      DisplayFormat.fixedPointQ ||
+      DisplayFormat.namedEnum => DisplayFormat.hexadecimal,
+      _ => setting,
+    };
+  }
+
   /// Appends [variable] at [insertIndex] (or end if null) with an auto-assigned
   /// color from the WaveCrux palette.
   void addSignal(Variable variable, {int? insertIndex}) {
@@ -34,6 +64,7 @@ class SignalGroupsNotifier extends _$SignalGroupsNotifier {
       signalPath: variable.fullPath,
       displayName: variable.name,
       argbColor: color,
+      format: formatForNewRow(variable, _defaultFormat),
     );
     state = _insertAt(state, entry, insertIndex);
   }
@@ -42,12 +73,14 @@ class SignalGroupsNotifier extends _$SignalGroupsNotifier {
   void addSignals(List<Variable> variables) {
     if (variables.isEmpty) return;
     var i = state.signalCount;
+    final setting = _defaultFormat;
     final newEntries = variables.map((v) {
       final entry = SignalEntry.signal(
         signalRef: v.signalRef,
         signalPath: v.fullPath,
         displayName: v.name,
         argbColor: _nextColor(i),
+        format: formatForNewRow(v, setting),
       );
       i++;
       return entry;
@@ -91,6 +124,7 @@ class SignalGroupsNotifier extends _$SignalGroupsNotifier {
   }) async {
     if (variables.isEmpty) return true;
     var i = state.signalCount;
+    final setting = _defaultFormat;
     final newEntries = <SignalEntry>[];
     for (var start = 0; start < variables.length; start += chunkSize) {
       if (isCancelled?.call() ?? false) return false;
@@ -105,6 +139,7 @@ class SignalGroupsNotifier extends _$SignalGroupsNotifier {
             signalPath: v.fullPath,
             displayName: v.name,
             argbColor: _nextColor(i++),
+            format: formatForNewRow(v, setting),
           ),
         );
       }
@@ -137,11 +172,13 @@ class SignalGroupsNotifier extends _$SignalGroupsNotifier {
     };
     if (arranged.isEmpty) return;
     var i = 0;
+    final setting = _defaultFormat;
     SignalEntry entryFor(Variable v) => SignalEntry.signal(
       signalRef: v.signalRef,
       signalPath: v.fullPath,
       displayName: v.name,
       argbColor: _nextColor(i++),
+      format: formatForNewRow(v, setting),
     );
     final top = <SignalEntry>[
       for (final v in lead) entryFor(v),
