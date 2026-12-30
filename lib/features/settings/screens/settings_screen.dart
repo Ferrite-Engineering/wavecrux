@@ -19,6 +19,7 @@ import 'package:wavecrux/core/policy/org_server_policy.dart';
 import 'package:wavecrux/domain/enums/display_format.dart';
 import 'package:wavecrux/domain/enums/log_verbosity.dart';
 import 'package:wavecrux/domain/models/app_settings.dart';
+import 'package:wavecrux/features/diagnostics/providers/diagnostics_providers.dart';
 import 'package:wavecrux/features/settings/providers/extra_settings_categories_provider.dart';
 import 'package:wavecrux/features/settings/providers/settings_providers.dart';
 import 'package:wavecrux/features/settings/widgets/ai_settings_section.dart';
@@ -321,6 +322,23 @@ class _GeneralSection extends ConsumerWidget {
                 unawaited(notifier.setRestoreTabsOnLaunch(enabled: v)),
           ),
         ),
+        // The release-build opt-in for Tab Diagnostics, App Diagnostics and
+        // Pane Render Stats (`diagnosticsEnabledProvider`). Debug and profile
+        // builds turn them on regardless, so the switch would be inert there
+        // and is shown only in release builds. Off by default, as in the
+        // other Crux apps.
+        if (!ref.watch(diagnosticsForcedByBuildModeProvider))
+          Padding(
+            padding: _kSettingsRowPadding,
+            child: CruxFormRow.toggle(
+              key: const Key('settings.diagnosticsEnabled'),
+              label: l10n.settingsDiagnosticsEnabledLabel,
+              help: l10n.settingsDiagnosticsEnabledDescription,
+              value: settings.diagnosticsEnabled,
+              onChanged: (v) =>
+                  unawaited(notifier.setDiagnosticsEnabled(enabled: v)),
+            ),
+          ),
         // Log verbosity — absorbed from the retired single-entry Diagnostics
         // category, as in every Crux app.
         CruxSettingsControlTile(

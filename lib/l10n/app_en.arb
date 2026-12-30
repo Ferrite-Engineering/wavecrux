@@ -7486,6 +7486,14 @@
   "@settingsRestoreTabsOnLaunchDescription": {
     "description": "Description for the restore-tabs-on-launch switch."
   },
+  "settingsDiagnosticsEnabledLabel": "Enable diagnostics",
+  "@settingsDiagnosticsEnabledLabel": {
+    "description": "Settings > General switch label (release builds only) that makes the Tab Diagnostics drawer, the App Diagnostics dialog and the Pane Render Stats popover available."
+  },
+  "settingsDiagnosticsEnabledDescription": "Makes Tab Diagnostics and App Diagnostics available in the Tools menu. Always on in debug and profile builds.",
+  "@settingsDiagnosticsEnabledDescription": {
+    "description": "Settings > General description under the Enable diagnostics switch."
+  },
   "editorDiscardConfirmTitle": "Discard changes?",
   "@editorDiscardConfirmTitle": {
     "description": "Title of the confirmation dialog shown when the user cancels an editor dialog with unsaved changes."

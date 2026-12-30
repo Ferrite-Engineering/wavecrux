@@ -16,6 +16,7 @@ import 'package:wavecrux/core/telemetry/wavecrux_telemetry_storage.dart';
 import 'package:wavecrux/core/telemetry/wavecrux_telemetry_strings.dart';
 import 'package:wavecrux/domain/enums/display_format.dart';
 import 'package:wavecrux/domain/models/app_settings.dart';
+import 'package:wavecrux/features/diagnostics/providers/diagnostics_providers.dart';
 import 'package:wavecrux/features/settings/providers/settings_providers.dart';
 import 'package:wavecrux/features/settings/screens/settings_screen.dart';
 import 'package:wavecrux/features/settings/widgets/color_theme_section.dart';
@@ -37,12 +38,19 @@ const _locales = <Locale>[
   Locale('ko'),
 ];
 
-Widget _wrap({WaveCruxSettingsService? service, Locale? locale}) {
+Widget _wrap({
+  WaveCruxSettingsService? service,
+  Locale? locale,
+  bool diagnosticsForcedByBuildMode = true,
+}) {
   final mock = service ?? _defaultMock();
   return ProviderScope(
     overrides: [
       ...cxpTestOverrides,
       settingsServiceProvider.overrideWithValue(mock),
+      diagnosticsForcedByBuildModeProvider.overrideWithValue(
+        diagnosticsForcedByBuildMode,
+      ),
     ],
     child: MaterialApp(
       localizationsDelegates: L10N.localizationsDelegates,
@@ -363,6 +371,66 @@ void main() {
             any(
               that: predicate<AppSettings>((s) => !s.autoCheckForUpdates),
             ),
+          ),
+        ).called(1);
+      },
+    );
+
+    testWidgets(
+      'General → Enable diagnostics is hidden in debug and profile builds, '
+      'where the surfaces are always on',
+      (tester) async {
+        await tester.pumpWidget(_wrap());
+        await tester.pumpAndSettle();
+        await _selectCategory(tester, 'General');
+        expect(find.text('Enable diagnostics'), findsNothing);
+        expect(
+          find.byKey(const Key('settings.diagnosticsEnabled')),
+          findsNothing,
+        );
+      },
+    );
+
+    testWidgets(
+      'General → Enable diagnostics (release build) is off by default, sits '
+      'after the other toggles and persists when turned on',
+      (tester) async {
+        final mock = _defaultMock();
+        await tester.pumpWidget(
+          _wrap(service: mock, diagnosticsForcedByBuildMode: false),
+        );
+        await tester.pumpAndSettle();
+        await _selectCategory(tester, 'General');
+
+        final switchFinder = find.byKey(
+          const Key('settings.diagnosticsEnabled'),
+        );
+        expect(switchFinder, findsOneWidget);
+        expect(find.text('Enable diagnostics'), findsOneWidget);
+        expect(tester.widget<CruxFormRow>(switchFinder).value, isFalse);
+
+        // Order: update check, restore tabs, diagnostics, log verbosity.
+        double top(Key k) => tester.getTopLeft(find.byKey(k)).dy;
+        expect(
+          top(const Key('settingsRestoreTabsSwitch')),
+          lessThan(top(const Key('settings.diagnosticsEnabled'))),
+        );
+        expect(
+          top(const Key('settingsAutoCheckUpdatesSwitch')),
+          lessThan(top(const Key('settingsRestoreTabsSwitch'))),
+        );
+        expect(
+          top(const Key('settings.diagnosticsEnabled')),
+          lessThan(top(const Key('settingsLogVerbosityDropdown'))),
+        );
+
+        await tester.tap(switchFinder);
+        await tester.pumpAndSettle();
+
+        expect(tester.widget<CruxFormRow>(switchFinder).value, isTrue);
+        verify(
+          () => mock.save(
+            any(that: predicate<AppSettings>((s) => s.diagnosticsEnabled)),
           ),
         ).called(1);
       },

@@ -7202,6 +7202,8 @@
   "settingsExtensionsSection": "拡張機能",
   "settingsRestoreTabsOnLaunchLabel": "起動時にタブを復元",
   "settingsRestoreTabsOnLaunchDescription": "WaveCrux の起動時に前回のセッションのタブを開き直します。オフにしても保存されたセッションはディスクに残るため、オンに戻せば復元されます。",
+  "settingsDiagnosticsEnabledLabel": "診断を有効にする",
+  "settingsDiagnosticsEnabledDescription": "［ツール］メニューでタブ診断とアプリ診断を使えるようにします。デバッグビルドとプロファイルビルドでは常に有効です。",
   "editorDiscardConfirmTitle": "変更を破棄しますか？",
   "editorDiscardConfirmBody": "保存されていない変更があります。破棄しますか？",
   "editorDiscardConfirmDiscard": "破棄",
