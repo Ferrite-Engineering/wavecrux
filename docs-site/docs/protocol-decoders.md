@@ -320,8 +320,10 @@ From 1.2, a PCIe finding that matches a rule of the checker in the [openPCIE](ht
 | An UpdateFC of infinite credits that is not 0 (PCIe Link tab, from 2.1) | `FC.INFINITE` |
 | Initial data credits below the minimum (PCIe Link tab, from 2.1) | `FC.INIT-MIN` |
 | A TLP before flow control initialization ended (PCIe Link tab, from 2.1) | `FC.TLP-EARLY` |
+| A SKP ordered set too early or too late (PCIe Link tab, from 2.1) | `PL.SKP` |
+| Too few TS1 in Polling.Active, or too few TS2 sent after one received (PCIe Link tab, from 2.1) | `PL.TS-COUNT` |
 
-A truncated header, a reused tag, an unsuccessful completion status (UR, CRS, CA), a TLP Prefix and a replay without a retrain match no rule of that checker and carry no ID.
+A truncated header, a reused tag, an unsuccessful completion status (UR, CRS, CA), a TLP Prefix, a replay without a retrain, too few TS2 received, a missing EIEOS and an L0s exit match no rule of that checker and carry no ID.
 
 ### Bus statistics and JSON export { #pcie-tlp-statistics }
 
@@ -336,7 +338,7 @@ The same menu has **Export** *decoder* **as JSON…** for every decoder, not onl
 
 ## PCIe link analysis <span class="tier tier-pro">Pro</span> { #pcie-link-analysis }
 
-From 1.2, WaveCrux Pro analyzes a PCIe link on top of the open-source PCIe decoders in [wavecrux-decoders](https://github.com/Ferrite-Engineering/wavecrux-decoders): the PIPE, Data Link Layer and serial line decoders. Decoding stays free on every tier. The analysis reads what those decoders report, decodes nothing itself, and adds the link's training states, its Ack/Nak timing, its Flow Control credits and its replay timer. It covers links at 2.5 and 5.0 GT/s: x1 from 1.2, and from 2.1 links of up to 16 lanes on the PIPE decoders, with the limits for the link's width and its lane-to-lane skew.
+From 1.2, WaveCrux Pro analyzes a PCIe link on top of the open-source PCIe decoders in [wavecrux-decoders](https://github.com/Ferrite-Engineering/wavecrux-decoders): the PIPE, Data Link Layer and serial line decoders. Decoding stays free on every tier. The analysis reads what those decoders report, decodes nothing itself, and adds the link's training states, its Ack/Nak timing, its Flow Control credits, its replay timer and, from 2.1, the rules on its ordered sets. It covers links at 2.5 and 5.0 GT/s: x1 from 1.2, and from 2.1 links of up to 16 lanes on the PIPE decoders, with the limits for the link's width and its lane-to-lane skew.
 
 ### Setting it up { #pcie-link-setup }
 
@@ -443,11 +445,23 @@ From WaveCrux Pro 2.1, the table also checks how the receiving side answers, fol
 
 The table has a summary row for each direction and a row for each finding, and the summary above the table counts replays and findings.
 
+### Link rules on the ordered sets { #pcie-link-rules }
+
+From WaveCrux 2.1, the **Link rules** table checks what each side's transmitter sends against the ordered-set rules of the PCI Express Base Specification at 2.5 and 5.0 GT/s. It needs a symbol decoder (**PCIe serial line (symbols)** or **PCIe PIPE**) on the side; the rules that count what a side received need both sides. "Received" means what the other side sent at the same moment: both lines are read where the trace was taken, with no time of flight between them.
+
+- **SKP interval** (section 4.2.7): SKP ordered sets 1180 to 1538 symbol times apart, measured from the start of one to the start of the next. Closer than 1180 is flagged as too early. Longer than 1538 without a SKP ordered set, from a SKP or from the start of a burst to the next SKP, an EIOS or electrical idle, is flagged as too late, unless a TLP or DLLP was in progress when the SKP fell due and the SKP follows its END. A stretch that reaches the end of the trace is flagged only once it is already longer than 1538. This needs the trace's timescale.
+- **EIEOS** (sections 4.2.4.3 and 4.2.6.4.1): in Recovery.RcvrLock at 5.0 GT/s, an EIEOS before the first TS1, and after every 32 TS1. When a trace starts in that state, its first TS1 is not judged, because the trace cannot show what came before the decoder's first symbol lock. 32 TS1 followed by Recovery.RcvrCfg is not judged either, because the specification does not settle whether the TS2 that follow continue the count.
+- **TS counts** (sections 4.2.6.2.1, 4.2.6.2.3, 4.2.6.3.5 and 4.2.6.4.3): at least 1024 TS1 sent in Polling.Active before Polling.Configuration. Before leaving Polling.Configuration, Configuration.Complete or Recovery.RcvrCfg for the next state of training, at least 8 TS2 received from the other side and 16 TS2 sent after the first one received. A run of identical ordered sets counts every ordered set in it. A state the trace starts or ends in is not judged, so Polling.Active at the very start of a trace is never judged. Recovery.RcvrCfg on the way to a speed change follows other counts and is not judged here.
+- **L0s exit** (section 4.2.6.6.1): at least as many FTS as the N_FTS the other side advertised in its last TS1 or TS2, then exactly one SKP ordered set.
+- **Polarity** (section 4.2.4.4): a line whose differential pair is swapped carries its TS1 and TS2 identifiers inverted, and the decoder shows them as unknown ordered sets with the symbol `0xB5` or `0xBA`. The table shows this as a hint, not a finding: turn on **Invert the line** in that line's **PCIe serial line** decoder.
+
+The table has a summary row for each side and rule, with how many cases it judged and how many it saw but could not judge, and under it a row for each finding with its time. Select a finding and press Enter, or click it, to put the cursor there. The summary above the tables counts findings and hints.
+
 ### Exporting the analysis as JSON { #pcie-link-json }
 
-From 1.2, **More export options > Export PCIe link analysis for** *decoder* **as JSON…** saves the analysis with that decoder's side as **Side A**, under the **Max payload**, **Rate** and **Link width** set in the PCIe Link tab. The file holds the sides (their decoders, role, Link and Lane numbers, N_FTS and speed changes), the settings, the summary, and every row of the five tables. From 2.1 it also holds `l0Only`: the trainings checked and each packet-before-L0 finding with its side, packet, state, training start and packet count; the link widths (`linkWidths`, the widths the checks used; `linkWidthConflicts`, each pair the two sides disagreed on; each side's `widths`, and a `width` on every state, Ack/Nak row and replay direction, empty or null where the width is unknown); and every lane-to-lane skew measurement (`laneSkew`, with its offsets, skew and tolerance in femtoseconds, and `result` `within`, `beyond` or `rateUnknown`). Times are in ticks, and the file states the timescale. Each finding has:
+From 1.2, **More export options > Export PCIe link analysis for** *decoder* **as JSON…** saves the analysis with that decoder's side as **Side A**, under the **Max payload**, **Rate** and **Link width** set in the PCIe Link tab. The file holds the sides (their decoders, role, Link and Lane numbers, N_FTS and speed changes), the settings, the summary, and every row of the tables (from 2.1, the Link rules table too). From 2.1 it also holds `l0Only`: the trainings checked and each packet-before-L0 finding with its side, packet, state, training start and packet count; the link widths (`linkWidths`, the widths the checks used; `linkWidthConflicts`, each pair the two sides disagreed on; each side's `widths`, and a `width` on every state, Ack/Nak row and replay direction, empty or null where the width is unknown); and every lane-to-lane skew measurement (`laneSkew`, with its offsets, skew and tolerance in femtoseconds, and `result` `within`, `beyond` or `rateUnknown`). Times are in ticks, and the file states the timescale. Each finding has:
 
-- `kind` (or `outcome` for an Ack/Nak row): a fixed machine name such as `headerOverrun`, `starvation`, `timerIgnored`, `packetBeforeL0` or `noAck`, so a script never matches translated text. The flow control checks added in 2.1 are `headerBackward`, `dataBackward`, `headerRange`, `dataRange`, `infiniteUpdate`, `initMin` and `tlpEarly`.
+- `kind` (or `outcome` for an Ack/Nak row): a fixed machine name such as `headerOverrun`, `starvation`, `timerIgnored`, `packetBeforeL0`, `skpLate` or `noAck`, so a script never matches translated text. The flow control checks added in 2.1 are `headerBackward`, `dataBackward`, `headerRange`, `dataRange`, `infiniteUpdate`, `initMin` and `tlpEarly`. A Link rules hint has `hint: true`.
 - Its times, and its side or direction (`A>B` for TLPs Side A sent).
 - `message`, and `detail` where the table has one, as the PCIe Link tab shows them, in the language WaveCrux runs in.
 - `section`: the PCI Express Base Specification 2.1 section.
