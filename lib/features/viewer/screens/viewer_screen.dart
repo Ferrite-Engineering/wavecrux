@@ -692,9 +692,8 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
       )
       // Tilt-to-zoom on a half-folded foldable. Never fires without a hinge.
       ..listen<FoldState>(foldStateProvider, _onFoldStateChanged)
-      // The editor host's `EDACrux: Generate RTL Stems` command. A counter,
-      // so every request is a change; the bridge records it because opening
-      // a dialog needs this screen's context. Never fires off a host.
+      // The editor host's `EDACrux: Generate RTL Stems` command (a counter,
+      // so every request is a change). Never fires off a host.
       ..listen<int>(
         editorHostStemsDialogRequestsProvider,
         (_, _) => unawaited(_generateRtlStems()),
@@ -708,18 +707,11 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
           );
         }
       })
-      // (X-Trace and FSM auto-show-bottom-panel listeners moved into
-      // [_buildTabContent]'s per-tab Consumer — Issue 16. Both providers
-      // are per-tab, so listening at the screen-level root scope never
-      // fires when the user activates the feature from the focused tab's
-      // signal-list context menu.)
-      // (Bidirectional RTL source nav moved into [_buildTabContent]'s per-tab
-      // Consumer — `selectedVariablesProvider` is per-tab, so a root-scope
-      // listener never fired. Same class of bug as the X-Trace / FSM / file-
-      // watch listeners that were relocated there.)
-      // Remove per-tab GlobalKeys when a tab is closed so we don't accumulate
-      // stale entries. (Each tab's IdeController is owned and disposed by its
-      // CruxIdeLayout State when the tab content unmounts.)
+      // (X-Trace, FSM, RTL source nav and file-watch listeners live in
+      // [_buildTabContent]'s per-tab Consumer: their providers are per-tab,
+      // so a root-scope listener never fires.)
+      // Drop a closed tab's GlobalKeys so none go stale (its IdeController is
+      // disposed by its CruxIdeLayout State on unmount).
       ..listen<List<WavecruxTab>>(tabListProvider, (previous, next) {
         final removedIds = (previous ?? [])
             .map((t) => t.id)
@@ -732,7 +724,6 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
           _hideReloadPromptFor(id);
         }
       })
-      // Focus moved: see [_onActiveTabChangedForReloadPrompt].
       ..listen<TabId>(activeTabIdProvider, _onActiveTabChangedForReloadPrompt);
 
     final tcm = ref.watch(tabContainerManagerProvider);
@@ -955,8 +946,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
           ..listen<FileWatchState>(
             fileWatcherProvider,
             (prev, next) {
-              // Idle: settled without the banner (every reload restarts the
-              // watcher). Not gated to the active tab.
+              // Idle: settled without the banner, on any tab.
               if (next is FileWatchIdle) _hideReloadPromptFor(tab.id);
               if (tab.id != paneRef.read(activeTabIdProvider)) return;
               _onFileWatchStateChanged(prev, next);
