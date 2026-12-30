@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'dart:developer' as developer;
 import 'dart:ffi' as ffi;
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:crux_license/crux_license.dart';
 import 'package:ffi/ffi.dart';
@@ -20,9 +21,11 @@ import 'package:wavecrux/domain/models/decoder_definition.dart';
 import 'package:wavecrux/domain/models/decoder_parameter.dart';
 import 'package:wavecrux/domain/models/decoder_plugin/decoder_plugin_info.dart';
 import 'package:wavecrux/domain/models/decoder_plugin/decoder_plugin_load_status.dart';
+import 'package:wavecrux/domain/models/decoder_stream.dart';
 import 'package:wavecrux/domain/models/signal_binding.dart';
 import 'package:wavecrux/domain/models/timescale.dart';
 import 'package:wavecrux/plugins/decoder_registry.dart';
+import 'package:wavecrux/services/decoders/decoder_chain.dart';
 import 'package:wavecrux/services/decoders/ffi/decoder_abi_bindings.g.dart';
 import 'package:wavecrux/services/decoders/ffi/plugin_allowlist.dart';
 import 'package:wavecrux/services/decoders/ffi/plugin_directory_resolver.dart';
@@ -369,7 +372,7 @@ class FfiDecoderLoader implements DecoderPluginLoader {
     // a buffer big enough to hold every decoder.
     final List<_RawDecoderDef> rawDefs;
     try {
-      rawDefs = _invokeRegister(abi, absolutePath);
+      rawDefs = _invokeRegister(abi, absolutePath, declaredVersion & 0xFFFF);
     } on _PluginLoadException catch (e) {
       _log(Level.SEVERE, e.message);
       return DecoderPluginInfo(
@@ -531,6 +534,7 @@ class FfiDecoderLoader implements DecoderPluginLoader {
   List<_RawDecoderDef> _invokeRegister(
     WavecruxDecoderAbi abi,
     String absolutePath,
+    int abiMinor,
   ) {
     final countPtr = calloc<ffi.Size>();
     try {
@@ -564,7 +568,7 @@ class FfiDecoderLoader implements DecoderPluginLoader {
         final out = <_RawDecoderDef>[];
         for (var i = 0; i < populated; i++) {
           final entry = (defs + i).ref;
-          out.add(_RawDecoderDef.fromStruct(entry));
+          out.add(_RawDecoderDef.fromStruct(entry, abiMinor));
         }
         return out;
       } finally {
@@ -607,25 +611,86 @@ class FfiDecoderLoader implements DecoderPluginLoader {
     final category = _decodeCategory(manifest['category']);
     final tier = _decodeTier(manifest['required_tier']);
 
+    // ABI 1.4: typed record streams.
+    final outputs = _decodeStreamPorts(
+      manifest['outputs'],
+      'outputs',
+      (name, stream, version, fields, entry) => StreamOutputSpec(
+        name: name,
+        stream: stream,
+        version: version,
+        fields: fields,
+      ),
+    );
+    final inputs = _decodeStreamPorts(
+      manifest['inputs'],
+      'inputs',
+      (name, stream, version, fields, entry) {
+        final optional = entry['optional'] ?? false;
+        final displayName = entry['display_name'];
+        if (optional is! bool) {
+          throw FormatException(
+            'input "$name": optional must be true or false',
+          );
+        }
+        if (displayName != null && displayName is! String) {
+          throw FormatException('input "$name": display_name must be a string');
+        }
+        return StreamInputSpec(
+          name: name,
+          stream: stream,
+          version: version,
+          fields: fields,
+          optional: optional,
+          displayName: displayName as String?,
+        );
+      },
+    );
+    if ((outputs.isNotEmpty || inputs.isNotEmpty) && raw.abiMinor < 4) {
+      throw FormatException(
+        'declares streams but was built against ABI 1.${raw.abiMinor}; '
+        'rebuild against 1.4',
+      );
+    }
+    if (outputs.isNotEmpty && raw.drainRecords == null) {
+      throw const FormatException(
+        'declares outputs but provides no drain_records',
+      );
+    }
+    if (inputs.isNotEmpty) {
+      if (raw.feedRecord == null) {
+        throw const FormatException(
+          'declares inputs but provides no feed_record',
+        );
+      }
+      if (required.isNotEmpty || optional.isNotEmpty) {
+        throw const FormatException(
+          'a decoder that declares inputs declares no signals',
+        );
+      }
+    }
     // Stamp the binding declaration order onto the raw def so the
     // per-instance decoder can pack signal values into the WcSample
     // bits buffer in the order the plugin declared them. Required
     // bindings come first, then optional bindings — same order the
     // host's binding dialog presents them.
-    raw.attachBindings(<_BindingSpec>[
-      for (final b in required)
-        _BindingSpec(
-          binding: b,
-          optional: false,
-          paramDefault: paramDefaults[b.widthParam],
-        ),
-      for (final b in optional)
-        _BindingSpec(
-          binding: b,
-          optional: true,
-          paramDefault: paramDefaults[b.widthParam],
-        ),
-    ]);
+    raw
+      ..outputs = outputs
+      ..inputs = inputs
+      ..attachBindings(<_BindingSpec>[
+        for (final b in required)
+          _BindingSpec(
+            binding: b,
+            optional: false,
+            paramDefault: paramDefaults[b.widthParam],
+          ),
+        for (final b in optional)
+          _BindingSpec(
+            binding: b,
+            optional: true,
+            paramDefault: paramDefaults[b.widthParam],
+          ),
+      ]);
 
     return DecoderDefinition(
       id: raw.id,
@@ -636,7 +701,126 @@ class FfiDecoderLoader implements DecoderPluginLoader {
       parameters: params,
       category: category,
       requiredTier: tier,
+      inputs: inputs,
+      outputs: outputs,
     );
+  }
+
+  static final _portName = RegExp(r'^[a-z][a-z0-9_]*$');
+  static final _streamName = RegExp(r'^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$');
+
+  /// A manifest's `outputs` or `inputs` ([key]): an array of
+  /// `{name, stream, version, fields}` objects, each checked (name syntax and
+  /// uniqueness, stream syntax, a version from 1, the fields) and built by
+  /// [build], which reads any key of its own from the entry.
+  List<T> _decodeStreamPorts<T>(
+    Object? raw,
+    String key,
+    T Function(
+      String name,
+      String stream,
+      int version,
+      List<StreamField> fields,
+      Map<Object?, Object?> entry,
+    )
+    build,
+  ) {
+    if (raw == null) return List<T>.empty();
+    if (raw is! List) throw FormatException('$key must be a JSON array');
+    final seen = <String>{};
+    final out = <T>[];
+    for (final entry in raw) {
+      if (entry is! Map) {
+        throw FormatException('each entry of $key must be a JSON object');
+      }
+      final name = entry['name'];
+      if (name is! String || !_portName.hasMatch(name)) {
+        throw FormatException(
+          '$key entry has a name that is not [a-z][a-z0-9_]*: $name',
+        );
+      }
+      if (!seen.add(name)) {
+        throw FormatException('$key has two entries named "$name"');
+      }
+      final stream = entry['stream'];
+      if (stream is! String || !_streamName.hasMatch(stream)) {
+        throw FormatException(
+          '$key "$name": stream must be two or more dot-separated lowercase '
+          'segments, got $stream',
+        );
+      }
+      final version = entry['version'];
+      if (version is! int || version < 1) {
+        throw FormatException(
+          '$key "$name": version must be an integer from 1, got $version',
+        );
+      }
+      out.add(
+        build(
+          name,
+          stream,
+          version,
+          _decodeStreamFields(entry['fields'], '$key "$name"'),
+          entry,
+        ),
+      );
+    }
+    return List<T>.unmodifiable(out);
+  }
+
+  List<StreamField> _decodeStreamFields(Object? raw, String owner) {
+    if (raw is! List) throw FormatException('$owner: fields must be an array');
+    final seen = <String>{};
+    final out = <StreamField>[];
+    for (final entry in raw) {
+      if (entry is! Map) {
+        throw FormatException('$owner: each field must be a JSON object');
+      }
+      final name = entry['name'];
+      if (name is! String || !_portName.hasMatch(name)) {
+        throw FormatException(
+          '$owner: a field name is not [a-z][a-z0-9_]*: $name',
+        );
+      }
+      if (!seen.add(name)) {
+        throw FormatException('$owner: two fields named "$name"');
+      }
+      final typeName = entry['type'];
+      final type = typeName is String
+          ? StreamFieldType.fromManifest(typeName)
+          : null;
+      if (type == null) {
+        throw FormatException(
+          '$owner: field "$name" has unknown type $typeName',
+        );
+      }
+      final unit = entry['unit'];
+      final optional = entry['optional'] ?? false;
+      final description = entry['description'] ?? '';
+      if (unit != null && unit is! String) {
+        throw FormatException('$owner: field "$name" unit must be a string');
+      }
+      if (optional is! bool) {
+        throw FormatException(
+          '$owner: field "$name" optional must be true or false',
+        );
+      }
+      if (description is! String) {
+        throw FormatException(
+          '$owner: field "$name" description must be a string',
+        );
+      }
+      out.add(
+        StreamField(
+          name: name,
+          type: type,
+          unit: unit as String?,
+          optional: optional,
+          description: description,
+        ),
+      );
+    }
+    return List<StreamField>.unmodifiable(out);
   }
 
   List<SignalBinding> _decodeBindings(Object? raw) {
@@ -899,9 +1083,31 @@ class _RawDecoderDef {
     required this.feed,
     required this.flush,
     required this.destroy,
+    required this.abiMinor,
+    this.drainRecords,
+    this.feedRecord,
   });
 
-  factory _RawDecoderDef.fromStruct(WcDecoderDef entry) {
+  /// Copies [entry]. The ABI 1.4 `streams` slot is read only from a plugin
+  /// reporting [abiMinor] 4 or later (an older plugin was only asked to zero
+  /// it), and its callbacks only within its `struct_size`.
+  factory _RawDecoderDef.fromStruct(WcDecoderDef entry, int abiMinor) {
+    WcDecoderDrainRecordsFn? drain;
+    WcDecoderFeedRecordFn? feedRecord;
+    if (abiMinor >= 4 && entry.streams != ffi.nullptr) {
+      final size = entry.streams.cast<ffi.Uint32>().value;
+      final known = size < ffi.sizeOf<WcDecoderStreams>()
+          ? size
+          : ffi.sizeOf<WcDecoderStreams>();
+      final streams = entry.streams.ref;
+      // drain_records ends at byte 16, feed_record at byte 24.
+      if (known >= 16 && streams.drain_records != ffi.nullptr) {
+        drain = streams.drain_records;
+      }
+      if (known >= 24 && streams.feed_record != ffi.nullptr) {
+        feedRecord = streams.feed_record;
+      }
+    }
     return _RawDecoderDef(
       id: entry.id.cast<Utf8>().toDartString(),
       displayName: entry.display_name.cast<Utf8>().toDartString(),
@@ -910,6 +1116,9 @@ class _RawDecoderDef {
       feed: entry.feed,
       flush: entry.flush,
       destroy: entry.destroy,
+      abiMinor: abiMinor,
+      drainRecords: drain,
+      feedRecord: feedRecord,
     );
   }
 
@@ -921,11 +1130,28 @@ class _RawDecoderDef {
   final WcDecoderFlushFn flush;
   final WcDecoderDestroyFn destroy;
 
+  /// The MINOR ABI version the plugin reports.
+  final int abiMinor;
+
+  /// ABI 1.4 `drain_records`, or null.
+  final WcDecoderDrainRecordsFn? drainRecords;
+
+  /// ABI 1.4 `feed_record`, or null.
+  final WcDecoderFeedRecordFn? feedRecord;
+
   // Late-bound binding declaration order, populated by
   // `_adaptDefinition` once the manifest JSON has been parsed.
   // `_PluginProtocolDecoder` reads this to pack signal values into
   // `WcSample.bits_ptr` in the order the plugin declared them.
   List<_BindingSpec> bindings = const <_BindingSpec>[];
+
+  /// The manifest's `outputs`, in declaration order (their index is a
+  /// record's `port`).
+  List<StreamOutputSpec> outputs = const <StreamOutputSpec>[];
+
+  /// The manifest's `inputs`, in declaration order (their index is a fed
+  /// record's `port`).
+  List<StreamInputSpec> inputs = const <StreamInputSpec>[];
 
   void attachBindings(List<_BindingSpec> b) {
     bindings = List<_BindingSpec>.unmodifiable(b);
@@ -964,11 +1190,53 @@ class _BindingSpec {
   }
 }
 
-/// Plugin-backed [ProtocolDecoder] adapter. Each invocation of
-/// [decode] constructs a fresh native handle, walks the bound-signal
-/// changes, fans them through `feed`, drains transactions via
-/// `flush`, and tears down the handle.
-class _PluginProtocolDecoder implements ProtocolDecoder {
+/// The largest `BYTES` or `STRING` value a record may carry: 16 MiB.
+const int kMaxStreamValueBytes = 16 * 1024 * 1024;
+
+/// The most record slots one `drain_records` call may ask for. One call
+/// covers one `feed`, one `feed_record` or the flush, never a whole range.
+const int kMaxStreamRecordSlots = 1048576;
+
+/// A record that breaks the ABI's rules; stops the producing instance.
+class _InvalidRecord implements Exception {
+  const _InvalidRecord(this.message);
+  final String message;
+}
+
+/// One native instance's buffers and what it has produced so far.
+class _NativeRun {
+  _NativeRun(this.outputs);
+
+  /// The output names the host drains (config_json `outputs`).
+  final Set<String> outputs;
+
+  final transactions = <DecodedTransaction>[];
+  final records = <String, List<StreamRecord>>{};
+
+  /// False once a callback failed, panicked or produced an invalid record.
+  bool complete = true;
+
+  final ffi.Pointer<ffi.Size> count = calloc<ffi.Size>();
+  int txLen = 16;
+  ffi.Pointer<WcTransaction> tx = calloc<WcTransaction>(16);
+  int recordLen = 64;
+  ffi.Pointer<WcRecord> recordBuffer = ffi.nullptr;
+
+  void free() {
+    calloc
+      ..free(count)
+      ..free(tx);
+    if (recordBuffer != ffi.nullptr) calloc.free(recordBuffer);
+  }
+}
+
+/// Plugin-backed [ProtocolDecoder] adapter. Each invocation constructs a
+/// fresh native handle, feeds it (signal samples through `feed`, or records
+/// through `feed_record` for a decoder that declares inputs), drains
+/// transactions and, for each requested output, records, then flushes and
+/// tears down the handle.
+class _PluginProtocolDecoder
+    implements StreamProducerDecoder, StreamConsumerDecoder {
   _PluginProtocolDecoder({required _RawDecoderDef raw, required this.config})
     : _raw = raw;
 
@@ -988,6 +1256,8 @@ class _PluginProtocolDecoder implements ProtocolDecoder {
       description: '',
       requiredSignals: const <SignalBinding>[],
       category: DecoderCategory.userPlugin,
+      inputs: _raw.inputs,
+      outputs: _raw.outputs,
     );
   }
 
@@ -997,6 +1267,55 @@ class _PluginProtocolDecoder implements ProtocolDecoder {
     int endTime,
     SignalValueQuery query,
     SignalChangesQuery changesQuery, {
+    Timescale? timescale,
+  }) {
+    // A reading decoder has no signals: it decodes only through
+    // [decodeRecords].
+    if (_raw.inputs.isNotEmpty) return const <DecodedTransaction>[];
+    return _decodeSignals(
+      startTime,
+      endTime,
+      query,
+      changesQuery,
+      outputs: const <String>{},
+      timescale: timescale,
+    ).transactions;
+  }
+
+  @override
+  DecoderOutput decodeWithOutputs(
+    int startTime,
+    int endTime,
+    SignalValueQuery query,
+    SignalChangesQuery changesQuery, {
+    required Set<String> outputs,
+    Timescale? timescale,
+  }) {
+    if (_raw.inputs.isNotEmpty) {
+      return const DecoderOutput(transactions: <DecodedTransaction>[]);
+    }
+    return _decodeSignals(
+      startTime,
+      endTime,
+      query,
+      changesQuery,
+      outputs: _declaredOutputs(outputs),
+      timescale: timescale,
+    );
+  }
+
+  /// [requested] limited to the outputs the manifest declares.
+  Set<String> _declaredOutputs(Set<String> requested) => {
+    for (final o in _raw.outputs)
+      if (requested.contains(o.name)) o.name,
+  };
+
+  DecoderOutput _decodeSignals(
+    int startTime,
+    int endTime,
+    SignalValueQuery query,
+    SignalChangesQuery changesQuery, {
+    required Set<String> outputs,
     Timescale? timescale,
   }) {
     final create = _raw.create
@@ -1010,16 +1329,6 @@ class _PluginProtocolDecoder implements ProtocolDecoder {
             ffi.Pointer<ffi.Size>,
           )
         >();
-    final flush = _raw.flush
-        .asFunction<
-          int Function(
-            ffi.Pointer<ffi.Void>,
-            ffi.Pointer<WcTransaction>,
-            ffi.Pointer<ffi.Size>,
-          )
-        >();
-    final destroy = _raw.destroy
-        .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
 
     // The instance's lifecycle is one rule: `destroy` runs exactly once for
     // every handle `create` returned, and never for a NULL one. The ABI
@@ -1028,7 +1337,6 @@ class _PluginProtocolDecoder implements ProtocolDecoder {
     // need the instance, allocations included, is done before `create`, and
     // everything after it sits inside the one `try` whose `finally` destroys
     // it. No other path calls `destroy`.
-    final transactions = <DecodedTransaction>[];
 
     // Build the unified change timeline across every bound signal.
     final timestamps = _collectTimestamps(
@@ -1067,30 +1375,16 @@ class _PluginProtocolDecoder implements ProtocolDecoder {
     final encodedBytes = (2 * bitsPerSample + 7) >> 3;
     final scratchBytes = encodedBytes < 32 ? 32 : encodedBytes;
 
+    final run = _NativeRun(outputs);
     final samplePtr = calloc<WcSample>();
     final bitsPtr = calloc<ffi.Uint8>(scratchBytes);
-    final txCountPtr = calloc<ffi.Size>();
-    var txBufferLen = 16;
-    var txBuffer = calloc<WcTransaction>(txBufferLen);
 
     ffi.Pointer<ffi.Void> handle = ffi.nullptr;
     try {
-      final configJsonPtr = _serializeConfig(config).toNativeUtf8();
-      try {
-        handle = create(configJsonPtr.cast<ffi.Char>());
-      } on Object catch (e) {
-        _pluginLog.severe(
-          'plugin decoder "${_raw.id}" panicked from create: $e',
-        );
-        return const <DecodedTransaction>[];
-      } finally {
-        calloc.free(configJsonPtr);
-      }
+      handle = _create(create, _serializeConfig(config, outputs: outputs));
       if (handle == ffi.nullptr) {
-        _pluginLog.severe(
-          'plugin decoder "${_raw.id}" returned NULL from create',
-        );
-        return const <DecodedTransaction>[];
+        run.complete = false;
+        return _outputOf(run);
       }
 
       for (final ts in timestamps) {
@@ -1126,95 +1420,408 @@ class _PluginProtocolDecoder implements ProtocolDecoder {
         // calloc and inaccessible from Dart (private setter on the
         // ffigen-generated struct).
 
-        var pending = true;
-        while (pending) {
-          txCountPtr.value = txBufferLen;
-          int rc;
-          try {
-            rc = feed(handle, samplePtr, txBuffer, txCountPtr);
-          } on Object catch (e) {
-            _pluginLog.severe(
-              'plugin decoder "${_raw.id}" panicked from feed: $e',
-            );
-            return transactions;
-          }
-          if (rc == WC_DECODER_NEED_MORE_SLOTS) {
-            calloc.free(txBuffer);
-            txBufferLen = txCountPtr.value <= 0
-                ? txBufferLen * 2
-                : txCountPtr.value;
-            txBuffer = calloc<WcTransaction>(txBufferLen);
-            continue;
-          }
-          if (rc != WC_DECODER_OK) {
-            _pluginLog.severe(
-              'plugin decoder "${_raw.id}" returned feed-error rc=$rc',
-            );
-            return transactions;
-          }
-          _drainTransactions(
-            txBuffer,
-            txCountPtr.value,
-            transactions,
-            fsPerTick,
-          );
-          pending = false;
-        }
+        final fed = _callForTransactions(
+          run,
+          'feed',
+          fsPerTick,
+          (buffer, count) => feed(handle, samplePtr, buffer, count),
+        );
+        if (!fed || !_drainRecords(run, handle)) return _outputOf(run);
       }
 
-      // Final flush to drain any in-flight state.
-      var pending = true;
-      while (pending) {
-        txCountPtr.value = txBufferLen;
-        int rc;
-        try {
-          rc = flush(handle, txBuffer, txCountPtr);
-        } on Object catch (e) {
-          _pluginLog.severe(
-            'plugin decoder "${_raw.id}" panicked from flush: $e',
-          );
-          break;
-        }
-        if (rc == WC_DECODER_NEED_MORE_SLOTS) {
-          calloc.free(txBuffer);
-          txBufferLen = txCountPtr.value <= 0
-              ? txBufferLen * 2
-              : txCountPtr.value;
-          txBuffer = calloc<WcTransaction>(txBufferLen);
-          continue;
-        }
-        if (rc != WC_DECODER_OK) {
-          _pluginLog.severe(
-            'plugin decoder "${_raw.id}" returned flush-error rc=$rc',
-          );
-          break;
-        }
-        _drainTransactions(
-          txBuffer,
-          txCountPtr.value,
-          transactions,
-          fsPerTick,
-        );
-        pending = false;
-      }
+      // Final flush to drain any in-flight state, then its records.
+      if (_flush(run, handle, fsPerTick)) _drainRecords(run, handle);
     } finally {
-      if (handle != ffi.nullptr) {
-        try {
-          destroy(handle);
-        } on Object catch (e) {
-          _pluginLog.warning(
-            'plugin decoder "${_raw.id}" panicked from destroy: $e',
-          );
-        }
-      }
+      _destroy(handle);
+      run.free();
       calloc
         ..free(samplePtr)
-        ..free(bitsPtr)
-        ..free(txCountPtr)
-        ..free(txBuffer);
+        ..free(bitsPtr);
     }
+    return _outputOf(run);
+  }
 
-    return transactions;
+  @override
+  DecoderOutput decodeRecords(
+    Map<String, List<StreamRecord>> inputs, {
+    required Set<String> outputs,
+    Timescale? timescale,
+  }) {
+    final feedRecordFn = _raw.feedRecord;
+    if (_raw.inputs.isEmpty || feedRecordFn == null) {
+      return const DecoderOutput(transactions: <DecodedTransaction>[]);
+    }
+    final create = _raw.create
+        .asFunction<ffi.Pointer<ffi.Void> Function(ffi.Pointer<ffi.Char>)>();
+    final feedRecord = feedRecordFn
+        .asFunction<
+          int Function(
+            ffi.Pointer<ffi.Void>,
+            ffi.Pointer<WcRecord>,
+            ffi.Pointer<WcTransaction>,
+            ffi.Pointer<ffi.Size>,
+          )
+        >();
+    final fsPerTick = _fsPerTick(timescale);
+    final declared = _declaredOutputs(outputs);
+    final order = mergeInputs([for (final i in _raw.inputs) i.name], inputs);
+    final bound = {
+      for (final i in _raw.inputs) i.name: inputs.containsKey(i.name),
+    };
+
+    final run = _NativeRun(declared);
+    final recordPtr = calloc<WcRecord>();
+    ffi.Pointer<ffi.Void> handle = ffi.nullptr;
+    try {
+      handle = _create(
+        create,
+        _serializeConfig(config, outputs: declared, inputs: bound),
+      );
+      if (handle == ffi.nullptr) {
+        run.complete = false;
+        return _outputOf(run);
+      }
+      for (final (port, record) in order) {
+        final ok = using((arena) {
+          _fillRecord(arena, recordPtr, port, _raw.inputs[port], record);
+          return _callForTransactions(
+            run,
+            'feed_record',
+            fsPerTick,
+            (buffer, count) => feedRecord(handle, recordPtr, buffer, count),
+          );
+        });
+        // A decoder in the middle of a chain is drained after every record,
+        // so it never holds more than one call's records.
+        if (!ok || !_drainRecords(run, handle)) return _outputOf(run);
+      }
+      if (_flush(run, handle, fsPerTick)) _drainRecords(run, handle);
+    } finally {
+      _destroy(handle);
+      run.free();
+      calloc.free(recordPtr);
+    }
+    return _outputOf(run);
+  }
+
+  DecoderOutput _outputOf(_NativeRun run) => DecoderOutput(
+    transactions: run.transactions,
+    records: {
+      for (final name in run.outputs) name: run.records[name] ?? const [],
+    },
+    complete: run.complete,
+  );
+
+  ffi.Pointer<ffi.Void> _create(
+    ffi.Pointer<ffi.Void> Function(ffi.Pointer<ffi.Char>) create,
+    String configJson,
+  ) {
+    final configJsonPtr = configJson.toNativeUtf8();
+    try {
+      final handle = create(configJsonPtr.cast<ffi.Char>());
+      if (handle == ffi.nullptr) {
+        _pluginLog.severe(
+          'plugin decoder "${_raw.id}" returned NULL from create',
+        );
+      }
+      return handle;
+    } on Object catch (e) {
+      _pluginLog.severe('plugin decoder "${_raw.id}" panicked from create: $e');
+      return ffi.nullptr;
+    } finally {
+      calloc.free(configJsonPtr);
+    }
+  }
+
+  void _destroy(ffi.Pointer<ffi.Void> handle) {
+    if (handle == ffi.nullptr) return;
+    final destroy = _raw.destroy
+        .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
+    try {
+      destroy(handle);
+    } on Object catch (e) {
+      _pluginLog.warning(
+        'plugin decoder "${_raw.id}" panicked from destroy: $e',
+      );
+    }
+  }
+
+  bool _flush(_NativeRun run, ffi.Pointer<ffi.Void> handle, int fsPerTick) {
+    final flush = _raw.flush
+        .asFunction<
+          int Function(
+            ffi.Pointer<ffi.Void>,
+            ffi.Pointer<WcTransaction>,
+            ffi.Pointer<ffi.Size>,
+          )
+        >();
+    return _callForTransactions(
+      run,
+      'flush',
+      fsPerTick,
+      (buffer, count) => flush(handle, buffer, count),
+    );
+  }
+
+  /// Calls [call] (`feed`, `feed_record` or `flush`) until its transactions
+  /// fit, retrying with the size it asks for (or double when it asks for
+  /// none) on `WC_DECODER_NEED_MORE_SLOTS`, and copies them out. False, with
+  /// a log line, when the call panicked or returned an error: the instance
+  /// is not called again except for `destroy`.
+  bool _callForTransactions(
+    _NativeRun run,
+    String step,
+    int fsPerTick,
+    int Function(ffi.Pointer<WcTransaction>, ffi.Pointer<ffi.Size>) call,
+  ) {
+    while (true) {
+      run.count.value = run.txLen;
+      int rc;
+      try {
+        rc = call(run.tx, run.count);
+      } on Object catch (e) {
+        _pluginLog.severe(
+          'plugin decoder "${_raw.id}" panicked from $step: $e',
+        );
+        run.complete = false;
+        return false;
+      }
+      if (rc == WC_DECODER_NEED_MORE_SLOTS) {
+        calloc.free(run.tx);
+        run.txLen = run.count.value <= 0 ? run.txLen * 2 : run.count.value;
+        run.tx = calloc<WcTransaction>(run.txLen);
+        continue;
+      }
+      if (rc != WC_DECODER_OK) {
+        _pluginLog.severe(
+          'plugin decoder "${_raw.id}" returned $step-error rc=$rc',
+        );
+        run.complete = false;
+        return false;
+      }
+      _drainTransactions(run.tx, run.count.value, run.transactions, fsPerTick);
+      return true;
+    }
+  }
+
+  /// Hands over the records completed since the previous call, when the host
+  /// requested any output: retried on `WC_DECODER_NEED_MORE_SLOTS` with the
+  /// count asked for (double when it asks for none) up to
+  /// [kMaxStreamRecordSlots]. Every record is checked and copied; one that
+  /// breaks a rule stops the instance as an error return does. True when
+  /// nothing was requested.
+  bool _drainRecords(_NativeRun run, ffi.Pointer<ffi.Void> handle) {
+    if (run.outputs.isEmpty) return true;
+    final drainFn = _raw.drainRecords;
+    if (drainFn == null) return true;
+    final drain = drainFn
+        .asFunction<
+          int Function(
+            ffi.Pointer<ffi.Void>,
+            ffi.Pointer<WcRecord>,
+            ffi.Pointer<ffi.Size>,
+          )
+        >();
+    if (run.recordBuffer == ffi.nullptr) {
+      run.recordBuffer = calloc<WcRecord>(run.recordLen);
+    }
+    while (true) {
+      run.count.value = run.recordLen;
+      int rc;
+      try {
+        rc = drain(handle, run.recordBuffer, run.count);
+      } on Object catch (e) {
+        _pluginLog.severe(
+          'plugin decoder "${_raw.id}" panicked from drain_records: $e',
+        );
+        run.complete = false;
+        return false;
+      }
+      if (rc == WC_DECODER_NEED_MORE_SLOTS) {
+        final asked = run.count.value;
+        final next = asked <= 0 ? run.recordLen * 2 : asked;
+        if (next > kMaxStreamRecordSlots) {
+          _pluginLog.severe(
+            'plugin decoder "${_raw.id}" asked drain_records for $next '
+            'record slots, more than $kMaxStreamRecordSlots in one call',
+          );
+          run.complete = false;
+          return false;
+        }
+        calloc.free(run.recordBuffer);
+        run.recordLen = next;
+        run.recordBuffer = calloc<WcRecord>(run.recordLen);
+        continue;
+      }
+      if (rc != WC_DECODER_OK) {
+        _pluginLog.severe(
+          'plugin decoder "${_raw.id}" returned drain_records-error rc=$rc',
+        );
+        run.complete = false;
+        return false;
+      }
+      final n = run.count.value;
+      try {
+        if (n > run.recordLen) {
+          throw _InvalidRecord(
+            'reported $n records in a buffer of ${run.recordLen}',
+          );
+        }
+        for (var i = 0; i < n; i++) {
+          final (name, record) = _copyRecord((run.recordBuffer + i).ref, run);
+          (run.records[name] ??= <StreamRecord>[]).add(record);
+        }
+      } on _InvalidRecord catch (e) {
+        _pluginLog.severe(
+          'plugin decoder "${_raw.id}" produced an invalid record: '
+          '${e.message}',
+        );
+        run.complete = false;
+        return false;
+      }
+      return true;
+    }
+  }
+
+  /// [r] checked against the ABI's rules and copied out of the plugin's
+  /// memory, with the name of the output it belongs to.
+  (String, StreamRecord) _copyRecord(WcRecord r, _NativeRun run) {
+    final port = r.port;
+    if (port >= _raw.outputs.length) {
+      throw _InvalidRecord('port $port names no output');
+    }
+    final spec = _raw.outputs[port];
+    if (!run.outputs.contains(spec.name)) {
+      throw _InvalidRecord('output "${spec.name}" was not requested');
+    }
+    if (r.value_count != spec.fields.length) {
+      throw _InvalidRecord(
+        'output "${spec.name}" has ${spec.fields.length} fields; the record '
+        'has ${r.value_count} values',
+      );
+    }
+    if (r.value_count > 0 && r.values == ffi.nullptr) {
+      throw const _InvalidRecord('values is NULL');
+    }
+    final values = <Object?>[];
+    for (var i = 0; i < spec.fields.length; i++) {
+      values.add(_copyValue((r.values + i).ref, spec.fields[i]));
+    }
+    return (
+      spec.name,
+      StreamRecord(
+        startFs: r.start_fs,
+        endFs: r.end_fs,
+        values: List<Object?>.unmodifiable(values),
+        isError: (r.flags & WC_RECORD_ERROR) != 0,
+      ),
+    );
+  }
+
+  Object? _copyValue(WcValue v, StreamField field) {
+    final kind = v.kind;
+    if (kind == WC_VALUE_ABSENT) {
+      if (field.optional) return null;
+      throw _InvalidRecord('field "${field.name}" is required but absent');
+    }
+    if (kind != _kindOf(field.type)) {
+      throw _InvalidRecord(
+        'field "${field.name}" is ${field.type.manifestName}; the value has '
+        'kind $kind',
+      );
+    }
+    switch (field.type) {
+      case StreamFieldType.u64:
+      case StreamFieldType.i64:
+        return v.u64;
+      case StreamFieldType.boolean:
+        if (v.u64 != 0 && v.u64 != 1) {
+          throw _InvalidRecord('field "${field.name}" is a bool of ${v.u64}');
+        }
+        return v.u64 == 1;
+      case StreamFieldType.bytes:
+      case StreamFieldType.string:
+        final len = v.len;
+        if (len < 0 || len > kMaxStreamValueBytes) {
+          throw _InvalidRecord(
+            'field "${field.name}" is longer than $kMaxStreamValueBytes bytes',
+          );
+        }
+        if (len > 0 && v.ptr == ffi.nullptr) {
+          throw _InvalidRecord('field "${field.name}" has NULL bytes');
+        }
+        final bytes = len == 0
+            ? Uint8List(0)
+            : Uint8List.fromList(v.ptr.asTypedList(len));
+        if (field.type == StreamFieldType.bytes) return bytes;
+        try {
+          return utf8.decode(bytes);
+        } on FormatException {
+          throw _InvalidRecord('field "${field.name}" is not UTF-8');
+        }
+    }
+  }
+
+  static int _kindOf(StreamFieldType type) => switch (type) {
+    StreamFieldType.u64 => WC_VALUE_U64,
+    StreamFieldType.i64 => WC_VALUE_I64,
+    StreamFieldType.boolean => WC_VALUE_BOOL,
+    StreamFieldType.bytes => WC_VALUE_BYTES,
+    StreamFieldType.string => WC_VALUE_STRING,
+  };
+
+  /// Writes [record], from input [port] ([spec]), into [out]: one value per
+  /// field of the input, in its declared order, bytes and text copied into
+  /// [arena] (text with a NUL after it).
+  void _fillRecord(
+    Arena arena,
+    ffi.Pointer<WcRecord> out,
+    int port,
+    StreamInputSpec spec,
+    StreamRecord record,
+  ) {
+    final count = spec.fields.length;
+    final values = count == 0 ? ffi.nullptr : arena<WcValue>(count);
+    for (var i = 0; i < count; i++) {
+      final value = i < record.values.length ? record.values[i] : null;
+      final slot = (values + i).ref;
+      if (value == null) {
+        slot.kind = WC_VALUE_ABSENT;
+        continue;
+      }
+      final field = spec.fields[i];
+      slot.kind = _kindOf(field.type);
+      switch (value) {
+        case final bool b:
+          slot.u64 = b ? 1 : 0;
+        case final int n:
+          slot.u64 = n;
+        case final String s:
+          final encoded = utf8.encode(s);
+          final buffer = arena<ffi.Uint8>(encoded.length + 1);
+          buffer.asTypedList(encoded.length + 1)
+            ..setAll(0, encoded)
+            ..[encoded.length] = 0;
+          slot
+            ..ptr = buffer
+            ..len = encoded.length;
+        case final Uint8List bytes:
+          final buffer = arena<ffi.Uint8>(bytes.isEmpty ? 1 : bytes.length);
+          buffer.asTypedList(bytes.length).setAll(0, bytes);
+          slot
+            ..ptr = buffer
+            ..len = bytes.length;
+        default:
+          slot.kind = WC_VALUE_ABSENT;
+      }
+    }
+    out.ref
+      ..start_fs = record.startFs
+      ..end_fs = record.endFs
+      ..values = values
+      ..value_count = count
+      ..port = port
+      ..flags = record.isError ? WC_RECORD_ERROR : 0;
   }
 
   /// The instance configuration handed to the plugin's `create`.
@@ -1223,13 +1830,24 @@ class _PluginProtocolDecoder implements ProtocolDecoder {
   /// serves several decoders through one entry point (the Sigrok bridge
   /// shim) selects the decoder from it and returns NULL without it.
   /// Parameter values travel under both `parameters` (the documented
-  /// key) and `options` (the key the Sigrok bridge reads).
-  String _serializeConfig(DecoderConfig config) {
+  /// key) and `options` (the key the Sigrok bridge reads). ABI 1.4:
+  /// `outputs` names the outputs the host drains (only when a reader is
+  /// bound, so a producer with none sees the 1.3 shape), and a reading
+  /// decoder gets `inputs`, each input's bound state, and no signals.
+  String _serializeConfig(
+    DecoderConfig config, {
+    Set<String> outputs = const <String>{},
+    Map<String, bool>? inputs,
+  }) {
     return jsonEncode(<String, Object?>{
       'decoder_id': _raw.id,
-      'signal_bindings': config.signalBindings,
+      'signal_bindings': inputs == null
+          ? config.signalBindings
+          : const <String, String>{},
       'parameters': config.parameters,
       'options': config.parameters,
+      if (outputs.isNotEmpty) 'outputs': {for (final o in outputs) o: true},
+      'inputs': ?inputs,
     });
   }
 

@@ -19,11 +19,14 @@ import 'dart:io';
 import 'package:crux_license/crux_license.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
+import 'package:wavecrux/domain/interfaces/protocol_decoder.dart';
 import 'package:wavecrux/domain/models/decoded_transaction.dart';
 import 'package:wavecrux/domain/models/decoder_config.dart';
 import 'package:wavecrux/domain/models/decoder_definition.dart';
+import 'package:wavecrux/domain/models/decoder_stream.dart';
 import 'package:wavecrux/domain/models/persisted_decoder.dart';
 import 'package:wavecrux/domain/models/signal_filter.dart';
+import 'package:wavecrux/domain/models/timescale.dart';
 import 'package:wavecrux/features/decoders/providers/active_decoders_provider.dart';
 import 'package:wavecrux/features/decoders/providers/transaction_table_provider.dart';
 import 'package:wavecrux/features/decoders/widgets/transaction_table_panel.dart';
@@ -564,4 +567,433 @@ void main() {
       expect(added['transaction_count'], 3);
     });
   });
+
+  // Decoder chains over WCP: `inputs` and `input` on add and configure,
+  // `inputs`, `outputs` and `input_status` in the listing. The stubs below
+  // say what they produce; every expectation follows from them.
+  group('inputs', () {
+    late WcpTestApp app;
+    late WcpTestClient ws;
+
+    setUp(() async {
+      DecoderRegistry.instance
+        ..register(_producerDef, (_) => const _ProducerStub())
+        ..register(_otherDef, (_) => const _ProducerStub())
+        ..register(_relayDef, (_) => const _ReaderStub(_relayDef))
+        ..register(_readerDef, (_) => const _ReaderStub(_readerDef))
+        ..register(_stackedDef, (_) => const _StackedStub());
+      app = await WcpTestApp.start();
+      ws = await app.connect();
+      await ws.ok('load', {'source': uartBasic});
+    });
+
+    Map<String, dynamic> inputRow(Map<String, dynamic> reply, String name) =>
+        (reply['inputs'] as List).cast<Map<String, dynamic>>().singleWhere(
+          (r) => r['input'] == name,
+        );
+
+    Future<int?> code(String command, Map<String, dynamic> data) async {
+      final r = await ws.legacy(command, data);
+      expect(r['type'], 'error', reason: '$command $data: $r');
+      return r['code'] as int?;
+    }
+
+    test('listDecoders describes inputs and outputs, and each reader '
+        "instance's inputs and status", () async {
+      final producer = await ws.ok('wavecrux.addDecoder', {
+        'decoder': 'wcp_producer',
+      });
+      final reader = await ws.ok('wavecrux.addDecoder', {
+        'decoder': 'wcp_reader',
+      });
+      final listed = await ws.ok('wavecrux.listDecoders');
+      Map<String, dynamic> available(String id) => (listed['available'] as List)
+          .cast<Map<String, dynamic>>()
+          .singleWhere(
+            (d) => d['decoder'] == id,
+          );
+      expect(available('wcp_reader')['inputs'], [
+        {
+          'name': 'a',
+          'stream': 'test.counter',
+          'version': 1,
+          'optional': false,
+          'fields': [
+            {'name': 'value', 'type': 'u64', 'optional': false},
+          ],
+        },
+        {
+          'name': 'b',
+          'stream': 'test.counter',
+          'version': 1,
+          'optional': true,
+          'fields': [
+            {'name': 'value', 'type': 'u64', 'optional': false},
+          ],
+        },
+      ]);
+      expect(available('wcp_producer')['outputs'], [
+        {
+          'name': 'out',
+          'stream': 'test.counter',
+          'version': 1,
+          'fields': [
+            {'name': 'value', 'type': 'u64', 'optional': false},
+          ],
+        },
+      ]);
+      expect(available('wcp_stacked')['inputs'], [
+        {'name': 'parent', 'transactions_of': 'uart', 'optional': false},
+      ]);
+      expect(available('wcp_stacked')['stacked_on'], 'uart');
+      expect(available('uart')['inputs'], isEmpty);
+
+      final instances = (listed['instances'] as List)
+          .cast<Map<String, dynamic>>();
+      final readerInstance = instances.singleWhere(
+        (i) => i['instance'] == reader['instance'],
+      );
+      expect(readerInstance['inputs'], {
+        'a': {'instance': producer['instance'], 'output': 'out'},
+        'b': null,
+      });
+      expect(readerInstance['input_status'], 'ok');
+      expect(readerInstance.containsKey('input_status_input'), isFalse);
+      // A decoder without inputs carries none of these keys.
+      final producerInstance = instances.singleWhere(
+        (i) => i['instance'] == producer['instance'],
+      );
+      expect(producerInstance.containsKey('inputs'), isFalse);
+      expect(producerInstance.containsKey('input_status'), isFalse);
+    });
+
+    test('add binds a required input to the one compatible output; the '
+        'reader decodes the producer records', () async {
+      final producer = await ws.ok('wavecrux.addDecoder', {
+        'decoder': 'wcp_producer',
+      });
+      final added = await ws.ok('wavecrux.addDecoder', {
+        'decoder': 'wcp_reader',
+      });
+      expect(added['added'], isTrue);
+      expect(inputRow(added, 'a'), {
+        'input': 'a',
+        'instance': producer['instance'],
+        'output': 'out',
+        'how': 'auto',
+      });
+      expect(inputRow(added, 'b'), {
+        'input': 'b',
+        'instance': null,
+        'output': null,
+        'how': null,
+      });
+      expect(added['missing_inputs'], isEmpty);
+      // The producer's three records, one transaction each.
+      expect(added['transaction_count'], 3);
+    });
+
+    test('a required input with no single candidate is not added, and the '
+        'tab is unchanged', () async {
+      await ws.ok('wavecrux.addDecoder', {'decoder': 'wcp_producer'});
+      await ws.ok('wavecrux.addDecoder', {'decoder': 'wcp_producer'});
+      final before = app.activeTab.read(activeDecodersProvider).length;
+      final reply = await ws.ok('wavecrux.addDecoder', {
+        'decoder': 'wcp_reader',
+      });
+      expect(reply['added'], isFalse);
+      expect(reply['missing_inputs'], ['a']);
+      expect(app.activeTab.read(activeDecodersProvider), hasLength(before));
+    });
+
+    test('inputs name an instance, or an instance and output; configure '
+        'unbinds an optional input with null', () async {
+      final p1 = await ws.ok('wavecrux.addDecoder', {
+        'decoder': 'wcp_producer',
+      });
+      final p2 = await ws.ok('wavecrux.addDecoder', {
+        'decoder': 'wcp_producer',
+      });
+      final added = await ws.ok('wavecrux.addDecoder', {
+        'decoder': 'wcp_reader',
+        'inputs': {
+          'a': p1['instance'],
+          'b': {'instance': p2['instance'], 'output': 'out'},
+        },
+      });
+      expect(inputRow(added, 'a')['how'], 'given');
+      expect(inputRow(added, 'b')['instance'], p2['instance']);
+      // Three records from each producer.
+      expect(added['transaction_count'], 6);
+
+      final unbound = await ws.ok('wavecrux.configureDecoder', {
+        'instance': added['instance'],
+        'inputs': {'b': null},
+      });
+      expect(unbound['applied'], isTrue);
+      expect(inputRow(unbound, 'a')['how'], 'kept');
+      expect(inputRow(unbound, 'b')['instance'], isNull);
+      expect(unbound['transaction_count'], 3);
+    });
+
+    test('input is the shorthand for a decoder with one input', () async {
+      final uart = await ws.ok('wavecrux.addDecoder', {
+        'decoder': 'uart',
+        'parameters': {'baud_rate': 1000000},
+      });
+      final stacked = await ws.ok('wavecrux.addDecoder', {
+        'decoder': 'wcp_stacked',
+        'input': uart['instance'],
+      });
+      expect(stacked['added'], isTrue);
+      expect(inputRow(stacked, 'parent'), {
+        'input': 'parent',
+        'instance': uart['instance'],
+        'output': null,
+        'how': 'given',
+      });
+      // One relabelled transaction per UART transaction (the fixture has 3).
+      expect(stacked['transaction_count'], 3);
+    });
+
+    test('bad inputs are errors and change nothing', () async {
+      final producer = await ws.ok('wavecrux.addDecoder', {
+        'decoder': 'wcp_producer',
+      });
+      final other = await ws.ok('wavecrux.addDecoder', {
+        'decoder': 'wcp_other',
+      });
+      final before = app.activeTab.read(activeDecodersProvider).length;
+      // An instance that does not exist.
+      expect(
+        await code('wavecrux.addDecoder', {
+          'decoder': 'wcp_reader',
+          'inputs': {'a': 'decoder_99'},
+        }),
+        6,
+      );
+      // An output of another stream.
+      expect(
+        await code('wavecrux.addDecoder', {
+          'decoder': 'wcp_reader',
+          'inputs': {'a': other['instance']},
+        }),
+        3,
+      );
+      // An input the decoder does not have.
+      expect(
+        await code('wavecrux.addDecoder', {
+          'decoder': 'wcp_reader',
+          'inputs': {'c': producer['instance']},
+        }),
+        3,
+      );
+      // The shorthand on a decoder with two inputs.
+      expect(
+        await code('wavecrux.addDecoder', {
+          'decoder': 'wcp_reader',
+          'input': producer['instance'],
+        }),
+        3,
+      );
+      expect(app.activeTab.read(activeDecodersProvider), hasLength(before));
+
+      // A loop: a relay reading itself.
+      final relay = await ws.ok('wavecrux.addDecoder', {
+        'decoder': 'wcp_relay',
+        'input': producer['instance'],
+      });
+      expect(
+        await code('wavecrux.configureDecoder', {
+          'instance': relay['instance'],
+          'input': relay['instance'],
+        }),
+        3,
+      );
+    });
+  });
+}
+
+// ── chain stubs ─────────────────────────────────────────────────────────────
+
+const _counterFields = [StreamField(name: 'value', type: StreamFieldType.u64)];
+
+const _producerDef = DecoderDefinition(
+  id: 'wcp_producer',
+  displayName: 'WCP Producer',
+  description: 'Three test.counter records, values 1, 2, 3',
+  requiredSignals: [],
+  outputs: [
+    StreamOutputSpec(
+      name: 'out',
+      stream: 'test.counter',
+      version: 1,
+      fields: _counterFields,
+    ),
+  ],
+);
+
+const _otherDef = DecoderDefinition(
+  id: 'wcp_other',
+  displayName: 'WCP Other',
+  description: 'A stream no reader here reads',
+  requiredSignals: [],
+  outputs: [
+    StreamOutputSpec(
+      name: 'out',
+      stream: 'test.other',
+      version: 1,
+      fields: _counterFields,
+    ),
+  ],
+);
+
+const _relayDef = DecoderDefinition(
+  id: 'wcp_relay',
+  displayName: 'WCP Relay',
+  description: 'Reads and produces test.counter',
+  requiredSignals: [],
+  inputs: [
+    StreamInputSpec(
+      name: 'in',
+      stream: 'test.counter',
+      version: 1,
+      fields: _counterFields,
+    ),
+  ],
+  outputs: [
+    StreamOutputSpec(
+      name: 'out',
+      stream: 'test.counter',
+      version: 1,
+      fields: _counterFields,
+    ),
+  ],
+);
+
+const _readerDef = DecoderDefinition(
+  id: 'wcp_reader',
+  displayName: 'WCP Reader',
+  description: 'Reads test.counter on a (required) and b (optional)',
+  requiredSignals: [],
+  inputs: [
+    StreamInputSpec(
+      name: 'a',
+      stream: 'test.counter',
+      version: 1,
+      fields: _counterFields,
+    ),
+    StreamInputSpec(
+      name: 'b',
+      stream: 'test.counter',
+      version: 1,
+      optional: true,
+      fields: _counterFields,
+    ),
+  ],
+);
+
+const _stackedDef = DecoderDefinition(
+  id: 'wcp_stacked',
+  displayName: 'WCP Stacked',
+  description: 'Relabels the transactions of one UART instance',
+  requiredSignals: [],
+  parentDecoderId: 'uart',
+);
+
+/// Three records at 1, 2 and 3 ps with values 1, 2, 3; no transactions.
+class _ProducerStub implements StreamProducerDecoder {
+  const _ProducerStub();
+
+  @override
+  DecoderDefinition get definition => _producerDef;
+
+  @override
+  List<DecodedTransaction> decode(
+    int startTime,
+    int endTime,
+    SignalValueQuery query,
+    SignalChangesQuery changesQuery, {
+    Timescale? timescale,
+  }) => const [];
+
+  @override
+  DecoderOutput decodeWithOutputs(
+    int startTime,
+    int endTime,
+    SignalValueQuery query,
+    SignalChangesQuery changesQuery, {
+    required Set<String> outputs,
+    Timescale? timescale,
+  }) => DecoderOutput(
+    transactions: const [],
+    records: {
+      for (final o in outputs)
+        o: [
+          for (final v in [1, 2, 3])
+            StreamRecord(startFs: v * 1000, endFs: v * 1000, values: [v]),
+        ],
+    },
+  );
+}
+
+/// One transaction per record received on any input.
+class _ReaderStub implements StreamConsumerDecoder {
+  const _ReaderStub(this._definition);
+
+  final DecoderDefinition _definition;
+
+  @override
+  DecoderDefinition get definition => _definition;
+
+  @override
+  List<DecodedTransaction> decode(
+    int startTime,
+    int endTime,
+    SignalValueQuery query,
+    SignalChangesQuery changesQuery, {
+    Timescale? timescale,
+  }) => const [];
+
+  @override
+  DecoderOutput decodeRecords(
+    Map<String, List<StreamRecord>> inputs, {
+    required Set<String> outputs,
+    Timescale? timescale,
+  }) => DecoderOutput(
+    transactions: [
+      for (final records in inputs.values)
+        for (final r in records)
+          DecodedTransaction(
+            startTime: 0,
+            endTime: 1,
+            label: '${r.values.single}',
+          ),
+    ],
+  );
+}
+
+/// Relabels each parent transaction.
+class _StackedStub extends StackedDecoder {
+  const _StackedStub();
+
+  @override
+  DecoderDefinition get definition => _stackedDef;
+
+  @override
+  List<DecodedTransaction> decodeStacked(
+    List<DecodedTransaction> parentTransactions,
+    int startTime,
+    int endTime,
+    SignalValueQuery query,
+    SignalChangesQuery changesQuery, {
+    Timescale? timescale,
+  }) => [
+    for (final t in parentTransactions)
+      DecodedTransaction(
+        startTime: t.startTime,
+        endTime: t.endTime,
+        label: 'stacked ${t.label}',
+      ),
+  ];
 }

@@ -2474,6 +2474,67 @@
   "@decoderConfigValidationError": {
     "description": "Validation error shown when the user tries to add a decoder without assigning all required signal bindings"
   },
+  "decoderConfigInputsSection": "Inputs",
+  "@decoderConfigInputsSection": {
+    "description": "Section header in the decoder Inspector, above Signal Bindings, for a decoder that reads another decoder's output: one row per input, each picking the decoder row it reads."
+  },
+  "decoderConfigSelectInput": "Select a decoder",
+  "@decoderConfigSelectInput": {
+    "description": "Placeholder of an input's pop-up in the decoder Inspector before a decoder row is chosen."
+  },
+  "decoderConfigInputNone": "None",
+  "@decoderConfigInputNone": {
+    "description": "First item of an optional input's pop-up in the decoder Inspector: leave the input unbound."
+  },
+  "decoderConfigInputRequiredError": "Choose a decoder for every required input.",
+  "@decoderConfigInputRequiredError": {
+    "description": "Validation error shown when Add or Apply is pressed with a required decoder input unbound."
+  },
+  "decoderPickerReadsStream": "Reads {stream}",
+  "@decoderPickerReadsStream": {
+    "description": "Badge next to a decoder in the picker that reads another decoder's record stream; stream is the stream name, e.g. pcie.tlp.",
+    "placeholders": {
+      "stream": {
+        "type": "String"
+      }
+    }
+  },
+  "decoderInputStatusUnbound": "No input decoder chosen",
+  "@decoderInputStatusUnbound": {
+    "description": "Status line on a decoder row that reads another decoder's output: a required input has no decoder chosen, so it shows nothing."
+  },
+  "decoderInputStatusUnavailable": "Its input decoder is not available in this build",
+  "@decoderInputStatusUnavailable": {
+    "description": "Status line on a decoder row whose input decoder is held from the session but cannot run in this build."
+  },
+  "decoderInputStatusWithheld": "Its input decoder is not licensed on this seat",
+  "@decoderInputStatusWithheld": {
+    "description": "Status line on a decoder row whose input decoder needs a licence tier this seat does not have."
+  },
+  "decoderInputStatusFailed": "Its input decoder stopped with an error, so nothing was decoded",
+  "@decoderInputStatusFailed": {
+    "description": "Status line on a decoder row whose input decoder stopped early or produced an invalid record; the row shows nothing rather than part of the input."
+  },
+  "decoderInputStatusCycle": "Its inputs form a loop",
+  "@decoderInputStatusCycle": {
+    "description": "Status line on a decoder row whose inputs read, directly or through other rows, its own output."
+  },
+  "decoderInputStatusIncompatible": "Its input decoder no longer produces a matching stream",
+  "@decoderInputStatusIncompatible": {
+    "description": "Status line on a decoder row whose input decoder (after a plugin update) no longer declares an output the input can read."
+  },
+  "decoderInputStatusOnInput": "{input}: {status}",
+  "@decoderInputStatusOnInput": {
+    "description": "Status line on a decoder row with several inputs: input is the input's name, status one of the decoderInputStatus sentences.",
+    "placeholders": {
+      "input": {
+        "type": "String"
+      },
+      "status": {
+        "type": "String"
+      }
+    }
+  },
   "decoderConfigAddButton": "Add Decoder",
   "@decoderConfigAddButton": {
     "description": "Confirm button label in the decoder config dialog that creates and activates the decoder"

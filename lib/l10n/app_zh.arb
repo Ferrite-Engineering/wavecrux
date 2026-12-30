@@ -2341,6 +2341,18 @@
   "@decoderConfigValidationError": {
     "description": "Validation error shown when the user tries to add a decoder without assigning all required signal bindings"
   },
+  "decoderConfigInputsSection": "输入",
+  "decoderConfigSelectInput": "选择解码器",
+  "decoderConfigInputNone": "无",
+  "decoderConfigInputRequiredError": "请为每个必需输入选择解码器。",
+  "decoderPickerReadsStream": "读取 {stream}",
+  "decoderInputStatusUnbound": "未选择输入解码器",
+  "decoderInputStatusUnavailable": "其输入解码器在此版本中不可用",
+  "decoderInputStatusWithheld": "其输入解码器未在此席位获得许可",
+  "decoderInputStatusFailed": "其输入解码器因错误停止，因此未解码任何内容",
+  "decoderInputStatusCycle": "其输入形成循环",
+  "decoderInputStatusIncompatible": "其输入解码器不再生成匹配的数据流",
+  "decoderInputStatusOnInput": "{input}：{status}",
   "decoderConfigAddButton": "添加解码器",
   "@decoderConfigAddButton": {
     "description": "Confirm button label in the decoder config dialog that creates and activates the decoder"

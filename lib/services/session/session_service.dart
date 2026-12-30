@@ -45,6 +45,15 @@ import 'package:wavecrux/domain/models/stage_workspace_state.dart';
 ///   and therefore live on the document proper rather than in `extensions`,
 ///   which is the Pro-overlay payload seam — a note written by an open-core
 ///   build must be readable by one.
+/// - `5` — a decoder's `config` may carry `inputs`: for a decoder that reads
+///   another decoder's output, which instance each input reads, as
+///   `{"<input>": {"decoderId", "instanceNumber", "output"?}}`. Omitted when
+///   empty. A version 4 session's stacked decoder has no `inputs` and is
+///   bound on restore to the one instance of its parent type, or left
+///   unbound when there are several (`ActiveDecodersNotifier.restoreDecoders`).
+///   A 2.0 build reads a version 5 session and drops `inputs` on its next
+///   save; reopened here, those readers come back unbound, never bound to
+///   another instance.
 ///
 /// Not a version bump: from 2.1 a VCD or FST array element is stored under
 /// the name the dump gives it (`top.\mem[0]`) where earlier builds wrote
@@ -53,12 +62,12 @@ import 'package:wavecrux/domain/models/stage_workspace_state.dart';
 /// against its file (`LegacyArrayPaths`), not here, because only the opened
 /// file can tell an old element path from a GHW array's, which keeps it.
 ///
-/// Not a version bump either: from 2.1 a `decoders` entry may carry `color`,
+/// The row color is not a version bump of its own: from 2.1 a `decoders` entry may carry `color`,
 /// the row's own color in the ARGB integer form a signal entry's `color`
 /// takes. It is written only when the row has one, so a session whose
 /// decoder rows have none saves as before, and an entry without it (every
 /// older session) loads as a row that inherits its color.
-const _kCurrentVersion = 4;
+const _kCurrentVersion = 5;
 
 /// Serializes and deserializes [SessionState] to/from `.wavecrux` JSON files.
 ///
@@ -81,7 +90,9 @@ const _kCurrentVersion = 4;
 ///   "stage":   { "activePanelId": "stagePanel_0", "panels": [ ... ] },
 ///   "activeTheme": "wavecrux-dark",
 ///   "decoders": [
-///     { "decoderId": "spi", "instanceNumber": 1, "config": { "bindings": { ... }, "bindingPaths": { ... }, "parameters": { ... } }, "color": 4294936576 }
+///     { "decoderId": "spi", "instanceNumber": 1, "config": { "bindings": { ... }, "bindingPaths": { ... }, "parameters": { ... } }, "color": 4294936576 },
+///     { "decoderId": "spi_flash", "instanceNumber": 1, "config": { "bindings": {}, "inputs": { "parent": { "decoderId": "spi", "instanceNumber": 1 } } } },
+///     { "decoderId": "vendor.tlp", "instanceNumber": 1, "config": { "bindings": {}, "inputs": { "tlp": { "decoderId": "ferrite.pcie_dll_w16", "instanceNumber": 1, "output": "tlp" } } } }
 ///   ],
 ///   "extensions": { "pro.sva": { "logPath": "/abs/run.log" }, "pro.debug_advisor": [ ... ] }
 /// }

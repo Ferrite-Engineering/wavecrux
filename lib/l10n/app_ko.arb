@@ -2341,6 +2341,18 @@
   "@decoderConfigValidationError": {
     "description": "Validation error shown when the user tries to add a decoder without assigning all required signal bindings"
   },
+  "decoderConfigInputsSection": "입력",
+  "decoderConfigSelectInput": "디코더 선택",
+  "decoderConfigInputNone": "없음",
+  "decoderConfigInputRequiredError": "필수 입력마다 디코더를 선택하세요.",
+  "decoderPickerReadsStream": "{stream} 읽기",
+  "decoderInputStatusUnbound": "입력 디코더가 선택되지 않았습니다",
+  "decoderInputStatusUnavailable": "입력 디코더를 이 빌드에서 사용할 수 없습니다",
+  "decoderInputStatusWithheld": "입력 디코더가 이 시트에서 라이선스되지 않았습니다",
+  "decoderInputStatusFailed": "입력 디코더가 오류로 중지되어 아무것도 디코딩되지 않았습니다",
+  "decoderInputStatusCycle": "입력이 루프를 이룹니다",
+  "decoderInputStatusIncompatible": "입력 디코더가 더 이상 일치하는 스트림을 생성하지 않습니다",
+  "decoderInputStatusOnInput": "{input}: {status}",
   "decoderConfigAddButton": "디코더 추가",
   "@decoderConfigAddButton": {
     "description": "Confirm button label in the decoder config dialog that creates and activates the decoder"

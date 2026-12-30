@@ -5,6 +5,7 @@ import 'package:crux_dock/crux_dock.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:wavecrux/domain/models/decoder_stream.dart';
 import 'package:wavecrux/domain/models/q_format_config.dart';
 import 'package:wavecrux/features/viewer/providers/panel_layout_provider.dart';
 import 'package:wavecrux/shared/widgets/named_enum_table_form.dart'
@@ -152,6 +153,8 @@ class DecoderDraft {
     required this.params,
     required this.initialBindings,
     required this.initialParams,
+    this.inputs = const {},
+    this.initialInputs = const {},
     this.offeredPaths,
     this.showValidationError = false,
   });
@@ -179,6 +182,13 @@ class DecoderDraft {
   /// [params] as the draft was seeded.
   final Map<String, dynamic> initialParams;
 
+  /// Input name to the upstream output it reads (or null), for a decoder that
+  /// reads another decoder's output.
+  final Map<String, DecoderInputRef?> inputs;
+
+  /// [inputs] as the draft was seeded (after any preselection).
+  final Map<String, DecoderInputRef?> initialInputs;
+
   /// The full paths the binding pickers offer, or null for every loaded
   /// signal: "Apply Decoder to Selection" offers only the selection.
   final Set<String>? offeredPaths;
@@ -194,13 +204,15 @@ class DecoderDraft {
   bool get isDirty =>
       isNew ||
       !mapEquals(bindings, initialBindings) ||
-      !mapEquals(params, initialParams);
+      !mapEquals(params, initialParams) ||
+      !mapEquals(inputs, initialInputs);
 
   /// A copy with the given fields replaced.
   DecoderDraft copyWith({
     Map<String, String?>? bindings,
     Map<String, String?>? bindingPaths,
     Map<String, dynamic>? params,
+    Map<String, DecoderInputRef?>? inputs,
     bool? showValidationError,
   }) => DecoderDraft(
     definitionId: definitionId,
@@ -210,6 +222,8 @@ class DecoderDraft {
     params: params ?? this.params,
     initialBindings: initialBindings,
     initialParams: initialParams,
+    inputs: inputs ?? this.inputs,
+    initialInputs: initialInputs,
     offeredPaths: offeredPaths,
     showValidationError: showValidationError ?? this.showValidationError,
   );

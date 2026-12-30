@@ -4,6 +4,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:wavecrux/domain/models/decoded_transaction.dart';
 import 'package:wavecrux/domain/models/decoder_config.dart';
+import 'package:wavecrux/domain/models/decoder_stream.dart';
 
 /// An active instance of a protocol decoder in the waveform viewer.
 ///
@@ -23,6 +24,8 @@ class ActiveDecoder {
     required this.instanceNumber,
     this.transactions = const [],
     this.argbColor,
+    this.inputStatus = DecoderInputStatus.none,
+    this.inputStatusInput,
   });
 
   /// Unique instance identifier assigned when this decoder is added.
@@ -49,6 +52,15 @@ class ActiveDecoder {
   /// `decoderRowColors` for the rule.
   final int? argbColor;
 
+  /// For a decoder that reads another decoder's output, why its transactions
+  /// are what they are; [DecoderInputStatus.none] for one without inputs.
+  /// Set by every decode run; never persisted.
+  final DecoderInputStatus inputStatus;
+
+  /// The input [inputStatus] is about: the first input, in declaration
+  /// order, that caused a status other than none or ok. Null otherwise.
+  final String? inputStatusInput;
+
   /// Returns a display label combining [baseName] and [instanceNumber].
   ///
   /// Used by providers that lack a [BuildContext] for localisation. Widgets
@@ -65,6 +77,8 @@ class ActiveDecoder {
     List<DecodedTransaction>? transactions,
     int? instanceNumber,
     Object? argbColor = _keep,
+    DecoderInputStatus? inputStatus,
+    Object? inputStatusInput = _sentinel,
   }) {
     return ActiveDecoder(
       id: id ?? this.id,
@@ -75,10 +89,15 @@ class ActiveDecoder {
       argbColor: identical(argbColor, _keep)
           ? this.argbColor
           : argbColor as int?,
+      inputStatus: inputStatus ?? this.inputStatus,
+      inputStatusInput: identical(inputStatusInput, _sentinel)
+          ? this.inputStatusInput
+          : inputStatusInput as String?,
     );
   }
 
   static const Object _keep = Object();
+  static const Object _sentinel = Object();
 
   @override
   bool operator ==(Object other) =>
@@ -90,6 +109,8 @@ class ActiveDecoder {
           config == other.config &&
           instanceNumber == other.instanceNumber &&
           argbColor == other.argbColor &&
+          inputStatus == other.inputStatus &&
+          inputStatusInput == other.inputStatusInput &&
           listEquals(transactions, other.transactions);
 
   @override

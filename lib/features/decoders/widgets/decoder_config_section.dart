@@ -19,6 +19,7 @@ import 'package:wavecrux/domain/enums/decoder_parameter_type.dart';
 import 'package:wavecrux/domain/models/decoder_config.dart';
 import 'package:wavecrux/domain/models/decoder_definition.dart';
 import 'package:wavecrux/domain/models/decoder_parameter.dart';
+import 'package:wavecrux/domain/models/decoder_stream.dart';
 import 'package:wavecrux/domain/models/signal_binding.dart';
 import 'package:wavecrux/domain/models/variable.dart';
 import 'package:wavecrux/features/decoders/l10n/decoder_strings.dart';
@@ -32,9 +33,11 @@ import 'package:wavecrux/features/viewer/providers/inspector_providers.dart';
 import 'package:wavecrux/l10n/generated/l10n.dart';
 import 'package:wavecrux/plugins/decoder_registry.dart';
 import 'package:wavecrux/services/decoders/decoder_auto_bind_service.dart';
+import 'package:wavecrux/services/decoders/decoder_chain.dart';
 import 'package:wavecrux/services/policy/org_decoder_settings.dart';
 
-/// The Inspector's decoder sections: signal bindings, then parameters, for
+/// The Inspector's decoder sections: inputs (for a decoder that reads
+/// another decoder's output), signal bindings, then parameters, for
 /// an active decoder ([InspectedDecoder]) or one being added
 /// ([InspectedNewDecoder]). Null when [target] is neither or the decoder no
 /// longer exists.
@@ -119,7 +122,8 @@ class _DecoderConfigSectionState extends ConsumerState<DecoderConfigSection> {
     final seed = _seed;
     if (seed != null &&
         seed.initialBindingsMatch(active.config) &&
-        seed.initialParamsMatch(active.config)) {
+        seed.initialParamsMatch(active.config) &&
+        seed.initialInputsMatch(active.config)) {
       return seed;
     }
     return _seed = seedDecoderDraft(
@@ -128,6 +132,7 @@ class _DecoderConfigSectionState extends ConsumerState<DecoderConfigSection> {
       signalsByPath: _signals,
       instanceId: active.id,
       initialConfig: active.config,
+      activeDecoders: ref.read(activeDecodersProvider),
     );
   }
 
@@ -156,6 +161,15 @@ class _DecoderConfigSectionState extends ConsumerState<DecoderConfigSection> {
           name: path == null ? null : (_signals[path]?.signalRef ?? path),
         },
         bindingPaths: <String, String?>{...draft.bindingPaths, name: path},
+        showValidationError: false,
+      ),
+    );
+  }
+
+  void _onInput(DecoderDraft draft, String name, DecoderInputRef? input) {
+    _put(
+      draft.copyWith(
+        inputs: <String, DecoderInputRef?>{...draft.inputs, name: input},
         showValidationError: false,
       ),
     );
@@ -213,12 +227,25 @@ class _DecoderConfigSectionState extends ConsumerState<DecoderConfigSection> {
         (s) => (draft.bindings[s.name] ?? '').isNotEmpty,
       );
 
+  bool _allRequiredInputsBound(
+    DecoderDefinition definition,
+    DecoderDraft draft,
+  ) => definition.inputNames.every(
+    (name) => !definition.isInputRequired(name) || draft.inputs[name] != null,
+  );
+
   void _apply(DecoderDefinition definition) {
     final draft = _currentDraft(definition);
     if (draft == null) return;
+    final l10n = L10N.of(context);
     if (!_allRequiredBound(definition, draft)) {
       _put(draft.copyWith(showValidationError: true));
-      announceCrux(context, L10N.of(context).decoderConfigValidationError);
+      announceCrux(context, l10n.decoderConfigValidationError);
+      return;
+    }
+    if (!_allRequiredInputsBound(definition, draft)) {
+      _put(draft.copyWith(showValidationError: true));
+      announceCrux(context, l10n.decoderConfigInputRequiredError);
       return;
     }
     final config = DecoderConfig(
@@ -228,6 +255,10 @@ class _DecoderConfigSectionState extends ConsumerState<DecoderConfigSection> {
             entry.key: entry.value!,
       },
       parameters: Map<String, dynamic>.unmodifiable(draft.params),
+      inputs: <String, DecoderInputRef>{
+        for (final entry in draft.inputs.entries)
+          if (entry.value != null) entry.key: entry.value!,
+      },
     );
     final decoders = ref.read(activeDecodersProvider.notifier);
     final drafts = ref.read(decoderDraftsProvider.notifier);
@@ -297,30 +328,64 @@ class _DecoderConfigSectionState extends ConsumerState<DecoderConfigSection> {
       onApply: dirty ? () => _apply(definition) : null,
       onRevert: dirty ? _revert : null,
     );
-    final validation = draft.showValidationError
-        ? Padding(
+    final validationMessage = !draft.showValidationError
+        ? null
+        : !_allRequiredBound(definition, draft)
+        ? l10n.decoderConfigValidationError
+        : !_allRequiredInputsBound(definition, draft)
+        ? l10n.decoderConfigInputRequiredError
+        : null;
+    final validation = validationMessage == null
+        ? null
+        : Padding(
             padding: const EdgeInsets.only(top: 4),
             child: Text(
-              l10n.decoderConfigValidationError,
+              validationMessage,
               style: TextStyle(
                 color: Theme.of(context).colorScheme.error,
                 fontSize: 12,
               ),
             ),
+          );
+    final hasParameters = definition.parameters.isNotEmpty;
+    // A decoder that reads records declares no signals: no Signal Bindings
+    // section and no Auto-bind for it.
+    final hasBindings = definition.inputs.isEmpty;
+    final offered = _offered(draft);
+    final footer = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[?validation, applyBar],
+    );
+
+    final inputs = definition.hasInputs
+        ? CruxInspectorSection(
+            title: l10n.decoderConfigInputsSection,
+            onSubmit: dirty ? () => _apply(definition) : null,
+            footer: hasBindings || hasParameters ? null : footer,
+            children: <Widget>[
+              for (final name in definition.inputNames)
+                _InputRow(
+                  key: ValueKey<String>('decoderInput-$name'),
+                  label: definition.inputNamed(name)?.displayName ?? name,
+                  isRequired: definition.isInputRequired(name),
+                  current: draft.inputs[name],
+                  candidates: compatibleInputs(
+                    definition: definition,
+                    input: name,
+                    state: ref.read(activeDecodersProvider),
+                    registry: DecoderRegistry.instance,
+                    readerId: draft.instanceId,
+                  ),
+                  onChanged: (v) => _onInput(draft, name, v),
+                ),
+            ],
           )
         : null;
-    final hasParameters = definition.parameters.isNotEmpty;
-    final offered = _offered(draft);
 
     final bindings = CruxInspectorSection(
       title: l10n.decoderConfigSignalBindingsSection,
       onSubmit: dirty ? () => _apply(definition) : null,
-      footer: hasParameters
-          ? null
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[?validation, applyBar],
-            ),
+      footer: hasParameters ? null : footer,
       children: <Widget>[
         _AutoBindButton(
           enabled: offered.isNotEmpty,
@@ -345,15 +410,13 @@ class _DecoderConfigSectionState extends ConsumerState<DecoderConfigSection> {
           ),
       ],
     );
-    if (!hasParameters) return bindings;
+    final sections = <Widget>[?inputs, if (hasBindings) bindings];
+    if (!hasParameters && sections.length == 1) return sections.single;
 
     final parameters = CruxInspectorSection(
       title: l10n.decoderConfigParametersSection,
       onSubmit: dirty ? () => _apply(definition) : null,
-      footer: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[?validation, applyBar],
-      ),
+      footer: footer,
       children: <Widget>[
         for (final p in definition.parameters)
           _ParameterRow(
@@ -380,7 +443,15 @@ class _DecoderConfigSectionState extends ConsumerState<DecoderConfigSection> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[bindings, const Divider(height: 24), parameters],
+        children: <Widget>[
+          for (final (i, section) in [
+            ...sections,
+            if (hasParameters) parameters,
+          ].indexed) ...[
+            if (i > 0) const Divider(height: 24),
+            section,
+          ],
+        ],
       ),
     );
   }
@@ -395,6 +466,79 @@ extension on DecoderDraft {
         !config.parameters.containsKey(e.key) ||
         config.parameters[e.key] == e.value,
   );
+
+  bool initialInputsMatch(DecoderConfig config) =>
+      initialInputs.entries.every((e) => config.inputs[e.key] == e.value);
+}
+
+// ── Input row ─────────────────────────────────────────────────────────────────
+
+/// One input of a decoder that reads another decoder's output: a pop-up of
+/// the active rows whose output it can read (never one that reads this
+/// decoder, so no loop), labelled with the row's instance label and, when
+/// that decoder has several outputs, the output's name.
+class _InputRow extends StatelessWidget {
+  const _InputRow({
+    required this.label,
+    required this.isRequired,
+    required this.current,
+    required this.candidates,
+    required this.onChanged,
+    super.key,
+  });
+
+  final String label;
+  final bool isRequired;
+  final DecoderInputRef? current;
+  final List<InputCandidate> candidates;
+  final ValueChanged<DecoderInputRef?> onChanged;
+
+  static DecoderInputRef _refOf(InputCandidate c) => DecoderInputRef(
+    decoderId: c.producer.decoderId,
+    instanceNumber: c.producer.instanceNumber,
+    output: c.output?.name,
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = L10N.of(context);
+    final refs = [for (final c in candidates) _refOf(c)];
+    String labelOf(InputCandidate c) {
+      final def = DecoderRegistry.instance.getDefinition(c.producer.decoderId);
+      final instance = l10n.decoderInstanceLabel(
+        DecoderStrings.decoderName(
+          l10n,
+          c.producer.decoderId,
+          def?.displayName ?? c.producer.decoderId,
+        ),
+        c.producer.instanceNumber,
+      );
+      final output = c.output;
+      return output != null && (def?.outputs.length ?? 0) > 1
+          ? '$instance · ${output.name}'
+          : instance;
+    }
+
+    return CruxFormRow(
+      label: label,
+      help: isRequired ? l10n.decoderConfigRequiredLabel : null,
+      child: CruxPopUpButton<DecoderInputRef?>(
+        value: refs.contains(current) ? current : null,
+        items: [
+          if (!isRequired)
+            CruxPopUpItem<DecoderInputRef?>(
+              value: null,
+              label: l10n.decoderConfigInputNone,
+            ),
+          for (final (i, c) in candidates.indexed)
+            CruxPopUpItem<DecoderInputRef?>(value: refs[i], label: labelOf(c)),
+        ],
+        placeholder: l10n.decoderConfigSelectInput,
+        expand: true,
+        onChanged: onChanged,
+      ),
+    );
+  }
 }
 
 // ── Auto-bind button ──────────────────────────────────────────────────────────

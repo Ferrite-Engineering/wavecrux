@@ -9,6 +9,7 @@ import 'package:path/path.dart' as p;
 import 'package:wavecrux/domain/enums/display_format.dart';
 import 'package:wavecrux/domain/models/cursor_state.dart';
 import 'package:wavecrux/domain/models/decoder_config.dart';
+import 'package:wavecrux/domain/models/decoder_stream.dart';
 import 'package:wavecrux/domain/models/fsm_annotation.dart';
 import 'package:wavecrux/domain/models/marker_state.dart';
 import 'package:wavecrux/domain/models/persisted_decoder.dart';
@@ -1363,6 +1364,115 @@ void main() {
         await _service.saveSession(s, path);
         final loaded = await _service.loadSession(path);
         expect(loaded.decoders, s.decoders);
+      });
+    });
+  });
+
+  group('SessionService — decoder inputs (version 5)', () {
+    test('a reader names its producers by decoder id and instance number, '
+        'and reads them back', () async {
+      await _withTempFile((path) async {
+        const s = SessionState(
+          decoders: [
+            PersistedDecoder(
+              decoderId: 'ferrite.pcie_dll_w16',
+              instanceNumber: 2,
+              config: DecoderConfig(signalBindings: {'pclk': '12'}),
+            ),
+            PersistedDecoder(
+              decoderId: 'vendor.tlp',
+              instanceNumber: 1,
+              config: DecoderConfig(
+                signalBindings: {},
+                inputs: {
+                  'tlp': DecoderInputRef(
+                    decoderId: 'ferrite.pcie_dll_w16',
+                    instanceNumber: 2,
+                    output: 'tlp',
+                  ),
+                },
+              ),
+            ),
+            PersistedDecoder(
+              decoderId: 'spi_flash',
+              instanceNumber: 1,
+              config: DecoderConfig(
+                signalBindings: {},
+                inputs: {
+                  'parent': DecoderInputRef(
+                    decoderId: 'spi',
+                    instanceNumber: 3,
+                  ),
+                },
+              ),
+            ),
+          ],
+        );
+        await _service.saveSession(s, path);
+
+        final doc =
+            jsonDecode(await File(path).readAsString()) as Map<String, dynamic>;
+        expect(doc['version'], 5);
+        final decoders = doc['decoders'] as List;
+        expect((decoders[0] as Map)['config'], isNot(contains('inputs')));
+        expect(((decoders[1] as Map)['config'] as Map)['inputs'], {
+          'tlp': {
+            'decoderId': 'ferrite.pcie_dll_w16',
+            'instanceNumber': 2,
+            'output': 'tlp',
+          },
+        });
+        expect(((decoders[2] as Map)['config'] as Map)['inputs'], {
+          'parent': {'decoderId': 'spi', 'instanceNumber': 3},
+        });
+
+        final loaded = await _service.loadSession(path);
+        expect(loaded.decoders, s.decoders);
+      });
+    });
+
+    test('a version 4 stacked decoder loads with no inputs, for the restore '
+        'to migrate', () async {
+      await _withTempFile((path) async {
+        await File(path).writeAsString(
+          jsonEncode({
+            'version': 4,
+            'decoders': [
+              {
+                'decoderId': 'spi',
+                'instanceNumber': 1,
+                'config': {
+                  'bindings': {'sclk': '3'},
+                },
+              },
+              {
+                'decoderId': 'spi_flash',
+                'instanceNumber': 1,
+                'config': {'bindings': <String, String>{}},
+              },
+            ],
+          }),
+        );
+        final loaded = await _service.loadSession(path);
+        expect(loaded.decoders[1].config.inputs, isEmpty);
+      });
+    });
+
+    test('malformed input entries are dropped, the rest kept', () {
+      final config = DecoderConfig.fromJson(const {
+        'bindings': <String, String>{},
+        'inputs': {
+          'good': {'decoderId': 'spi', 'instanceNumber': 1},
+          'no_number': {'decoderId': 'spi'},
+          'not_a_map': 'spi',
+          'bad_output': {'decoderId': 'spi', 'instanceNumber': 1, 'output': 3},
+        },
+      });
+      expect(config.inputs, {
+        'good': const DecoderInputRef(decoderId: 'spi', instanceNumber: 1),
+      });
+      expect(const DecoderConfig(signalBindings: {}).toJson(), {
+        'bindings': <String, String>{},
       });
     });
   });

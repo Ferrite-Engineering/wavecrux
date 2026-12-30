@@ -58,5 +58,8 @@ build_one "test_plugin_named"            "test_named"
 build_one "test_plugin_config"           "test_config"
 build_one "test_plugin_lifecycle"        "test_lifecycle"
 build_one "test_plugin_width"            "test_width"
+build_one "test_plugin_stream"           "test_stream"
+build_one "test_plugin_stream_v13"       "test_stream_v13"
+build_one "test_plugin_v13_slot"         "test_v13_slot"
 
 echo "all decoder-plugin test fixtures built"

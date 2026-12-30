@@ -10,6 +10,8 @@ import 'package:wavecrux/core/theme/wavecrux_colors.dart';
 import 'package:wavecrux/core/theme/wavecrux_theme.dart';
 import 'package:wavecrux/core/ui/menu_position.dart';
 import 'package:wavecrux/domain/models/active_decoder.dart';
+import 'package:wavecrux/domain/models/decoder_definition.dart';
+import 'package:wavecrux/domain/models/decoder_stream.dart';
 import 'package:wavecrux/domain/models/persisted_decoder.dart';
 import 'package:wavecrux/features/decoders/constants/transaction_lane_constants.dart';
 import 'package:wavecrux/features/decoders/providers/active_decoders_provider.dart';
@@ -37,11 +39,42 @@ import 'package:wavecrux/shared/widgets/wavecrux_withheld_notice.dart';
 /// Height matches [transactionLaneHeight] so this row + its sibling
 /// transaction lane stay in sync as the user vertically scrolls.
 ///
+/// A decoder that reads another decoder's output and was left empty by it
+/// (no input chosen, its input stopped with an error, a loop) says why after
+/// its label, in the same place: [decoderInputStatusLine].
+///
 /// A decoder this seat's tier does not include (a Pro decoder a restored
 /// session brought back after the beta) is not run, so its lane is empty; the
 /// row says why in place of its label, "“USB 2.0 #1” requires WaveCrux Pro.",
 /// and a tap opens the upgrade dialog. Configure and Remove still work: the
 /// decoder is the user's, and stays in the session until they remove it.
+/// The status line of a decoder row whose input left it empty, or null when
+/// it has no inputs or its inputs are fine: the sentence for
+/// [ActiveDecoder.inputStatus], prefixed with the input's name (its display
+/// name, else its name) through `decoderInputStatusOnInput` when the decoder
+/// declares more than one input.
+String? decoderInputStatusLine(
+  L10N l10n,
+  ActiveDecoder decoder,
+  DecoderDefinition? definition,
+) {
+  final sentence = switch (decoder.inputStatus) {
+    DecoderInputStatus.none || DecoderInputStatus.ok => null,
+    DecoderInputStatus.unbound => l10n.decoderInputStatusUnbound,
+    DecoderInputStatus.unavailable => l10n.decoderInputStatusUnavailable,
+    DecoderInputStatus.withheld => l10n.decoderInputStatusWithheld,
+    DecoderInputStatus.failed => l10n.decoderInputStatusFailed,
+    DecoderInputStatus.cycle => l10n.decoderInputStatusCycle,
+    DecoderInputStatus.incompatible => l10n.decoderInputStatusIncompatible,
+  };
+  if (sentence == null) return null;
+  final input = decoder.inputStatusInput;
+  if (definition == null || input == null) return sentence;
+  if (definition.inputNames.length < 2) return sentence;
+  final name = definition.inputNamed(input)?.displayName ?? input;
+  return l10n.decoderInputStatusOnInput(name, sentence);
+}
+
 class DecoderListEntry extends ConsumerWidget {
   const DecoderListEntry({
     required this.decoder,
@@ -84,6 +117,7 @@ class DecoderListEntry extends ConsumerWidget {
     );
     final requiredTier = definition?.requiredTier ?? LicenseTier.openCore;
     final unlocked = ref.watch(tierUnlockedProvider(requiredTier));
+    final inputStatus = decoderInputStatusLine(l10n, decoder, definition);
 
     return PlatformContextMenu(
       onContextMenu: (pos) => _showContextMenu(
@@ -125,7 +159,14 @@ class DecoderListEntry extends ConsumerWidget {
             // tooltip (desktop hover) AND the long-press / right-click
             // context menu's path-header item below.
             Expanded(
-              child: unlocked
+              child: unlocked && inputStatus != null
+                  ? _InputStatusLine(
+                      displayName: displayName,
+                      status: inputStatus,
+                      color: laneColor,
+                      fontSize: metrics.monoText,
+                    )
+                  : unlocked
                   ? Tooltip(
                       message: displayName,
                       waitDuration: const Duration(milliseconds: 600),
@@ -522,4 +563,52 @@ class HeldDecoderListEntry extends ConsumerWidget {
 
   void _remove(WidgetRef ref) =>
       ref.read(activeDecodersProvider.notifier).removeHeldDecoder(index);
+}
+
+/// The row label followed by why the decoder shows nothing, in the muted
+/// colour the withheld notice uses; the whole sentence in its tooltip.
+class _InputStatusLine extends StatelessWidget {
+  const _InputStatusLine({
+    required this.displayName,
+    required this.status,
+    required this.color,
+    required this.fontSize,
+  });
+
+  final String displayName;
+  final String status;
+  final Color color;
+  final double fontSize;
+
+  @override
+  Widget build(BuildContext context) {
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    return Tooltip(
+      message: status,
+      waitDuration: const Duration(milliseconds: 600),
+      triggerMode: TooltipTriggerMode.manual,
+      child: Text.rich(
+        TextSpan(
+          children: [
+            TextSpan(
+              text: displayName,
+              style: TextStyle(
+                fontFamily: WavecruxColors.monoFontFamily,
+                fontFamilyFallback: WavecruxColors.monoFontFamilyFallback,
+                fontSize: fontSize,
+                color: color,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            TextSpan(
+              text: '  $status',
+              style: TextStyle(fontSize: fontSize, color: muted),
+            ),
+          ],
+        ),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+    );
+  }
 }

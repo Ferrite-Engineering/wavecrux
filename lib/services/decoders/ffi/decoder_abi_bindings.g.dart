@@ -109,6 +109,78 @@ final class WcTransaction extends ffi.Struct {
   external int _reserved0;
 }
 
+final class WcValue extends ffi.Struct {
+  @ffi.Uint32()
+  external int kind;
+
+  @ffi.Uint32()
+  external int _reserved0;
+
+  @ffi.Uint64()
+  external int u64;
+
+  external ffi.Pointer<ffi.Uint8> ptr;
+
+  @ffi.Uint64()
+  external int len;
+}
+
+final class WcRecord extends ffi.Struct {
+  @ffi.Uint64()
+  external int start_fs;
+
+  @ffi.Uint64()
+  external int end_fs;
+
+  external ffi.Pointer<WcValue> values;
+
+  @ffi.Uint32()
+  external int value_count;
+
+  @ffi.Uint32()
+  external int port;
+
+  @ffi.Uint32()
+  external int flags;
+
+  @ffi.Uint32()
+  external int _reserved0;
+}
+
+typedef WcDecoderDrainRecordsFn =
+    ffi.Pointer<
+      ffi.NativeFunction<
+        ffi.Int32 Function(
+          WcDecoderHandle handle,
+          ffi.Pointer<WcRecord> out_records,
+          ffi.Pointer<ffi.Size> inout_count,
+        )
+      >
+    >;
+typedef WcDecoderFeedRecordFn =
+    ffi.Pointer<
+      ffi.NativeFunction<
+        ffi.Int32 Function(
+          WcDecoderHandle handle,
+          ffi.Pointer<WcRecord> record,
+          ffi.Pointer<WcTransaction> out_transactions,
+          ffi.Pointer<ffi.Size> inout_count,
+        )
+      >
+    >;
+
+final class WcDecoderStreams extends ffi.Struct {
+  @ffi.Uint32()
+  external int struct_size;
+
+  @ffi.Uint32()
+  external int _reserved0;
+
+  external WcDecoderDrainRecordsFn drain_records;
+
+  external WcDecoderFeedRecordFn feed_record;
+}
+
 typedef WcDecoderCreateFn =
     ffi.Pointer<
       ffi.NativeFunction<
@@ -154,7 +226,7 @@ final class WcDecoderDef extends ffi.Struct {
 
   external WcDecoderDestroyFn destroy;
 
-  external ffi.Pointer<ffi.Void> _reserved0;
+  external ffi.Pointer<WcDecoderStreams> streams;
 
   @ffi.Uint64()
   external int _reserved1;
@@ -162,12 +234,26 @@ final class WcDecoderDef extends ffi.Struct {
 
 const int WAVECRUX_DECODER_ABI_MAJOR = 1;
 
-const int WAVECRUX_DECODER_ABI_MINOR = 3;
+const int WAVECRUX_DECODER_ABI_MINOR = 4;
 
-const int WAVECRUX_DECODER_ABI_VERSION = 65539;
+const int WAVECRUX_DECODER_ABI_VERSION = 65540;
 
 const int WC_DECODER_OK = 0;
 
 const int WC_DECODER_ERR = 1;
 
 const int WC_DECODER_NEED_MORE_SLOTS = 2;
+
+const int WC_VALUE_ABSENT = 0;
+
+const int WC_VALUE_U64 = 1;
+
+const int WC_VALUE_I64 = 2;
+
+const int WC_VALUE_BOOL = 3;
+
+const int WC_VALUE_BYTES = 4;
+
+const int WC_VALUE_STRING = 5;
+
+const int WC_RECORD_ERROR = 1;

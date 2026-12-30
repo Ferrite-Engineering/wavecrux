@@ -2341,6 +2341,18 @@
   "@decoderConfigValidationError": {
     "description": "Validation error shown when the user tries to add a decoder without assigning all required signal bindings"
   },
+  "decoderConfigInputsSection": "入力",
+  "decoderConfigSelectInput": "デコーダーを選択",
+  "decoderConfigInputNone": "なし",
+  "decoderConfigInputRequiredError": "必須の入力ごとにデコーダーを選択してください。",
+  "decoderPickerReadsStream": "{stream} を読み取り",
+  "decoderInputStatusUnbound": "入力デコーダーが選択されていません",
+  "decoderInputStatusUnavailable": "入力デコーダーはこのビルドでは利用できません",
+  "decoderInputStatusWithheld": "入力デコーダーはこのシートでライセンスされていません",
+  "decoderInputStatusFailed": "入力デコーダーがエラーで停止したため、何もデコードされていません",
+  "decoderInputStatusCycle": "入力がループしています",
+  "decoderInputStatusIncompatible": "入力デコーダーが一致するストリームを生成しなくなりました",
+  "decoderInputStatusOnInput": "{input}: {status}",
   "decoderConfigAddButton": "デコーダーを追加",
   "@decoderConfigAddButton": {
     "description": "Confirm button label in the decoder config dialog that creates and activates the decoder"

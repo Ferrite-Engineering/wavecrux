@@ -24,6 +24,9 @@ call :build test_plugin_named           test_named              || exit /b 1
 call :build test_plugin_config          test_config             || exit /b 1
 call :build test_plugin_lifecycle       test_lifecycle          || exit /b 1
 call :build test_plugin_width           test_width              || exit /b 1
+call :build test_plugin_stream          test_stream             || exit /b 1
+call :build test_plugin_stream_v13      test_stream_v13         || exit /b 1
+call :build test_plugin_v13_slot        test_v13_slot           || exit /b 1
 
 echo all decoder-plugin test fixtures built
 exit /b 0

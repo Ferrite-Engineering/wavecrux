@@ -917,6 +917,159 @@ void main() {
       expect(out, 'Removed: decoder_0\n');
     });
 
+    test('decoder-add --input sends inputs by name, with or without an '
+        'output, and prints one line per input', () async {
+      final (received, out) = await run(
+        [
+          'decoder-add',
+          'vendor.tlp',
+          '--input',
+          'tlp=decoder_0',
+          '--input',
+          'peer=decoder_1:tlp',
+        ],
+        {
+          'added': true,
+          'instance': 'decoder_2',
+          'label': 'TLP #1',
+          'transaction_count': 4,
+          'bindings': <Object?>[],
+          'missing': <String>[],
+          'inputs': [
+            {
+              'input': 'tlp',
+              'instance': 'decoder_0',
+              'output': 'tlp',
+              'how': 'given',
+            },
+            {
+              'input': 'peer',
+              'instance': 'decoder_1',
+              'output': 'tlp',
+              'how': 'auto',
+            },
+            {'input': 'extra', 'instance': null, 'output': null, 'how': null},
+          ],
+          'missing_inputs': <String>[],
+        },
+      );
+      expect(received.single['data'], {
+        'decoder': 'vendor.tlp',
+        'inputs': {
+          'tlp': 'decoder_0',
+          'peer': {'instance': 'decoder_1', 'output': 'tlp'},
+        },
+      });
+      expect(
+        out,
+        'decoder_2  TLP #1  4 transaction(s)\n'
+        '  input tlp <- decoder_0 (tlp) [given]\n'
+        '  input peer <- decoder_1 (tlp) [auto]\n'
+        '  input extra <- -\n',
+      );
+    });
+
+    test('decoder-config takes a bare --input as the one input, and a '
+        'missing input is reported', () async {
+      final (received, out) = await run(
+        ['decoder-config', 'decoder_3', '--input', 'decoder_0'],
+        {
+          'applied': false,
+          'bindings': <Object?>[],
+          'missing': <String>[],
+          'inputs': [
+            {'input': 'parent', 'instance': null, 'output': null, 'how': null},
+          ],
+          'missing_inputs': ['parent'],
+        },
+      );
+      expect(received.single['data'], {
+        'instance': 'decoder_3',
+        'input': 'decoder_0',
+      });
+      expect(out, contains('  input parent <- -\n'));
+      expect(out, contains('Missing: parent'));
+    });
+
+    test('--input refuses two bare instances and an empty name', () async {
+      await expectLater(
+        WavecruxCtlRunner().run([
+          'decoder-add',
+          'x',
+          '--input',
+          'decoder_0',
+          '--input',
+          'decoder_1',
+        ]),
+        throwsA(isA<UsageException>()),
+      );
+      await expectLater(
+        WavecruxCtlRunner().run(['decoder-add', 'x', '--input', '=decoder_0']),
+        throwsA(isA<UsageException>()),
+      );
+    });
+
+    test('decoders lists each reader input, its status, and what each '
+        'decoder reads and produces', () async {
+      final (_, out) = await run(
+        ['decoders'],
+        {
+          'instances': [
+            {
+              'instance': 'decoder_0',
+              'label': 'Producer #1',
+              'transaction_count': 3,
+              'withheld': false,
+            },
+            {
+              'instance': 'decoder_1',
+              'label': 'Reader #1',
+              'transaction_count': 0,
+              'withheld': false,
+              'inputs': {
+                'a': {'instance': 'decoder_0', 'output': 'out'},
+                'b': null,
+              },
+              'input_status': 'failed',
+              'input_status_input': 'a',
+            },
+          ],
+          'available': [
+            {
+              'decoder': 'reader',
+              'name': 'Reader',
+              'inputs': [
+                {'name': 'a', 'stream': 'test.counter', 'optional': false},
+                {'name': 'b', 'stream': 'test.counter', 'optional': true},
+              ],
+              'outputs': <Object?>[],
+            },
+            {
+              'decoder': 'producer',
+              'name': 'Producer',
+              'inputs': <Object?>[],
+              'outputs': [
+                {'name': 'out', 'stream': 'test.counter'},
+              ],
+            },
+          ],
+        },
+      );
+      expect(
+        out,
+        'decoder_0  Producer #1  3 transaction(s)\n'
+        'decoder_1  Reader #1  0 transaction(s)  (input a failed)\n'
+        '  input a <- decoder_0 (out)\n'
+        '  input b <- -\n'
+        'Available:\n'
+        '  reader  Reader\n'
+        '    reads a: test.counter\n'
+        '    reads b: test.counter, optional\n'
+        '  producer  Producer\n'
+        '    produces out: test.counter\n',
+      );
+    });
+
     test('transactions sends the range and prints each one and where to go '
         'on', () async {
       final (received, out) = await run(

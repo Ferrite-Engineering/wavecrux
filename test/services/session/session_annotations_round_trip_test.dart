@@ -78,7 +78,7 @@ void main() {
       });
     });
 
-    test('the document declares version 4', () async {
+    test('the document declares version 4 or later', () async {
       await _withTempFile((path) async {
         await _service.saveSession(
           SessionState(annotations: [_callout()]),
@@ -86,7 +86,10 @@ void main() {
         );
         final json =
             jsonDecode(await File(path).readAsString()) as Map<String, dynamic>;
-        expect(json['version'], 4);
+        // Annotations arrived in version 4; version 5 (decoder inputs) keeps
+        // them unchanged.
+        expect(json['version'], greaterThanOrEqualTo(4));
+        expect(json['version'], SessionService.currentSchemaVersion);
         expect(json['annotations'], isA<List<dynamic>>());
       });
     });
@@ -256,7 +259,7 @@ void main() {
             jsonDecode(await File(path).readAsString()) as Map<String, dynamic>;
         expect(
           raw['version'],
-          4,
+          SessionService.currentSchemaVersion,
           reason: 'the registry rides alongside annotations, additively',
         );
 

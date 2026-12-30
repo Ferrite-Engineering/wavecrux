@@ -3,6 +3,7 @@
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wavecrux/domain/models/decoder_config.dart';
+import 'package:wavecrux/domain/models/decoder_stream.dart';
 
 void main() {
   group('DecoderConfig', () {
@@ -252,6 +253,62 @@ void main() {
         config.copyWith(parameters: const {'x': 1}).signalPaths,
         config.signalPaths,
       );
+    });
+  });
+
+  group('DecoderConfig: inputs', () {
+    const ref = DecoderInputRef(
+      decoderId: 'ferrite.pcie_dll_w16',
+      instanceNumber: 2,
+      output: 'tlp',
+    );
+    const config = DecoderConfig(
+      signalBindings: {},
+      inputs: {'tlp': ref},
+    );
+
+    test('round-trip through JSON', () {
+      final json = config.toJson();
+      expect(json['inputs'], {
+        'tlp': {
+          'decoderId': 'ferrite.pcie_dll_w16',
+          'instanceNumber': 2,
+          'output': 'tlp',
+        },
+      });
+      expect(DecoderConfig.fromJson(json), config);
+    });
+
+    test('a config without inputs reads as empty and writes none', () {
+      final decoded = DecoderConfig.fromJson(const <String, Object?>{
+        'bindings': <String, Object?>{'clk': '28'},
+      });
+      expect(decoded.inputs, isEmpty);
+      expect(decoded.toJson(), isNot(contains('inputs')));
+    });
+
+    test('malformed entries are dropped', () {
+      final decoded = DecoderConfig.fromJson(const <String, Object?>{
+        'bindings': <String, Object?>{},
+        'inputs': <String, Object?>{
+          'tlp': <String, Object?>{
+            'decoderId': 'ferrite.pcie_dll_w16',
+            'instanceNumber': 2,
+            'output': 'tlp',
+          },
+          'peer': <String, Object?>{'decoderId': '', 'instanceNumber': 1},
+          'other': 7,
+        },
+      });
+      expect(decoded.inputs, {'tlp': ref});
+    });
+
+    test('inputs take part in equality, hashCode and copyWith', () {
+      const other = DecoderConfig(signalBindings: {});
+      expect(config == other, isFalse);
+      expect(config.copyWith(inputs: const {}), other);
+      expect(config.copyWith(inputs: const {}).hashCode, other.hashCode);
+      expect(config.copyWith(parameters: const {'x': 1}).inputs, config.inputs);
     });
   });
 }
