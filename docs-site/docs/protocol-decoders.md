@@ -260,6 +260,24 @@ From 1.2, two more checks:
 - **The TLP Digest.** A TLP with TD set carries a one-DW digest (ECRC) after its payload (§2.2.3). Some PCIe cores pass the digest to the user interface and some strip it, so a TD=1 TLP one DW longer than its header and Length announce reports that DW in an `ecrc` field and leaves it out of the payload, and a TD=1 TLP of exactly that length is taken as stripped. Neither is flagged. With `tlp_keep` unbound on a wide bus, a core that strips the digest can show an unused lane of the last beat as `ecrc`; bind `tlp_keep` to avoid that.
 - **Fmt and Type.** A Type that the Fmt does not define (§2.2.1, Table 2-3) is flagged as a reserved Type: for example an I/O, configuration or completion TLP with a 4 DW header, a Message with a 3 DW header, or an AtomicOp without data. The deprecated TCfgRd and TCfgWr are flagged too. AtomicOps are named by their operand size, which Length gives (§2.2.7), not by the address size: `FetchAdd32`, `FetchAdd64`, `Swap32` or `Swap64` for 1 or 2 DW, and `CAS32`, `CAS64` or `CAS128` for 2, 4 or 8 DW. From 2.0 any other Length is flagged.
 
+### Configuration space checks { #pcie-tlp-config-rules }
+
+From 2.1, with both directions bound, the decoder also judges the configuration space it sees read and written, against the rules that hold for every PCI Express function. A finding sits on the completion that carries the value, and names its PCI Express Base Specification 2.1 section:
+
+- **Vendor ID** 0000h or FFFFh (§7.5.1). FFFFh is accepted once the trace shows an SR-IOV capability, because a Virtual Function reads FFFFh.
+- **The header** (§7.5.1.2): Capabilities List in Status is 1, Latency Timer is 00h, the Header Type layout is 0 or 1 and matches the Device/Port Type of the PCI Express Capability (Type 0 for endpoints, Type 1 for ports and bridges), and the Capabilities Pointer is 40h or above.
+- **The capability list** (§7.6): every pointer DW-aligned, a Next pointer 00h or 40h to FCh, no loop, and the PCI Express Capability in the list.
+- **The PCI Express Capability** (§7.8.2, §7.8.3): version 1h or 2h, a defined Device/Port Type, a defined Max_Payload_Size Supported, and Role-Based Error Reporting set in a version 2 capability.
+- **Link Capabilities and Link Status** (§7.8.6, §7.8.8): a defined Max Link Speed and Max Link Width, and, for an endpoint or an upstream port, a current speed and width within them.
+- **The extended capability list** (§7.9.1): every Next Capability Offset 000h or a DW-aligned offset from 100h, and no loop.
+- **BAR sizing** (§7.5.2.1): a BAR written with all ones and read back has a defined type and a contiguous address mask; an I/O BAR asks for at most 256 bytes, and a 64-bit BAR's two halves form one mask.
+- **Read-only registers** (§7.4): Vendor ID, Device ID, Revision ID, Class Code, Header Type, Capabilities Pointer, Interrupt Pin, the capability headers and a BAR's type bits keep their value across a write.
+- **Write-1-to-clear bits** (§7.4): an error bit of Status, Device Status or Link Status that reads 1 stays 1 after a write of 0. A Status bit must clear after a write of 1 when the read follows the write directly.
+- **A missing function** (§7.3.3): a request to function 1 to 7 of a single-function device completes with Unsupported Request.
+- **Detected Parity Error** (§7.5.1.2): Status shows it at the first read after the function received a poisoned write.
+
+A check whose evidence is not in the trace says nothing: a register never read, a read whose byte enables leave out the field, a write with no read after it, or an unsuccessful completion. Expectations that only hold for one device, such as its IDs, its BAR sizes or its role, are not checked.
+
 ### Checker rule IDs { #pcie-rule-ids }
 
 From 1.2, a PCIe finding that matches a rule of the checker in the [openPCIE](https://github.com/chili-chips/openPCIE) Artix-7 Root Complex model by Chili.CHIPS ends in that rule's ID, such as `[TL.REQ-4KB]` or `[DL.ACK-LAT]`, so the findings of both tools on the same capture can be joined on the ID instead of compared as text. The IDs and their PCI Express Base Specification 2.1 sections are that checker's. A PCIe TLP transaction also carries its IDs in a `rule` field, which **Export** *decoder* **as JSON…** writes with the other fields.
@@ -276,6 +294,17 @@ From 1.2, a PCIe finding that matches a rule of the checker in the [openPCIE](ht
 | A byte count or lower address mismatch, an AtomicOp completion whose data is not one operand | `TL.CPL-FIELDS` |
 | A completion timeout, or a completion after it | `TL.CPL-ALL` |
 | A read that passed a posted write | `TL.ORDER` |
+| Vendor ID 0000h or FFFFh | `CFG.ID` |
+| Capabilities List, Latency Timer, Header Type layout, Capabilities Pointer | `CFG.HEADER` |
+| A capability pointer, loop or missing PCI Express Capability | `CFG.CAP-LIST` |
+| PCI Express Capability version, Device/Port Type, Max_Payload_Size Supported, Role-Based Error Reporting | `CFG.PCIE-CAP` |
+| Link Capabilities speed or width, Link Status outside them | `CFG.LINK` |
+| An extended capability offset or loop | `CFG.EXT-CAPS` |
+| BAR sizing | `CFG.BAR` |
+| A read-only register changed by a write | `CFG.RO` |
+| A write-1-to-clear bit | `CFG.RW1C` |
+| A missing function that did not answer Unsupported Request | `CFG.FN` |
+| Detected Parity Error after a poisoned write | `CFG.ERR-STATUS` |
 | An Ack above the limit, or no Ack (PCIe Link tab) | `DL.ACK-LAT` |
 | A Nak (PCIe Link tab) | `DL.NAK` |
 | A replay timer expiry the transmitter ignored, or a replay with no Nak and no timer expiry (PCIe Link tab) | `DL.REPLAY` |
