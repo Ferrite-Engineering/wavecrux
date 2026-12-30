@@ -12,6 +12,7 @@ import 'package:wavecrux/core/mobile_metrics.dart';
 import 'package:wavecrux/domain/models/config_param.dart';
 import 'package:wavecrux/domain/models/stage_instance.dart';
 import 'package:wavecrux/features/stage/providers/stage_workspace_provider.dart';
+import 'package:wavecrux/l10n/generated/l10n.dart';
 import 'package:wavecrux/shared/layouts/device_class_provider.dart';
 
 /// Resolves a [ConfigParam.labelKey] (or any other ARB key on the schema)
@@ -35,11 +36,18 @@ typedef ConfigLabelResolver = String Function(String key);
 /// mode is mono), and renders one of four sub-widgets per type:
 ///
 /// - [ConfigParamType.toggle]      → [SwitchListTile]
-/// - [ConfigParamType.integer]     → [Slider] when both `min` and `max`
-///                                   are set, else a numeric [TextField]
+/// - [ConfigParamType.integer]     → a numeric [TextField]; with
+///                                   [ConfigParam.presets], a presets
+///                                   [CruxPopUpButton] beside it; else a
+///                                   [Slider] under it when both `min` and
+///                                   `max` are set
 /// - [ConfigParamType.decimal]     → same as integer, parsed as `double`
 /// - [ConfigParamType.text]        → [TextField]
 /// - [ConfigParamType.enumChoice]  → [CruxPopUpButton]
+///
+/// A typed numeric value is checked by [ConfigParam.parseEntry]: an empty,
+/// malformed or out-of-range entry shows an error under the field and is
+/// never saved (never clamped).
 ///
 /// Widgets needing bespoke editing UI (palette tables, layout grids)
 /// should leave [StageWidget.configParams] empty and supply their own
@@ -164,7 +172,9 @@ class StageWidgetConfigEditor extends ConsumerWidget {
         return _NumericRow(
           key: ValueKey('configParam:${param.id}'),
           param: param,
-          value: live as num?,
+          // readNumber, not a cast: a param that used to be an enumChoice
+          // of numeric ids left a String in old sessions ('22050').
+          value: param.readNumber(live),
           metrics: metrics,
           resolveLabel: _resolve,
           onChanged: commit,
@@ -298,9 +308,17 @@ class _NumericRowState extends State<_NumericRow> {
   late final TextEditingController _controller;
   late final FocusNode _focusNode;
 
+  /// The value the row last committed or was given: what the presets
+  /// pop-up names.
+  num? _current;
+
+  /// Why the field's text was rejected, or null when it was not.
+  ConfigEntryError? _error;
+
   @override
   void initState() {
     super.initState();
+    _current = widget.value;
     _controller = TextEditingController(
       text: widget.value?.toString() ?? '',
     );
@@ -316,22 +334,48 @@ class _NumericRowState extends State<_NumericRow> {
     if (!_focusNode.hasFocus) _commit();
   }
 
-  /// Parses, clamps, and pushes the field's current text. Shared by the
-  /// Enter (`onSubmitted`) and focus-loss paths. A blank or unparseable
-  /// field is left untouched — no spurious write.
+  /// Validates and pushes the field's current text. Shared by the Enter
+  /// (`onSubmitted`) and focus-loss paths. An empty, malformed or
+  /// out-of-range entry shows its error and writes nothing: the value is
+  /// never clamped, so what is stored is always what the user typed.
   void _commit() {
-    final parsed = _parseRaw(_controller.text);
-    if (parsed == null) return;
-    final clamped = _clamp(parsed);
-    widget.onChanged(_isInt ? clamped.toInt() : clamped.toDouble());
+    if (!mounted) return;
+    final result = widget.param.parseEntry(_controller.text);
+    final value = result.value;
+    if (value == null) {
+      setState(() => _error = result.error);
+      return;
+    }
+    setState(() {
+      _error = null;
+      _current = value;
+    });
+    widget.onChanged(value);
+  }
+
+  /// Fills the field with a picked preset and stores it.
+  void _pickPreset(num preset) {
+    final value = _isInt ? preset.toInt() : preset.toDouble();
+    setState(() {
+      _error = null;
+      _current = value;
+      _controller.text = value.toString();
+    });
+    widget.onChanged(value);
   }
 
   @override
   void didUpdateWidget(covariant _NumericRow oldWidget) {
     super.didUpdateWidget(oldWidget);
+    // Sync only when the stored value itself changed (an undo, a preset, a
+    // slider drag, another editor): an unrelated rebuild must not wipe a
+    // rejected entry the user is still correcting.
+    if (widget.value == oldWidget.value) return;
+    _current = widget.value;
     final newText = widget.value?.toString() ?? '';
     if (_controller.text != newText && !_controller.value.composing.isValid) {
       _controller.text = newText;
+      _error = null;
     }
   }
 
@@ -344,73 +388,127 @@ class _NumericRowState extends State<_NumericRow> {
     super.dispose();
   }
 
-  num _clamp(num v) {
-    if (widget.param.min != null && v < widget.param.min!) {
-      return widget.param.min!;
-    }
-    if (widget.param.max != null && v > widget.param.max!) {
-      return widget.param.max!;
-    }
-    return v;
-  }
-
   bool get _isInt => widget.param.type == ConfigParamType.integer;
 
-  num? _parseRaw(String raw) {
-    if (raw.isEmpty) return null;
-    if (_isInt) return int.tryParse(raw);
-    return double.tryParse(raw);
+  List<ConfigParamPreset> get _presets =>
+      widget.param.presets ?? const <ConfigParamPreset>[];
+
+  String? _errorMessage(L10N l10n) => switch (_error) {
+    null => null,
+    ConfigEntryError.notANumber =>
+      _isInt
+          ? l10n.stageConfigEntryWholeNumberError
+          : l10n.stageConfigEntryNumberError,
+    ConfigEntryError.belowMin => l10n.stageConfigEntryBelowMinError(
+      '${widget.param.min}',
+    ),
+    ConfigEntryError.aboveMax => l10n.stageConfigEntryAboveMaxError(
+      '${widget.param.max}',
+    ),
+  };
+
+  Widget _field(ThemeData theme) {
+    final hasError = _error != null;
+    final errorSide = BorderSide(color: theme.colorScheme.error);
+    return TextField(
+      controller: _controller,
+      focusNode: _focusNode,
+      keyboardType: TextInputType.numberWithOptions(
+        decimal: !_isInt,
+        signed: true,
+      ),
+      inputFormatters: [
+        if (_isInt)
+          FilteringTextInputFormatter.allow(RegExp(r'-?\d*'))
+        else
+          FilteringTextInputFormatter.allow(RegExp(r'-?\d*\.?\d*')),
+      ],
+      textAlign: TextAlign.end,
+      style: TextStyle(fontSize: widget.metrics.monoText),
+      decoration: InputDecoration(
+        isDense: true,
+        border: const OutlineInputBorder(),
+        // The message goes under the whole row (the field can be 80 px
+        // wide); the field itself takes the error border.
+        enabledBorder: hasError
+            ? OutlineInputBorder(borderSide: errorSide)
+            : null,
+        focusedBorder: hasError
+            ? OutlineInputBorder(borderSide: errorSide.copyWith(width: 2))
+            : null,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+      ),
+      onSubmitted: (_) => _commit(),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final useSlider = widget.param.min != null && widget.param.max != null;
+    final theme = Theme.of(context);
+    final l10n = L10N.of(context);
+    final label = widget.resolveLabel(widget.param.labelKey);
+    final hasPresets = _presets.isNotEmpty;
+    final useSlider =
+        !hasPresets && widget.param.min != null && widget.param.max != null;
+    final error = _errorMessage(l10n);
+    final labelText = Text(
+      label,
+      style: TextStyle(fontSize: widget.metrics.labelText),
+    );
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  widget.resolveLabel(widget.param.labelKey),
-                  style: TextStyle(fontSize: widget.metrics.labelText),
+          if (hasPresets) ...[
+            labelText,
+            const SizedBox(height: 4),
+            Row(
+              children: [
+                Expanded(child: _field(theme)),
+                const SizedBox(width: 8),
+                // Half the row each: in the narrow bindings pane the pop-up
+                // ellipsizes its closed value rather than overflowing; the
+                // menu still shows every label in full.
+                Expanded(
+                  child: CruxPopUpButton<num>(
+                    value: widget.param.presetFor(_current)?.value,
+                    placeholder: l10n.stageConfigPresetCustom,
+                    expand: true,
+                    items: [
+                      for (final p in _presets)
+                        CruxPopUpItem<num>(
+                          value: p.value,
+                          label: widget.resolveLabel(p.labelKey),
+                        ),
+                    ],
+                    onChanged: _pickPreset,
+                    semanticLabel: l10n.stageConfigPresetsLabel(label),
+                    valueStyle: TextStyle(fontSize: widget.metrics.bodyText),
+                  ),
+                ),
+              ],
+            ),
+          ] else
+            Row(
+              children: [
+                Expanded(child: labelText),
+                SizedBox(width: 80, child: _field(theme)),
+              ],
+            ),
+          if (error != null) ...[
+            const SizedBox(height: 4),
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                error,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.error,
                 ),
               ),
-              SizedBox(
-                width: 80,
-                child: TextField(
-                  controller: _controller,
-                  focusNode: _focusNode,
-                  keyboardType: TextInputType.numberWithOptions(
-                    decimal: !_isInt,
-                    signed: true,
-                  ),
-                  inputFormatters: [
-                    if (_isInt)
-                      FilteringTextInputFormatter.allow(RegExp(r'-?\d*'))
-                    else
-                      FilteringTextInputFormatter.allow(
-                        RegExp(r'-?\d*\.?\d*'),
-                      ),
-                  ],
-                  textAlign: TextAlign.end,
-                  style: TextStyle(fontSize: widget.metrics.monoText),
-                  decoration: const InputDecoration(
-                    isDense: true,
-                    border: OutlineInputBorder(),
-                    contentPadding: EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 8,
-                    ),
-                  ),
-                  onSubmitted: (_) => _commit(),
-                ),
-              ),
-            ],
-          ),
+            ),
+          ],
           if (useSlider) ...[
             const SizedBox(height: 4),
             CruxSlider(
@@ -428,6 +526,10 @@ class _NumericRowState extends State<_NumericRow> {
               ),
               onChanged: (v) {
                 final value = _isInt ? v.round() : v;
+                setState(() {
+                  _error = null;
+                  _current = value;
+                });
                 widget.onChanged(value);
                 _controller.text = value.toString();
               },

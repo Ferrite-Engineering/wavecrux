@@ -343,6 +343,246 @@ void main() {
     );
   });
 
+  group('StageWidgetConfigEditor — numeric validation', () {
+    const windowMs = ConfigParam(
+      id: 'windowMs',
+      labelKey: 'Window (ms)',
+      type: ConfigParamType.integer,
+      defaultValue: 500,
+      min: 50,
+      max: 5000,
+      step: 50,
+    );
+
+    Future<ProviderContainer> pumpWindowMs(WidgetTester tester) async {
+      final container = _makeContainer();
+      addTearDown(container.dispose);
+      await tester.pumpWidget(
+        _wrap(
+          StageWidgetConfigEditor(
+            instance: _instanceFrom(container),
+            params: const [windowMs],
+          ),
+          container: container,
+        ),
+      );
+      await tester.pumpAndSettle();
+      return container;
+    }
+
+    testWidgets('a value above max shows the error and is never saved', (
+      tester,
+    ) async {
+      final container = await pumpWindowMs(tester);
+
+      await tester.enterText(find.byType(TextField), '6000');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+
+      // Previously clamped to 5000 and saved; now rejected outright.
+      expect(_instanceFrom(container).configuration['windowMs'], isNull);
+      expect(find.text('Enter 5000 or less.'), findsOneWidget);
+    });
+
+    testWidgets('a value below min shows the error and is never saved', (
+      tester,
+    ) async {
+      final container = await pumpWindowMs(tester);
+
+      await tester.enterText(find.byType(TextField), '10');
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pump();
+
+      expect(_instanceFrom(container).configuration['windowMs'], isNull);
+      expect(find.text('Enter 50 or more.'), findsOneWidget);
+    });
+
+    testWidgets('an empty field shows the error and is never saved', (
+      tester,
+    ) async {
+      final container = await pumpWindowMs(tester);
+
+      await tester.enterText(find.byType(TextField), '');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+
+      expect(_instanceFrom(container).configuration['windowMs'], isNull);
+      expect(find.text('Enter a whole number.'), findsOneWidget);
+    });
+
+    testWidgets('a valid value after an error clears it and saves', (
+      tester,
+    ) async {
+      final container = await pumpWindowMs(tester);
+
+      await tester.enterText(find.byType(TextField), '6000');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+      expect(find.text('Enter 5000 or less.'), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField), '750');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+
+      expect(_instanceFrom(container).configuration['windowMs'], 750);
+      expect(find.text('Enter 5000 or less.'), findsNothing);
+    });
+
+    testWidgets('a decimal field reports a non-number as "Enter a number."', (
+      tester,
+    ) async {
+      final container = _makeContainer();
+      addTearDown(container.dispose);
+      const floor = ConfigParam(
+        id: 'fftFloorDb',
+        labelKey: 'Floor (dB)',
+        type: ConfigParamType.decimal,
+        defaultValue: -80.0,
+        min: -120,
+        max: -20,
+      );
+      await tester.pumpWidget(
+        _wrap(
+          StageWidgetConfigEditor(
+            instance: _instanceFrom(container),
+            params: const [floor],
+          ),
+          container: container,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField), '-');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+
+      expect(_instanceFrom(container).configuration['fftFloorDb'], isNull);
+      expect(find.text('Enter a number.'), findsOneWidget);
+    });
+  });
+
+  group('StageWidgetConfigEditor — numeric param with presets', () {
+    const rate = ConfigParam(
+      id: 'sampleRateHz',
+      labelKey: 'Sample rate',
+      type: ConfigParamType.integer,
+      defaultValue: 16000,
+      min: 1,
+      max: 1000000000,
+      presets: [
+        ConfigParamPreset(value: 8000, labelKey: '8 kHz'),
+        ConfigParamPreset(value: 16000, labelKey: '16 kHz'),
+        ConfigParamPreset(value: 22050, labelKey: '22.05 kHz'),
+        ConfigParamPreset(value: 48000, labelKey: '48 kHz'),
+      ],
+    );
+
+    Future<ProviderContainer> pumpRate(
+      WidgetTester tester, {
+      Map<String, Object?> initialConfig = const {},
+      double? width,
+    }) async {
+      final container = _makeContainer(initialConfig: initialConfig);
+      addTearDown(container.dispose);
+      Widget editor = StageWidgetConfigEditor(
+        instance: _instanceFrom(container),
+        params: const [rate],
+      );
+      if (width != null) editor = SizedBox(width: width, child: editor);
+      await tester.pumpWidget(_wrap(editor, container: container));
+      await tester.pumpAndSettle();
+      return container;
+    }
+
+    testWidgets('renders a field and a presets pop-up, and no slider', (
+      tester,
+    ) async {
+      await pumpRate(tester);
+
+      expect(find.byType(TextField), findsOneWidget);
+      expect(find.byType(CruxPopUpButton<num>), findsOneWidget);
+      expect(find.byType(Slider), findsNothing);
+      // The default matches a preset, so the pop-up names it.
+      expect(find.text('16 kHz'), findsOneWidget);
+    });
+
+    testWidgets('typing 24107 stores the int 24107 and shows Custom', (
+      tester,
+    ) async {
+      final container = await pumpRate(tester);
+
+      await tester.enterText(find.byType(TextField), '24107');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+
+      final stored = _instanceFrom(container).configuration['sampleRateHz'];
+      expect(stored, 24107);
+      expect(stored, isA<int>());
+      expect(find.text('Custom'), findsOneWidget);
+    });
+
+    testWidgets('picking a preset fills the field and stores its value', (
+      tester,
+    ) async {
+      final container = await pumpRate(tester);
+
+      await tester.tap(find.byType(CruxPopUpButton<num>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('22.05 kHz').last);
+      await tester.pumpAndSettle();
+
+      expect(_instanceFrom(container).configuration['sampleRateHz'], 22050);
+      final field = tester.widget<TextField>(find.byType(TextField));
+      expect(field.controller!.text, '22050');
+    });
+
+    testWidgets('picking a preset clears a pending error', (tester) async {
+      final container = await pumpRate(tester);
+
+      await tester.enterText(find.byType(TextField), '0');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+      expect(find.text('Enter 1 or more.'), findsOneWidget);
+      expect(_instanceFrom(container).configuration['sampleRateHz'], isNull);
+
+      await tester.tap(find.byType(CruxPopUpButton<num>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('48 kHz').last);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Enter 1 or more.'), findsNothing);
+      expect(_instanceFrom(container).configuration['sampleRateHz'], 48000);
+    });
+
+    testWidgets('a legacy String value from an old session loads as a number', (
+      tester,
+    ) async {
+      // Sessions saved while the sample rate was an enumChoice store the
+      // choice id, a String.
+      await pumpRate(tester, initialConfig: const {'sampleRateHz': '22050'});
+
+      expect(tester.takeException(), isNull);
+      final field = tester.widget<TextField>(find.byType(TextField));
+      expect(field.controller!.text, '22050');
+      expect(find.text('22.05 kHz'), findsOneWidget);
+    });
+
+    testWidgets('fits the narrow bindings-pane column without overflow', (
+      tester,
+    ) async {
+      await pumpRate(tester, width: 200);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the pop-up is named after the field', (tester) async {
+      await pumpRate(tester);
+      final button = tester.widget<CruxPopUpButton<num>>(
+        find.byType(CruxPopUpButton<num>),
+      );
+      expect(button.semanticLabel, 'Sample rate presets');
+    });
+  });
+
   group('StageWidgetConfigEditor — text param', () {
     testWidgets('renders a single-line TextField and commits on submit', (
       tester,

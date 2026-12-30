@@ -3549,6 +3549,45 @@
   "@stageBindingsPaneOptionalLabel": {
     "description": "Sub-label shown under a pin name in the bindings pane to indicate the binding is optional"
   },
+  "stageConfigEntryWholeNumberError": "整数を入力してください。",
+  "@stageConfigEntryWholeNumberError": {
+    "description": "Error under a numeric field of the Stage widget Configuration editor when the typed text is empty or not a whole number. Nothing is saved until it is corrected."
+  },
+  "stageConfigEntryNumberError": "数値を入力してください。",
+  "@stageConfigEntryNumberError": {
+    "description": "Error under a decimal field of the Stage widget Configuration editor when the typed text is empty or not a number. Nothing is saved until it is corrected."
+  },
+  "stageConfigEntryBelowMinError": "{min} 以上の値を入力してください。",
+  "@stageConfigEntryBelowMinError": {
+    "description": "Error under a numeric field of the Stage widget Configuration editor when the typed value is below the smallest allowed value. Nothing is saved until it is corrected.",
+    "placeholders": {
+      "min": {
+        "type": "String"
+      }
+    }
+  },
+  "stageConfigEntryAboveMaxError": "{max} 以下の値を入力してください。",
+  "@stageConfigEntryAboveMaxError": {
+    "description": "Error under a numeric field of the Stage widget Configuration editor when the typed value is above the largest allowed value. Nothing is saved until it is corrected.",
+    "placeholders": {
+      "max": {
+        "type": "String"
+      }
+    }
+  },
+  "stageConfigPresetsLabel": "{label}のプリセット",
+  "@stageConfigPresetsLabel": {
+    "description": "Accessible name of the presets pop-up button beside a numeric field in the Stage widget Configuration editor, for example 'Sample rate presets'. label is the field's own label.",
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "stageConfigPresetCustom": "カスタム",
+  "@stageConfigPresetCustom": {
+    "description": "Shown in the presets pop-up button beside a numeric field in the Stage widget Configuration editor when the field holds a typed value that matches no preset."
+  },
   "stageCreatePanelDialogTitle": "新しい Stage パネルに名前を付ける",
   "@stageCreatePanelDialogTitle": {
     "description": "Title of the dialog shown when the user clicks the + button to create a new Stage panel"

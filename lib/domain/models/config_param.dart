@@ -62,6 +62,64 @@ class ConfigParamChoice {
   String toString() => 'ConfigParamChoice(id: $id)';
 }
 
+/// A named value offered beside the field of a [ConfigParamType.integer] or
+/// [ConfigParamType.decimal] parameter. Picking it fills the field with
+/// [value]; the user can still type any other value in range.
+///
+/// [labelKey] is the ARB key the editor looks up to render the preset.
+/// Pure Dart — no Flutter imports.
+@immutable
+class ConfigParamPreset {
+  const ConfigParamPreset({required this.value, required this.labelKey});
+
+  /// The value stored when the preset is picked: an `int` for an
+  /// integer param, a `double` (or `int`) for a decimal one.
+  final num value;
+
+  /// ARB key for the user-visible label.
+  final String labelKey;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ConfigParamPreset &&
+          value == other.value &&
+          labelKey == other.labelKey;
+
+  @override
+  int get hashCode => Object.hash(value, labelKey);
+
+  @override
+  String toString() => 'ConfigParamPreset(value: $value)';
+}
+
+/// Why [ConfigParam.parseEntry] rejected a typed value.
+enum ConfigEntryError {
+  /// Empty, not a number, or not a whole number for an integer param.
+  notANumber,
+
+  /// Below [ConfigParam.min].
+  belowMin,
+
+  /// Above [ConfigParam.max].
+  aboveMax,
+}
+
+/// Result of [ConfigParam.parseEntry]: exactly one of [value] and [error]
+/// is non-null.
+@immutable
+class ConfigEntryResult {
+  const ConfigEntryResult.valid(num this.value) : error = null;
+
+  const ConfigEntryResult.invalid(ConfigEntryError this.error) : value = null;
+
+  /// The value to store, typed for the param (`int` or `double`).
+  final num? value;
+
+  /// Why the entry was rejected.
+  final ConfigEntryError? error;
+}
+
 /// One per-instance configuration parameter declared by a [StageWidget].
 ///
 /// The Stage bindings pane and the workspace-tile "Configure…" shortcut
@@ -90,6 +148,7 @@ class ConfigParam {
     this.max,
     this.step,
     this.choices,
+    this.presets,
     this.groupId,
     this.visibleWhenKey,
     this.visibleWhenValue,
@@ -97,6 +156,12 @@ class ConfigParam {
   }) : assert(
          visibleWhenValue == null || visibleWhenValues == null,
          'set at most one of visibleWhenValue / visibleWhenValues',
+       ),
+       assert(
+         presets == null ||
+             type == ConfigParamType.integer ||
+             type == ConfigParamType.decimal,
+         'presets apply to integer and decimal params only',
        );
 
   /// Key in the instance's `configuration` map. Stable across session
@@ -120,8 +185,11 @@ class ConfigParam {
   final Object? defaultValue;
 
   /// Minimum (inclusive) for [ConfigParamType.integer] and
-  /// [ConfigParamType.decimal]. When both [min] and [max] are set the
-  /// editor renders a [Slider]; otherwise a numeric text field.
+  /// [ConfigParamType.decimal]. When both [min] and [max] are set and no
+  /// [presets] are, the editor renders a [Slider] under the numeric text
+  /// field; otherwise the field alone (with the presets pop-up beside it
+  /// when [presets] are set). A typed value outside the bounds is rejected
+  /// with an error, never clamped (see [parseEntry]).
   final num? min;
 
   /// Maximum (inclusive) for [ConfigParamType.integer] and
@@ -136,6 +204,12 @@ class ConfigParam {
   /// Choices for [ConfigParamType.enumChoice]. Required when [type] is
   /// [ConfigParamType.enumChoice], otherwise null.
   final List<ConfigParamChoice>? choices;
+
+  /// Optional named values for [ConfigParamType.integer] and
+  /// [ConfigParamType.decimal]. When set, the editor shows a numeric field
+  /// for any value in [min]..[max] with a presets pop-up beside it, instead
+  /// of a slider. Null for every other type.
+  final List<ConfigParamPreset>? presets;
 
   /// Optional grouping. The editor renders [ConfigParamGroup]s as
   /// section headers and packs all params with that [groupId] under it.
@@ -175,6 +249,62 @@ class ConfigParam {
     return config[visibleWhenKey] == visibleWhenValue;
   }
 
+  bool get _isInteger => type == ConfigParamType.integer;
+
+  /// The first of [presets] whose value equals [value], or null when none
+  /// does (a typed value) or [value] is null.
+  ConfigParamPreset? presetFor(num? value) {
+    if (value == null) return null;
+    for (final p in presets ?? const <ConfigParamPreset>[]) {
+      if (p.value == value) return p;
+    }
+    return null;
+  }
+
+  /// Validates text typed into the numeric field of an
+  /// [ConfigParamType.integer] or [ConfigParamType.decimal] param.
+  ///
+  /// Valid: a whole number (integer) or a finite number (decimal) within
+  /// [min]..[max], both inclusive, returned typed for the param. Anything
+  /// else is rejected with the reason, and the editor stores nothing: an
+  /// out-of-range value is never clamped, so the stored value is always the
+  /// one the user typed.
+  ConfigEntryResult parseEntry(String raw) {
+    final text = raw.trim();
+    final parsed = _isInteger ? int.tryParse(text) : double.tryParse(text);
+    if (parsed == null || !parsed.isFinite) {
+      return const ConfigEntryResult.invalid(ConfigEntryError.notANumber);
+    }
+    final lo = min;
+    if (lo != null && parsed < lo) {
+      return const ConfigEntryResult.invalid(ConfigEntryError.belowMin);
+    }
+    final hi = max;
+    if (hi != null && parsed > hi) {
+      return const ConfigEntryResult.invalid(ConfigEntryError.aboveMax);
+    }
+    return ConfigEntryResult.valid(parsed);
+  }
+
+  /// Reads a stored configuration value as a number for the editor.
+  ///
+  /// Accepts a `num`, or a `String` holding one: a param that used to be a
+  /// [ConfigParamType.enumChoice] of numeric ids (such as a sample rate)
+  /// left its value in old sessions as the choice id, `'22050'`. An integer
+  /// param reads a whole `double` as an `int`; a fractional one, or
+  /// anything else, reads as null (the editor then shows the default).
+  num? readNumber(Object? stored) {
+    final n = switch (stored) {
+      final num v => v,
+      final String s => num.tryParse(s.trim()),
+      _ => null,
+    };
+    if (n == null || !n.isFinite) return null;
+    if (!_isInteger) return n.toDouble();
+    if (n is int) return n;
+    return n == n.roundToDouble() ? n.toInt() : null;
+  }
+
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -188,6 +318,7 @@ class ConfigParam {
           max == other.max &&
           step == other.step &&
           _choicesEqual(choices, other.choices) &&
+          _presetsEqual(presets, other.presets) &&
           groupId == other.groupId &&
           visibleWhenKey == other.visibleWhenKey &&
           visibleWhenValue == other.visibleWhenValue &&
@@ -204,6 +335,7 @@ class ConfigParam {
     max,
     step,
     choices == null ? null : Object.hashAll(choices!),
+    presets == null ? null : Object.hashAll(presets!),
     groupId,
     visibleWhenKey,
     visibleWhenValue,
@@ -218,6 +350,19 @@ class ConfigParam {
   static bool _choicesEqual(
     List<ConfigParamChoice>? a,
     List<ConfigParamChoice>? b,
+  ) {
+    if (identical(a, b)) return true;
+    if (a == null || b == null) return false;
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+
+  static bool _presetsEqual(
+    List<ConfigParamPreset>? a,
+    List<ConfigParamPreset>? b,
   ) {
     if (identical(a, b)) return true;
     if (a == null || b == null) return false;
