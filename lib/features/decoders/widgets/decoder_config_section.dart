@@ -471,6 +471,7 @@ class _SignalBindingRow extends StatelessWidget {
       hintText: l10n.decoderConfigSignalFilterHint,
       emptyLabel: l10n.decoderConfigSignalNoMatch,
       noneLabel: l10n.decoderConfigSignalNone,
+      matchCountLabel: l10n.searchDialogResultCount,
       signals: signals,
       // A reconfigured decoder can name a signal the width filter excludes,
       // or one the trace no longer has: the picker lists the current binding

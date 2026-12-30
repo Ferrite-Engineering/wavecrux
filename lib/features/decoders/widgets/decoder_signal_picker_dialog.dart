@@ -78,6 +78,7 @@ class DecoderSignalPickerDialog extends StatefulWidget {
     required this.emptyLabel,
     required this.noneLabel,
     required this.signals,
+    this.matchCountLabel,
     this.current,
     this.allowNone = false,
     super.key,
@@ -94,6 +95,10 @@ class DecoderSignalPickerDialog extends StatefulWidget {
   /// sorted by path.
   final List<DecoderSignalChoice> signals;
 
+  /// Spoken count of the matches after the query changes, such as "6
+  /// signals"; no count is announced when null. No-match speaks [emptyLabel].
+  final String Function(int count)? matchCountLabel;
+
   /// The current binding: listed first, and marked.
   final String? current;
 
@@ -108,6 +113,7 @@ class DecoderSignalPickerDialog extends StatefulWidget {
     required String emptyLabel,
     required String noneLabel,
     required List<DecoderSignalChoice> signals,
+    String Function(int count)? matchCountLabel,
     String? current,
     bool allowNone = false,
   }) {
@@ -120,6 +126,7 @@ class DecoderSignalPickerDialog extends StatefulWidget {
         emptyLabel: emptyLabel,
         noneLabel: noneLabel,
         signals: signals,
+        matchCountLabel: matchCountLabel,
         current: current,
         allowNone: allowNone,
       ),
@@ -172,6 +179,15 @@ class _DecoderSignalPickerDialogState extends State<DecoderSignalPickerDialog> {
       _highlighted = query.trim().isEmpty ? _initialHighlight() : 0;
     });
     if (_scroll.hasClients) _scroll.jumpTo(0);
+    // Focus stays in the field, so the narrowing is spoken explicitly.
+    if (query.trim().isNotEmpty) {
+      announceCrux(
+        context,
+        _rows.isEmpty
+            ? widget.emptyLabel
+            : widget.matchCountLabel?.call(_rows.length) ?? '',
+      );
+    }
   }
 
   void _move(int delta) {
@@ -180,6 +196,8 @@ class _DecoderSignalPickerDialogState extends State<DecoderSignalPickerDialog> {
     if (next == _highlighted) return;
     setState(() => _highlighted = next);
     _reveal();
+    // Focus stays in the field, so the moving highlight is spoken explicitly.
+    announceCrux(context, _rows[next]?.path ?? widget.noneLabel);
   }
 
   void _reveal() {
@@ -320,6 +338,10 @@ class _Row extends StatelessWidget {
             ? theme.colorScheme.secondaryContainer
             : Colors.transparent,
         child: InkWell(
+          // The highlight is the only keyboard cursor: a focusable row would
+          // let Enter (mapped to the highlight) disagree with Space (the
+          // focused row).
+          canRequestFocus: false,
           onTap: onTap,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8),

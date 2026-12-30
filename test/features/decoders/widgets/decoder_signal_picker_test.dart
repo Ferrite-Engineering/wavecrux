@@ -1,6 +1,7 @@
 // Copyright 2026 Ferrite Engineering LLC
 // SPDX-License-Identifier: Apache-2.0
 
+import 'package:crux_a11y/crux_a11y_testing.dart' show AnnouncementRecorder;
 import 'package:crux_material/crux_material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -304,6 +305,38 @@ void main() {
         find.descendant(of: _dialog, matching: find.text('stale_ref')),
         findsOneWidget,
       );
+    });
+
+    testWidgets('Tab from the field skips the rows, so Enter and Space agree', (
+      tester,
+    ) async {
+      await _pumpNew(tester, _uartDef, _bench());
+      await _openPicker(tester);
+      await _type(tester, 'rx_d');
+      await _key(tester, LogicalKeyboardKey.tab);
+      final focused = FocusManager.instance.primaryFocus!;
+      final rowInk = find.ancestor(
+        of: find.text('tb.link.rx_data0'),
+        matching: find.byType(InkWell),
+      );
+      expect(tester.widget<InkWell>(rowInk).canRequestFocus, isFalse);
+      expect(focused.context, isNotNull);
+      await _key(tester, LogicalKeyboardKey.enter);
+      // Tab lands on Cancel, not on a row: Enter cancels and binds nothing.
+      expect(_dialog, findsNothing);
+      expect(find.text('tb.link.rx_data0'), findsNothing);
+    });
+
+    testWidgets('arrowing and typing are announced', (tester) async {
+      final recorder = AnnouncementRecorder.attach(tester);
+      await _pumpNew(tester, _uartDef, _bench());
+      await _openPicker(tester);
+      await _type(tester, 'rx_d');
+      expect(recorder.messages.last, '6 signals');
+      await _key(tester, LogicalKeyboardKey.arrowDown);
+      expect(recorder.messages.last, 'tb.link.rx_data1');
+      await _type(tester, 'no_such_signal');
+      expect(recorder.messages.last, _l10n(tester).decoderConfigSignalNoMatch);
     });
   });
 }
