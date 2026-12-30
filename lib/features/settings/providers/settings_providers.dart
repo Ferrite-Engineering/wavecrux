@@ -78,9 +78,6 @@ class AppSettingsNotifier extends _$AppSettingsNotifier {
   Future<void> setAutoSaveIntervalSeconds(int seconds) =>
       _update((s) => s.copyWith(autoSaveIntervalSeconds: seconds));
 
-  Future<void> setAutoConvertLargeVcd({required bool enabled}) =>
-      _update((s) => s.copyWith(autoConvertLargeVcd: enabled));
-
   Future<void> setLocale(String locale) =>
       _update((s) => s.copyWith(locale: locale));
 

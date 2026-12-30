@@ -34,7 +34,6 @@ class AppSettings {
     this.waveformFontSize = 12.0,
     this.defaultDisplayFormat = DisplayFormat.hexadecimal,
     this.defaultLaneHeight = 30,
-    this.autoConvertLargeVcd = true,
     this.remoteControlEnabled = false,
     this.remoteControlPort = 54321,
     this.cxpEditorCommand = '',
@@ -70,13 +69,6 @@ class AppSettings {
 
   /// Default lane height in pixels for newly added signal rows.
   final int defaultLaneHeight;
-
-  /// A stored preference for converting large VCD files to FST on first open.
-  ///
-  /// Kept so existing settings still load and save unchanged, but no feature
-  /// reads it and Settings no longer offers it: there is no automatic
-  /// conversion to switch.
-  final bool autoConvertLargeVcd;
 
   /// Whether the WCP (Waveform Control Protocol) remote control server is
   /// enabled.
@@ -260,7 +252,6 @@ class AppSettings {
     double? waveformFontSize,
     DisplayFormat? defaultDisplayFormat,
     int? defaultLaneHeight,
-    bool? autoConvertLargeVcd,
     bool? remoteControlEnabled,
     int? remoteControlPort,
     String? cxpEditorCommand,
@@ -302,7 +293,6 @@ class AppSettings {
       waveformFontSize: waveformFontSize ?? this.waveformFontSize,
       defaultDisplayFormat: defaultDisplayFormat ?? this.defaultDisplayFormat,
       defaultLaneHeight: defaultLaneHeight ?? this.defaultLaneHeight,
-      autoConvertLargeVcd: autoConvertLargeVcd ?? this.autoConvertLargeVcd,
       remoteControlEnabled: remoteControlEnabled ?? this.remoteControlEnabled,
       remoteControlPort: remoteControlPort ?? this.remoteControlPort,
       cxpEditorCommand: cxpEditorCommand ?? this.cxpEditorCommand,
@@ -337,7 +327,6 @@ class AppSettings {
     if (other.waveformFontSize != waveformFontSize) return false;
     if (other.defaultDisplayFormat != defaultDisplayFormat) return false;
     if (other.defaultLaneHeight != defaultLaneHeight) return false;
-    if (other.autoConvertLargeVcd != autoConvertLargeVcd) return false;
     if (other.remoteControlEnabled != remoteControlEnabled) return false;
     if (other.remoteControlPort != remoteControlPort) return false;
     if (other.cxpEditorCommand != cxpEditorCommand) return false;
@@ -379,7 +368,6 @@ class AppSettings {
     waveformFontSize,
     defaultDisplayFormat,
     defaultLaneHeight,
-    autoConvertLargeVcd,
     remoteControlEnabled,
     remoteControlPort,
     cxpEditorCommand,
@@ -421,7 +409,6 @@ class AppSettings {
       'waveformFontSize: $waveformFontSize, '
       'defaultDisplayFormat: $defaultDisplayFormat, '
       'defaultLaneHeight: $defaultLaneHeight, '
-      'autoConvertLargeVcd: $autoConvertLargeVcd, '
       'remoteControlEnabled: $remoteControlEnabled, '
       'remoteControlPort: $remoteControlPort, '
       'cxpEditorCommand: $cxpEditorCommand, '
