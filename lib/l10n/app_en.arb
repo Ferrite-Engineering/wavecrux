@@ -3940,6 +3940,38 @@
   "@stageRgbLedChannelNote": {
     "description": "Neutral variant of stageRgbLedProUpgradeHint used on iOS/Android. States the same behavior without the 'Open Core ... only' framing or the external upgrade call-to-action, both of which read as an unfinished feature plus an outside purchase link under App Store review guidelines 2.2 and 3.1.1."
   },
+  "stageBoardSegPinHelp": "SEG: the display's shared cathode bus seg[6:0] (CA to CG, bit 0 = segment A), active low. Bound together with AN, the display is multiplexed and the AN[i] digit values are not used.",
+  "@stageBoardSegPinHelp": {
+    "description": "Bindings-pane help for the SEG chip on the Basys 3 and Nexys A7 board widgets (the shared active-low cathode bus of the multiplexed seven-segment display). SEG, AN, CA, CG and seg[6:0] are pin names: keep them untranslated."
+  },
+  "stageBoardDpPinHelp": "DP: the shared decimal point, active low. Optional.",
+  "@stageBoardDpPinHelp": {
+    "description": "Bindings-pane help for the DP chip (shared active-low decimal point) on the Basys 3 and Nexys A7 board widgets. DP is a pin name."
+  },
+  "stageBoardAnPinHelp": "AN: the anode enables an[N-1:0], one per digit, active low; an[0] is the rightmost digit. A digit shows the SEG pattern from the last time its anode alone was active, and goes dark one scan period after its anode stops.",
+  "@stageBoardAnPinHelp": {
+    "description": "Bindings-pane help for the AN chip (active-low anode enables, one per digit) on the Basys 3 and Nexys A7 board widgets. AN, SEG and an[0] are pin names."
+  },
+  "stageBoardMuxDigitHelp": "{name}: a 4-bit digit value, shown as a hex digit. Not used while SEG and AN are bound.",
+  "@stageBoardMuxDigitHelp": {
+    "description": "Bindings-pane help for a digit slot (AN[0]..AN[7]) on the Basys 3 and Nexys A7 board widgets; {name} is the slot label.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "AN[0]"
+      }
+    }
+  },
+  "stageBoardCathodeDigitHelp": "{name}: the display's own cathode bus, active low (7 bits, or 8 with the decimal point as bit 7; bit 0 = segment A), or a 4-bit digit value shown as a hex digit.",
+  "@stageBoardCathodeDigitHelp": {
+    "description": "Bindings-pane help for a HEX0..HEX5 digit slot on the DE10-Lite board widget; {name} is the slot label.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "AN[0]"
+      }
+    }
+  },
   "fsmPanelTitle": "FSM: {signalPath}",
   "@fsmPanelTitle": {
     "description": "Title bar of the FSM bubble-diagram panel; shows the source signal path",

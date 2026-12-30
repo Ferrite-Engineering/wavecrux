@@ -10,6 +10,7 @@ import 'package:wavecrux/domain/models/signal_binding.dart';
 import 'package:wavecrux/domain/models/stage_instance.dart';
 import 'package:wavecrux/domain/models/stage_widget_slot.dart';
 import 'package:wavecrux/features/stage/widgets/boards/board_stage_renderer.dart';
+import 'package:wavecrux/features/stage/widgets/boards/seven_segment_board_pins.dart';
 import 'package:wavecrux/features/stage/widgets/primitives/led_stage_widget.dart';
 import 'package:wavecrux/features/stage/widgets/primitives/toggle_switch_stage_widget.dart';
 import 'package:wavecrux/l10n/generated/l10n.dart';
@@ -242,7 +243,9 @@ class ArtyA7StageRenderer extends ConsumerWidget {
 
 /// Resolves the placeholder description string used by RGB LED slots
 /// on Open Core boards into the localized "Upgrade to Pro for full
-/// RGB rendering" hint. The bindings pane calls this on every
+/// RGB rendering" hint, and the seven-segment display pins' placeholders
+/// ([SevenSegmentBoardPins]) into their localized help. The bindings pane
+/// calls this on every
 /// [SignalBinding.description] before rendering so the descriptions
 /// can be authored at the slot-definition level (where there's no
 /// [BuildContext]) and resolved at draw time.
@@ -266,7 +269,7 @@ String resolveBindingDescription(
         ? l10n.stageRgbLedChannelNote
         : l10n.stageRgbLedProUpgradeHint;
   }
-  return raw;
+  return SevenSegmentBoardPins.resolveDescription(raw, l10n) ?? raw;
 }
 
 /// Paints the Arty A7 board backdrop with the stylized palette.

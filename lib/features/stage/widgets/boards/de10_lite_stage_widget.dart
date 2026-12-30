@@ -9,6 +9,7 @@ import 'package:wavecrux/domain/models/signal_binding.dart';
 import 'package:wavecrux/domain/models/stage_instance.dart';
 import 'package:wavecrux/domain/models/stage_widget_slot.dart';
 import 'package:wavecrux/features/stage/widgets/boards/board_stage_renderer.dart';
+import 'package:wavecrux/features/stage/widgets/boards/seven_segment_board_pins.dart';
 import 'package:wavecrux/features/stage/widgets/primitives/led_stage_widget.dart';
 import 'package:wavecrux/features/stage/widgets/primitives/seven_segment_stage_widget.dart';
 import 'package:wavecrux/features/stage/widgets/primitives/toggle_switch_stage_widget.dart';
@@ -18,10 +19,15 @@ import 'package:wavecrux/l10n/generated/l10n.dart';
 /// development board.
 ///
 /// The board exposes 10 LEDs, 10 slide switches, two push buttons, and
-/// six independent seven-segment displays. Slot names mirror the vendor
-/// constraint-file pin names (`ledr0`–`ledr9`, `sw0`–`sw9`, `key0` /
-/// `key1`, `hex0`–`hex5`) so users can drop-in their top-level ports
-/// from a Quartus design.
+/// six independent seven-segment displays. Slot names follow the vendor
+/// pin names (`LEDR[i]` as `ledr0`–`ledr9`, `SW[i]` as `sw0`–`sw9`,
+/// `KEY[i]` as `key0` / `key1`, `HEX0`–`HEX5` as `hex0`–`hex5`) so a
+/// Quartus design's top-level ports bind by name.
+///
+/// Each display is not multiplexed: `HEXn[7:0]` is its own active-low
+/// cathode bus (bit 0 = segment a, bit 7 = decimal point). A `hexN` slot
+/// bound to 7 or more bits renders that bus; bound to fewer, it decodes a
+/// digit value (0..15) as before.
 class De10LiteStageWidget extends CompoundStageWidget {
   const De10LiteStageWidget();
 
@@ -66,7 +72,9 @@ class De10LiteStageWidget extends CompoundStageWidget {
     for (final slot in _slots)
       SignalBinding(
         name: slot.name,
-        description: slot.label ?? slot.name,
+        description: slot.childWidgetId == SevenSegmentStageWidget.widgetId
+            ? SevenSegmentBoardPins.cathodeDigitDescription(slot)
+            : slot.label ?? slot.name,
         bitWidth: _slotBitWidth(slot),
       ),
   ];
@@ -140,6 +148,7 @@ class De10LiteStageWidget extends CompoundStageWidget {
           width: segDigitWidth * 0.9,
           height: segHeight,
           label: 'HEX$i',
+          childConfiguration: SevenSegmentBoardPins.cathodeDigitConfiguration,
         ),
     ];
 

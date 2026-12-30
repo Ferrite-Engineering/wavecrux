@@ -25,8 +25,40 @@ void main() {
       expect(board.isCompound, isTrue);
     });
 
-    test('exposes 41 slots: 16 LEDs + 16 switches + 5 buttons + 4 digits', () {
-      expect(board.slots, hasLength(16 + 16 + 5 + 4));
+    test('exposes 44 slots: 16 LEDs + 16 switches + 5 buttons + 4 digits '
+        '+ seg / dp / an', () {
+      expect(board.slots, hasLength(16 + 16 + 5 + 4 + 3));
+    });
+
+    test('digit0 / AN[0] is the rightmost digit, as on the board', () {
+      final xs = [
+        for (var i = 0; i < Basys3StageWidget.digitCount; i++)
+          board.slots.firstWhere((s) => s.name == 'digit$i').x,
+      ];
+      for (var i = 1; i < xs.length; i++) {
+        expect(
+          xs[i],
+          lessThan(xs[i - 1]),
+          reason: 'digit$i left of digit${i - 1}',
+        );
+      }
+    });
+
+    test('every digit reads seg / dp / an and answers to its own anode', () {
+      for (var i = 0; i < Basys3StageWidget.digitCount; i++) {
+        final slot = board.slots.firstWhere((s) => s.name == 'digit$i');
+        expect(slot.siblingPins, {
+          SevenSegmentStageWidget.muxSegPin: 'seg',
+          SevenSegmentStageWidget.muxDpPin: 'dp',
+          SevenSegmentStageWidget.muxAnPin: 'an',
+        });
+        expect(
+          slot.childConfiguration?[SevenSegmentStageWidget.configMuxDigit],
+          i,
+        );
+      }
+      final names = board.slots.map((s) => s.name).toSet();
+      expect(names, containsAll(['seg', 'dp', 'an']));
     });
 
     test(
@@ -201,7 +233,8 @@ void main() {
                 child: SizedBox(
                   width: 40,
                   height: 40,
-                  child: Text('SEG'),
+                  // Not 'SEG': the board has a chip labelled SEG.
+                  child: Text('DRAG'),
                 ),
               ),
               SizedBox(
@@ -215,7 +248,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final source = tester.getCenter(find.text('SEG'));
+      final source = tester.getCenter(find.text('DRAG'));
       final target = tester.getCenter(find.text('AN[0]'));
       // Use a slow drag so the gesture goes through the long-press
       // recognizer the same way a real signal-tree drag would.

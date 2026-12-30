@@ -3798,6 +3798,38 @@
   "@stageRgbLedChannelNote": {
     "description": "Neutral variant of stageRgbLedProUpgradeHint used on iOS/Android. States the same behavior without the 'Open Core ... only' framing or the external upgrade call-to-action, both of which read as an unfinished feature plus an outside purchase link under App Store review guidelines 2.2 and 3.1.1."
   },
+  "stageBoardSegPinHelp": "SEG：显示器共用的阴极总线 seg[6:0]（CA 至 CG，位 0 = A 段），低电平有效。与 AN 一起绑定时，显示器按多路复用方式工作，不再使用 AN[i] 数字值。",
+  "@stageBoardSegPinHelp": {
+    "description": "Bindings-pane help for the SEG chip on the Basys 3 and Nexys A7 board widgets (the shared active-low cathode bus of the multiplexed seven-segment display). SEG, AN, CA, CG and seg[6:0] are pin names: keep them untranslated."
+  },
+  "stageBoardDpPinHelp": "DP：共用的小数点，低电平有效。可选。",
+  "@stageBoardDpPinHelp": {
+    "description": "Bindings-pane help for the DP chip (shared active-low decimal point) on the Basys 3 and Nexys A7 board widgets. DP is a pin name."
+  },
+  "stageBoardAnPinHelp": "AN：阳极使能 an[N-1:0]，每位数字一个，低电平有效；an[0] 为最右侧的数字。每位数字显示其阳极最后一次单独有效时的 SEG 图案，阳极停止后经过一个扫描周期熄灭。",
+  "@stageBoardAnPinHelp": {
+    "description": "Bindings-pane help for the AN chip (active-low anode enables, one per digit) on the Basys 3 and Nexys A7 board widgets. AN, SEG and an[0] are pin names."
+  },
+  "stageBoardMuxDigitHelp": "{name}：4 位数字值，以十六进制数字显示。绑定 SEG 和 AN 时不使用。",
+  "@stageBoardMuxDigitHelp": {
+    "description": "Bindings-pane help for a digit slot (AN[0]..AN[7]) on the Basys 3 and Nexys A7 board widgets; {name} is the slot label.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "AN[0]"
+      }
+    }
+  },
+  "stageBoardCathodeDigitHelp": "{name}：该显示器自身的阴极总线，低电平有效（7 位，或 8 位且位 7 为小数点；位 0 = A 段），或以十六进制数字显示的 4 位数字值。",
+  "@stageBoardCathodeDigitHelp": {
+    "description": "Bindings-pane help for a HEX0..HEX5 digit slot on the DE10-Lite board widget; {name} is the slot label.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "AN[0]"
+      }
+    }
+  },
   "fsmPanelTitle": "状态机：{signalPath}",
   "@fsmPanelTitle": {
     "description": "Title bar of the FSM bubble-diagram panel; shows the source signal path",

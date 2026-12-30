@@ -25,8 +25,24 @@ void main() {
       expect(board.isCompound, isTrue);
     });
 
-    test('exposes 45 slots: 16 LEDs + 16 switches + 5 buttons + 8 digits', () {
-      expect(board.slots, hasLength(16 + 16 + 5 + 8));
+    test('exposes 48 slots: 16 LEDs + 16 switches + 5 buttons + 8 digits '
+        '+ seg / dp / an', () {
+      expect(board.slots, hasLength(16 + 16 + 5 + 8 + 3));
+    });
+
+    test('digit0 / AN[0] is the rightmost digit and answers to an[0]', () {
+      final xs = [
+        for (var i = 0; i < NexysA7StageWidget.digitCount; i++)
+          board.slots.firstWhere((s) => s.name == 'digit$i').x,
+      ];
+      for (var i = 1; i < xs.length; i++) {
+        expect(xs[i], lessThan(xs[i - 1]));
+      }
+      for (var i = 0; i < NexysA7StageWidget.digitCount; i++) {
+        final slot = board.slots.firstWhere((s) => s.name == 'digit$i');
+        expect(slot.childConfiguration?['muxDigit'], i);
+        expect(slot.siblingPins?.values.toSet(), {'seg', 'dp', 'an'});
+      }
     });
 
     test('LED slots are named led0..led15 with LED[i] labels', () {
