@@ -210,6 +210,20 @@ Future<CruxCxpSignalValuesResult> readCxpSignalValues({
     root: request.root,
   );
 
+  // Every matched signal loaded in one call: a source that reads a set
+  // together (the FFI reader on an FST file) makes one pass for a request
+  // of 256 wires instead of 256. A signal that fails to load is answered
+  // `unavailable` below, on its own.
+  try {
+    await source.loadSignals(<String>{
+      for (final m in matched.matches)
+        if (m.outcome == CxpSignalPathOutcome.matched)
+          names.byPath[m.traceSignal]!.signalRef,
+    });
+  } on Object {
+    // Each value is read on its own below; one bad signal spoils no other.
+  }
+
   final values = List<CxpSignalValue>.generate(
     request.elements.length,
     (i) => CxpSignalValue.unread(
@@ -234,18 +248,27 @@ Future<CruxCxpSignalValuesResult> readCxpSignalValues({
         );
       case CxpSignalPathOutcome.matched:
         final variable = names.byPath[match.traceSignal]!;
-        values[i] = await _valueOf(
-          source,
-          variable,
-          tick,
-          path: path,
-          selectFrom: match.selectFrom,
-          selectTo: match.selectTo,
-          radix: cxpValueRadix(
-            shown: shownRadix[variable.signalRef],
-            hint: request.radixHint,
-          ),
-        );
+        try {
+          values[i] = await _valueOf(
+            source,
+            variable,
+            tick,
+            path: path,
+            selectFrom: match.selectFrom,
+            selectTo: match.selectTo,
+            radix: cxpValueRadix(
+              shown: shownRadix[variable.signalRef],
+              hint: request.radixHint,
+            ),
+          );
+        } on Object {
+          // The signal would not load (the file was replaced under it, the
+          // reader refused it): no value is stated for it.
+          values[i] = CxpSignalValue.unread(
+            path: path,
+            state: CxpSignalState.unavailable,
+          );
+        }
     }
   }
 

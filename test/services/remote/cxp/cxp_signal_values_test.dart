@@ -21,6 +21,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:wavecrux/domain/enums/display_format.dart';
 import 'package:wavecrux/domain/interfaces/waveform_data_source.dart';
+import 'package:wavecrux/domain/models/signal_change.dart';
 import 'package:wavecrux/domain/models/signal_group.dart';
 import 'package:wavecrux/domain/models/tab_id.dart';
 import 'package:wavecrux/headless/wave_commands.dart';
@@ -252,6 +253,35 @@ void main() {
       );
       expect(ticks.honored, isTrue);
       expect(ticks.time, CxpTime.ticks(10));
+    });
+  });
+
+  group('loading', () {
+    test('the matched signals load in one call, and one that will not load '
+        'is unavailable while the others are read', () async {
+      final source = _BatchSource();
+      final r = await readCxpSignalValues(
+        request: _request('20ns', <String>[
+          'x.clk',
+          'x.data',
+          'x.state',
+          'x.nope',
+        ]),
+        source: source,
+      );
+      expect(source.batches, <Set<String>>[
+        <String>{'s_clk', 's_data', 's_state'},
+      ]);
+      // The fake's own changes: clk 0 from tick 20, data 10101010 from 15.
+      expect(
+        r.values.map((v) => (v.state, v.value)).toList(),
+        <(String, String?)>[
+          ('known', '0'),
+          ('known', 'aa'),
+          ('unavailable', null),
+          ('unknown_path', null),
+        ],
+      );
     });
   });
 
@@ -541,4 +571,43 @@ void main() {
       expect(r.values[1].state, 'unavailable');
     });
   });
+}
+
+/// The reference fake's hierarchy as a source that loads sets together and
+/// will not load `s_state`, recording each set it was asked for.
+class _BatchSource extends FakeWaveformSource implements BatchSignalSource {
+  _BatchSource()
+    : super(
+        endTime: 40,
+        timescale: FakeWaveformSource.reference().timescale,
+        rootScopes: FakeWaveformSource.reference().rootScopes,
+        changes: const {
+          's_clk': [
+            SignalChange(time: 0, value: '1'),
+            SignalChange(time: 20, value: '0'),
+          ],
+          's_data': [
+            SignalChange(time: 0, value: '00000000'),
+            SignalChange(time: 15, value: '10101010'),
+          ],
+          's_state': [SignalChange(time: 0, value: '00')],
+        },
+      );
+
+  final List<Set<String>> batches = <Set<String>>[];
+
+  @override
+  Future<void> loadSignals(Iterable<String> signalRefs) async {
+    batches.add(signalRefs.toSet());
+    for (final ref in signalRefs) {
+      if (ref != 's_state') await super.loadSignal(ref);
+    }
+    throw StateError('s_state will not load');
+  }
+
+  @override
+  Future<void> loadSignal(String signalRef) async {
+    if (signalRef == 's_state') throw StateError('s_state will not load');
+    await super.loadSignal(signalRef);
+  }
 }
