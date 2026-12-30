@@ -32,7 +32,7 @@ int32_t  wavecrux_decoder_register(WcDecoderDef* out_defs,
                                    size_t* inout_count);
 ```
 
-`wavecrux_decoder_abi_version()` returns the macro `WAVECRUX_DECODER_ABI_VERSION` from `wavecrux_decoder.h`, encoded as `(major << 16) | minor`. The current ABI is **1.3** (from WaveCrux 1.2). The loader rejects any plugin whose **major** version differs from the host's; **minor** is backward-compatible, so a 1.0, 1.1 or 1.2 plugin runs fine in a 1.3 host and trailing struct fields the plugin doesn't set default to zero.
+`wavecrux_decoder_abi_version()` returns the macro `WAVECRUX_DECODER_ABI_VERSION` from `wavecrux_decoder.h`, encoded as `(major << 16) | minor`. The current ABI is **1.4** (from WaveCrux 2.1). The loader rejects any plugin whose **major** version differs from the host's; **minor** is backward-compatible, so a 1.0 to 1.3 plugin runs fine in a 1.4 host and trailing struct fields the plugin doesn't set default to zero.
 
 `wavecrux_decoder_register()` uses a **two-call pattern** so the host can size its buffer:
 
@@ -143,6 +143,37 @@ From 1.2 (ABI 1.3), a transaction can carry a short form of its label for the la
 
 with `label` set to `UpdateFC-NP VC0 H=0x01 D=0x040`. The lane draws the full label when it fits, the short label when it does not (down to a 12 px block), and otherwise truncates the full label with an ellipsis as before. Resting the mouse on any transaction shows its full label beside the pointer, and the transaction table always shows the full label. The host takes `short_label` out of the transaction's fields, so it is not listed as a field. A host older than 1.2 ignores the convention and shows `short_label` as an ordinary field, so a plugin can emit it unconditionally.
 
+## Streams: one decoder feeding another { #streams }
+
+From WaveCrux 2.1 (ABI 1.4), one decoder's output can feed another. A lower decoder frames units and a higher one interprets them: a PCIe Data Link Layer decoder produces one record per TLP and a TLP decoder reads them, so a capture of the serial lanes alone reaches the TLP layer. Records are a second output beside the transactions a producer already draws, and they are typed: exact femtosecond times, raw bytes, integers and an error flag, never text to parse again.
+
+A producer declares its streams in the manifest under `outputs`; a reader declares what it reads under `inputs`, and takes no signals:
+
+```json
+"outputs": [{"name": "tlp", "stream": "pcie.tlp", "version": 1,
+             "fields": [{"name": "bytes", "type": "bytes"},
+                        {"name": "seq", "type": "u64"},
+                        {"name": "lcrc_ok", "type": "bool"}]}]
+```
+
+```json
+"inputs": [{"name": "tlp", "stream": "pcie.tlp", "version": 1,
+            "fields": [{"name": "bytes", "type": "bytes"}]},
+           {"name": "peer", "stream": "pcie.tlp", "version": 1,
+            "optional": true,
+            "fields": [{"name": "bytes", "type": "bytes"}]}]
+```
+
+Field types are `u64`, `i64`, `bool`, `bytes` and `string`; a field may add a `unit` (compared exactly, never converted) and `"optional": true`. Point `WcDecoderDef.streams` at a static `WcDecoderStreams` with `drain_records` (a producer) and `feed_record` (a reader). The header's streams section is the full contract; the essentials:
+
+- **Binding.** The user binds each input to one decoder row in the Inspector (or with `wavecrux.addDecoder`'s `inputs`). WaveCrux binds an input to an output only when the stream and version are equal, every field the input shares with the output has the same type and unit, and every field the input requires exists in the output and is not optional there. A reader names only the fields it reads, so a producer that adds fields later never breaks it.
+- **Call order.** A producer is drained after every `feed` and after its `flush`; a reader is fed records with `feed_record`, in time order, after its producer has finished the whole range. A decoder that both reads and produces is drained after every record, so it never holds more than one call's records.
+- **Requested outputs only.** `config_json` names the outputs WaveCrux will drain under `outputs`, and only when a reader is bound; queue records only for those. A reader's `config_json` carries `inputs`, saying which inputs are bound.
+- **No partial input.** A reader whose input stopped with an error, or produced a record that breaks the rules, is not run, and its row says why. WaveCrux copies and checks every record, so a reader never sees another plugin's memory.
+- **Version rule.** WaveCrux reads `streams` only from a plugin built against 1.4 or later, and refuses a manifest that declares `outputs` or `inputs` from an older one ("rebuild against 1.4"). A reader that finds no `inputs` key in its `config_json` is running in a WaveCrux older than 2.1 and should say so in one error transaction from `flush`.
+
+Stream names are lowercase and dotted (`pcie.tlp`, `usb.packet`), and adding a field to an output keeps its version; removing one, or changing a field's type or unit, is a new version. The streams published by the decoders in [wavecrux-decoders](https://github.com/Ferrite-Engineering/wavecrux-decoders) are documented there, field by field.
+
 ## Building and installing { #install }
 
 Build the reference C decoder with `make` (Linux/macOS) or CMake (all three platforms). Then place the resulting library in a plugin directory. WaveCrux searches, in order:
@@ -198,7 +229,8 @@ When a plugin won't load or behaves oddly, the Decoder Plugins panel and the [lo
 |---|---|
 | **ABI version mismatch** | The plugin's major ABI differs from the host. Rebuild against the matching header. |
 | **Missing entry point** | `wavecrux_decoder_abi_version` or `wavecrux_decoder_register` isn't exported. |
-| **Invalid manifest** | The `manifest_json` isn't a valid JSON object, or an entry is malformed (missing `name`, non-integer `bit_width`, a `width_param` that names no declared parameter, a `width_scale` that is not a positive number, an `auto_bind` that is not an object of string arrays, unknown parameter `kind`). |
+| **Invalid manifest** | The `manifest_json` isn't a valid JSON object, or an entry is malformed (missing `name`, non-integer `bit_width`, a `width_param` that names no declared parameter, a `width_scale` that is not a positive number, an `auto_bind` that is not an object of string arrays, unknown parameter `kind`, an `outputs` or `inputs` entry with a bad name, stream, version or field type). "Rebuild against 1.4" means the plugin declares streams but reports an older ABI; a decoder that declares `outputs` without `drain_records`, or `inputs` without `feed_record` or alongside signals, is refused too. |
+| A reader's row says it has no input | Choose the decoder row it reads in the Inspector's **Inputs** section. |
 | **Load failed** | The library could not be opened, or registration failed; the message says which. |
 | **Disabled** / **Not approved** | You switched it off, or the organization's policy does not list its hash. |
 | No decoders from the plugin | `register` left `*inout_count` at 0. Set it to your decoder count on the first call. |

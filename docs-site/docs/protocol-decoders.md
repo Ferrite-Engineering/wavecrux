@@ -48,6 +48,16 @@ Protocol violations and errors are flagged visually where they occur (for exampl
 
 For a worked example from raw wires to a readable table, follow the cookbook recipe [Decode a bus from raw signals](cookbook-decode-a-bus.md).
 
+### Decoders that read another decoder { #stacked-decoders }
+
+Some decoders read another decoder's output instead of signals: SPI Flash reads the transactions of an SPI decoder, and from WaveCrux 2.1 a plugin decoder can read the records another plugin produces (a TLP decoder reading a PCIe Data Link Layer decoder). The picker lists them under **Stacked Decoders** once a decoder they can read is in the tab, with a badge naming what they read (**Stacks on SPI**, **Reads pcie.tlp**).
+
+From WaveCrux 2.1, each such decoder reads exactly one decoder row, chosen in the Inspector's **Inputs** section, above **Signal Bindings**. With one row that fits it is chosen for you; with two (the TX and RX directions of a link, or two SPI buses) choose the row for each reader, and add a second reader for the other row. **Add Decoder** is refused until every required input has a row. An optional input can be left at **None**.
+
+A reader shows nothing, and its row says why, when its input has no row chosen, its input's decoder stopped with an error, needs a license this seat does not have, is not available in this build, no longer produces a matching stream, or when its inputs form a loop. It never shows a decode of part of its input. Removing a row empties every reader of it at once.
+
+Before WaveCrux 2.1, a stacked decoder read every row of its parent's type merged together, so two SPI buses gave two SPI Flash rows that both showed both buses. A session saved by an earlier version opens with each stacked decoder reading the one row of its parent's type; where there are several, the row says **No input decoder chosen** until you pick one.
+
 !!! tip
 
     Let auto-binding run first, then check the bindings it was unsure about. A fuzzy name match is the most common reason a decode looks wrong: point the decoder at the right signal in **Signal Bindings**.
