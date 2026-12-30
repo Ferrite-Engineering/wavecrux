@@ -15,6 +15,7 @@ import 'package:wavecrux/features/cursors/providers/cursor_providers.dart';
 import 'package:wavecrux/features/signal_tree/providers/signal_tree_providers.dart';
 import 'package:wavecrux/features/tabs/providers/tab_providers.dart';
 import 'package:wavecrux/features/viewer/providers/navigation_provider.dart';
+import 'package:wavecrux/features/viewer/providers/org_session_template_seed.dart';
 import 'package:wavecrux/features/viewer/providers/time_providers.dart';
 import 'package:wavecrux/features/viewer/providers/waveform_source_provider.dart';
 import 'package:wavecrux/features/workspace/providers/recent_lists.dart';
@@ -430,6 +431,11 @@ void _addAndSelect(
 
 /// Focuses the tab that already holds [path], by file identity, or opens a new
 /// tab for it, and loads it when it is not loaded.
+///
+/// A new tab is offered the organization's session template once its file is
+/// open, as File > Open's is. A focused tab is not: it is already in the
+/// workspace, and a never-loaded one belongs to the deferred-load listener,
+/// which restores its sidecar or seeds it.
 Future<({ProviderContainer tab, bool openedTab})> _openOrFocus(
   ProviderContainer root,
   String path,
@@ -450,6 +456,7 @@ Future<({ProviderContainer tab, bool openedTab})> _openOrFocus(
   final tabId = await root.wavecruxWorkspace.openFile(path);
   final container = tcm.containerFor(tabId);
   await container.read(waveformSourceProvider.notifier).openFile(path);
+  await seedOrgSessionTemplateLogging(container);
   return (tab: container, openedTab: true);
 }
 

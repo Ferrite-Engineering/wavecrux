@@ -25,6 +25,7 @@ import 'package:wavecrux/features/stage/providers/riscv_commit_landing_provider.
 import 'package:wavecrux/features/stage/providers/stage_workspace_provider.dart';
 import 'package:wavecrux/features/tabs/providers/tab_providers.dart';
 import 'package:wavecrux/features/viewer/providers/navigation_provider.dart';
+import 'package:wavecrux/features/viewer/providers/org_session_template_seed.dart';
 import 'package:wavecrux/features/viewer/providers/panel_layout_provider.dart';
 import 'package:wavecrux/features/viewer/providers/time_providers.dart';
 import 'package:wavecrux/features/viewer/providers/waveform_source_provider.dart';
@@ -694,6 +695,12 @@ Future<({bool loaded, bool openedTab})> _openWaveformInNewTab(
   final tabId = await ref.wavecruxWorkspace.openFile(path);
   final container = ref.read(tabContainerManagerProvider).containerFor(tabId);
   await container.read(waveformSourceProvider.notifier).openFile(path);
+  // A new tab with no saved session, as from File > Open, so it is offered the
+  // organization's session template, and before the follow-up highlight adds
+  // its signal: the template replaces the signal list, so seeding after the
+  // highlight would drop the signal the peer asked for. A reused tab above is
+  // not offered it (the user arranged it, or its sidecar is restoring).
+  await seedOrgSessionTemplateLogging(container);
   final loaded = container.read(waveformSourceProvider);
   return (
     loaded: loaded is! AsyncError && loaded.value != null,

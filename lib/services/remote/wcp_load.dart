@@ -35,6 +35,10 @@ extension _WcpLoad on RemoteControlNotifier {
 
   /// Opens the waveform [path] in the active tab, or in a new tab when the
   /// workspace has none (see [_tabForLoad]).
+  ///
+  /// The organization's session template is not offered here, even to a new
+  /// tab: the controller owns the item list a WCP session reads back, and rows
+  /// it never added would change what `get_item_list` answers.
   Future<void> _loadWaveform(String path) async {
     final (tab, openedTab) = await _tabForLoad(path);
     final notifier = tab.read(waveformSourceProvider.notifier);

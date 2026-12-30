@@ -16,6 +16,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:wavecrux/features/diagnostics/providers/dev_tools_provider.dart';
+import 'package:wavecrux/features/viewer/providers/org_session_template_seed.dart';
 import 'package:wavecrux/features/viewer/providers/waveform_source_provider.dart';
 import 'package:wavecrux/features/workspace/providers/workspace_provider.dart';
 import 'package:wavecrux/l10n/generated/l10n.dart';
@@ -189,9 +190,13 @@ class _GenerateTestVcdDialogState extends ConsumerState<GenerateTestVcdDialog> {
       final container = ref
           .read(tabContainerManagerProvider)
           .containerFor(tabId);
-      unawaited(
-        container.read(waveformSourceProvider.notifier).openFile(path),
-      );
+      // Not awaited: the dialog closes while the file parses. The new tab has
+      // no saved session, so once the file is open it is offered the
+      // organization's session template, as File > Open's is.
+      unawaited(() async {
+        await container.read(waveformSourceProvider.notifier).openFile(path);
+        await seedOrgSessionTemplateLogging(container);
+      }());
       if (mounted) Navigator.of(context).pop();
     } finally {
       if (mounted) setState(() => _isGenerating = false);

@@ -9,21 +9,55 @@
 /// could publish a template, `crux-policy lint` would accept it, and no
 /// engineer would ever see it.
 ///
-/// ### The two call sites, and why there are exactly two
+/// ### Where it is called: every open that gives a tab a new session
 ///
-/// A tab's waveform is loaded in one of two places — `app.dart`'s deferred-load
-/// listener for tabs restored on launch, and `viewer_screen_file_io.dart` for
-/// tabs the user opens now. They partition the work between them ("deferred-load
-/// listener owns this load"), and both have the same shape:
+/// The template is for any tab that starts without a saved session, however
+/// the file arrived. So every place that opens a waveform into a tab calls
+/// this right after the open, except the ones that restore a session:
 ///
-/// ```text
-/// sidecar exists → sessionProvider.loadFromPath(sidecar)  → return
-/// otherwise      → waveformSource.openFile(path)          → SEED HERE
-/// ```
+/// * `app.dart`'s deferred-load listener, for a tab restored at launch with no
+///   sidecar; `_refreshFocusedExistingTab` in `viewer_screen_file_io.dart`,
+///   for an already-open tab that was never loaded. Both have the same shape:
 ///
-/// The `else` branch is the definition of a new session, so that is where this
-/// is called from. It is not a heuristic about timing: being in that branch is
-/// positive proof that nothing is restoring a session over the top.
+///   ```text
+///   sidecar exists → sessionProvider.loadFromPath(sidecar)  → return
+///   otherwise      → waveformSource.openFile(path)          → SEED HERE
+///   ```
+///
+/// * `_openPath` in `viewer_screen_file_io.dart`, where File > Open, a drop on
+///   the window, the command line, an Open With event, Recent Files, the
+///   sample waveform and the phone's "other tabs from your last session" list
+///   all end, with its FSDB and URL branches, and the browser's picker and drop
+///   zone (`_openFileWeb`, `_openBytesAndNavigate`).
+/// * A link that opens a new tab (`wavecrux_link_handler.dart`), a waveform an
+///   editor host hands over (`editor_host_bridge.dart`), a cross-probe that
+///   opens the file it names in a new tab (`cxp_inbound_handlers.dart`),
+///   Generate Test VCD's "open in a new tab", and an overlay's own new-tab
+///   opens (Convert PCAP to VCD).
+///
+/// Not called, on purpose: a `.wavecrux` session or share bundle (the tab is
+/// that session), Duplicate Tab (it replays the source tab's own view), a
+/// link or cross-probe that focuses a tab already in the workspace (its load
+/// belongs to the deferred-load listener, which seeds it when it has no
+/// sidecar), and WCP's `load` (a remote controller owns that tab's item list,
+/// and rows it never added would change what `get_item_list` answers).
+///
+/// ### The guards, and why they live here and not at the call sites
+///
+/// A call site only has to say "a file just opened in this tab". Whether the
+/// tab gets the template is decided in [seedOrgSessionTemplate], once, so a
+/// new caller cannot get it wrong:
+///
+/// * **The open failed** (or was superseded, or is still running): nothing is
+///   seeded. The engineer sees the load error, not a layout over nothing.
+/// * **The tab holds a saved session** (`sessionProvider` names a file): the
+///   tab is that session and the template is never laid over it.
+/// * **The tab already had its chance**: the template is offered to a tab
+///   once. A second open into the same tab, a dedupe that focuses it, or two
+///   call sites racing on one tab (the deferred-load listener and the open
+///   that activated the tab) seed nothing more, so a layout the engineer has
+///   started changing is never replayed over. The claim is taken before the
+///   first `await`, so two concurrent calls cannot both pass it.
 ///
 /// ### Why not somewhere more central
 ///
@@ -80,7 +114,7 @@
 /// the tabs that opened fresh before the tier resolved and replay a layout
 /// over whatever the engineer had started doing in them, the clobbering that
 /// `org_session_template.dart` rules out. Waiting keeps the seed exactly where
-/// it is, in the branch that proves the session is new.
+/// it is, right after the open that gave the tab its new session.
 library;
 
 import 'dart:convert';
@@ -90,6 +124,7 @@ import 'package:logging/logging.dart';
 import 'package:meta/meta.dart';
 import 'package:wavecrux/core/license/license_resolved_provider.dart';
 import 'package:wavecrux/features/viewer/providers/session_providers.dart';
+import 'package:wavecrux/features/viewer/providers/waveform_source_provider.dart';
 import 'package:wavecrux/services/policy/org_session_template.dart';
 import 'package:wavecrux/services/policy/org_share_resource.dart';
 import 'package:wavecrux/services/policy/org_theme_and_templates.dart';
@@ -97,6 +132,15 @@ import 'package:wavecrux/services/policy/org_theme_and_templates.dart';
 /// A template the organization set and the user did not get. `developer.log`
 /// emits nothing from a release build, so this goes to the product log.
 final _log = Logger('wavecrux.policy');
+
+/// The tabs that have had their one chance at the template, keyed by the tab's
+/// own [ProviderContainer].
+///
+/// An [Expando] rather than a per-tab provider: the claim is private to this
+/// file and dies with the container, and a provider would have to join the
+/// per-tab override list (or the scope-leak guard rightly rejects it) for
+/// something no widget ever reads.
+final Expando<bool> _offered = Expando<bool>('org session template offered');
 
 /// What happened when a tab asked for the organization's session template.
 @immutable
@@ -122,6 +166,12 @@ final class OrgSessionTemplateOutcome {
 /// and taking it explicitly is what keeps this off the root container and out
 /// of the scope-leak guard's way.
 ///
+/// Call it right after a waveform open into [tab] returns, whether or not the
+/// open worked. It seeds only when all of these hold (the library comment
+/// says why): the open left a loaded waveform, the tab holds no saved session,
+/// and the tab has not been offered the template before. Otherwise it returns
+/// [OrgSessionTemplateOutcome.none] and touches nothing.
+///
 /// Waits for the licence tier to resolve before reading the template's
 /// policy reference; see the library comment.
 ///
@@ -138,6 +188,24 @@ final class OrgSessionTemplateOutcome {
 Future<OrgSessionTemplateOutcome> seedOrgSessionTemplate(
   ProviderContainer tab,
 ) async {
+  // A failed open, one superseded by a later open, or one still running:
+  // there is no waveform for a layout to resolve against, and the engineer
+  // must see the load error, not a template. Not a claim: nothing was
+  // offered.
+  final opened = tab.read(waveformSourceProvider);
+  if (opened is! AsyncData || opened.value == null) {
+    return OrgSessionTemplateOutcome.none;
+  }
+  // The tab is a saved session: the template is only for tabs without one.
+  if (tab.read(sessionProvider) != null) {
+    _offered[tab] = true;
+    return OrgSessionTemplateOutcome.none;
+  }
+  // One chance per tab, claimed before the first await so two calls racing on
+  // the same tab cannot both get past here.
+  if (_offered[tab] ?? false) return OrgSessionTemplateOutcome.none;
+  _offered[tab] = true;
+
   await awaitLicenseResolved(tab);
   final reference = tab.read(orgSessionTemplateProvider);
   if (reference == null) return OrgSessionTemplateOutcome.none;
@@ -173,9 +241,9 @@ Future<OrgSessionTemplateOutcome> seedOrgSessionTemplate(
   return const OrgSessionTemplateOutcome(seeded: true);
 }
 
-/// Seeds and logs, for the two call sites that want exactly that.
+/// Seeds and logs, for the call sites that want exactly that (all of them).
 ///
-/// Kept beside the function it wraps rather than copied into both callers,
+/// Kept beside the function it wraps rather than copied into every caller,
 /// because "log the problem" is the half most likely to be dropped in one of
 /// them and never noticed — the feature would still work for everybody whose
 /// share is reachable, which is everybody who tests it.

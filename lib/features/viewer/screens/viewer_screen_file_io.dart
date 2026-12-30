@@ -8,6 +8,13 @@
 // sessions, `.wcxpack` bundles, and GTKWave `.gtkw` import — plus the save
 // side and the close/reload pair.
 //
+// ORGANIZATION SESSION TEMPLATE. Every open here that gives a tab a new
+// session (not a `.wavecrux` session or a share bundle) offers the tab the
+// organization's template once its file is open: `_openPath` and its FSDB
+// and URL branches, the browser's picker and drop zone, and the dedupe's
+// never-loaded tab. The seed decides for itself whether it applies; see
+// `org_session_template_seed.dart`.
+//
 // WHY THIS CLUSTER. These 30 members were spread across 1,800 lines of the
 // screen and call each other constantly (`_openFile` → `_openFileDesktop` →
 // `_openPath` → `_checkFileSizeBeforeLoad` → `_handleFsdbOpen`). Reading any
@@ -234,6 +241,16 @@ extension _ViewerScreenFileIo on _ViewerScreenState {
     await seedOrgSessionTemplateLogging(container);
   }
 
+  /// Offers the organization's session template to [tabId], whose file has
+  /// just been opened as a new session. Called after every open below that is
+  /// not a session restore, whatever the open's outcome: the seed's own
+  /// guards decide (a failed open, a saved session or a tab already offered
+  /// it seeds nothing), so no call site has to.
+  Future<void> _seedOrgSessionTemplate(TabId tabId) async {
+    if (!mounted) return;
+    await seedOrgSessionTemplateLogging(_tabContainer(tabId));
+  }
+
   Future<void> _openFile() async {
     if (!mounted) return;
     if (kIsWeb) {
@@ -418,6 +435,7 @@ extension _ViewerScreenFileIo on _ViewerScreenState {
     await _tabContainer(tabId)
         .read(waveformSourceProvider.notifier)
         .openFromBytes(pick.bytes, pick.name);
+    await _seedOrgSessionTemplate(tabId);
   }
 
   /// On web, FSDB cannot be opened: conversion needs the local `fsdb2vcd`
@@ -483,6 +501,7 @@ extension _ViewerScreenFileIo on _ViewerScreenState {
     await _tabContainer(
       tabId,
     ).read(waveformSourceProvider.notifier).openFromBytes(bytes, name);
+    await _seedOrgSessionTemplate(tabId);
   }
 
   Future<bool> _showWebFileSizeWarning(int sizeBytes) async {
@@ -516,15 +535,21 @@ extension _ViewerScreenFileIo on _ViewerScreenState {
   /// [TabListNotifier.openFile] (which generates the tab id and activates the
   /// tab); the waveform source is then loaded into that new tab's per-tab
   /// `ProviderContainer`.
+  ///
+  /// The new tab has no saved session, so once its file is open the
+  /// organization's session template is offered to it
+  /// ([_seedOrgSessionTemplate]). Every interactive open ends here: File >
+  /// Open, a drop on the window, the command line, an Open With event, Recent
+  /// Files and the sample waveform.
   Future<void> _openPath(String path) async {
     if (kIsWeb && UrlFileLoader.isUrl(path)) {
       await _openFromUrl(path);
       return;
     }
     const service = FsdbConversionService();
-    final bool opened;
+    final TabId? openedTab;
     if (service.isFsdbFile(path)) {
-      opened = await _handleFsdbOpen(path, service);
+      openedTab = await _handleFsdbOpen(path, service);
     } else {
       if (!await _checkFileSizeBeforeLoad(path)) return;
       if (!mounted) return;
@@ -545,7 +570,7 @@ extension _ViewerScreenFileIo on _ViewerScreenState {
       ).read(waveformSourceProvider.notifier).openFile(path);
       if (!mounted) return;
       _announceOpenResult(tabId, path);
-      opened = true;
+      openedTab = tabId;
     }
     // Record the *original* user-facing path the user opened (the `.fsdb`,
     // not the converted `.fst`) in Recent Files, but only once a load was
@@ -553,9 +578,9 @@ extension _ViewerScreenFileIo on _ViewerScreenState {
     // conversion must not pollute the list. The sidecar guard inside
     // [recentFiles]'s sidecar screen is irrelevant here (these are real
     // user files), but harmless.
-    if (opened) {
-      ref.read(recentFiles.provider.notifier).markOpened(path);
-    }
+    if (openedTab == null) return;
+    ref.read(recentFiles.provider.notifier).markOpened(path);
+    await _seedOrgSessionTemplate(openedTab);
   }
 
   /// Opens an entry tapped in the Welcome screen's Recent Files list,
@@ -658,6 +683,7 @@ extension _ViewerScreenFileIo on _ViewerScreenState {
       await _tabContainer(tabId)
           .read(waveformSourceProvider.notifier)
           .openFromBytes(result.bytes, result.filename);
+      await _seedOrgSessionTemplate(tabId);
     } on UrlFetchException catch (e) {
       if (mounted) {
         showCruxErrorSnack(
@@ -670,35 +696,34 @@ extension _ViewerScreenFileIo on _ViewerScreenState {
 
   /// Handles opening an FSDB file: checks for a cached FST, prompts for
   /// conversion if `fsdb2vcd` is available, or shows an error if it is not.
-  /// Handles opening an FSDB file (cached-FST reuse or convert-on-open).
   ///
-  /// Returns `true` when a waveform was actually loaded (cache hit or
-  /// successful conversion), `false` when the open did not proceed (no
+  /// Returns the new tab when a load was actually initiated (cache hit or
+  /// successful conversion), null when the open did not proceed (no
   /// `fsdb2vcd` tool found, or the user cancelled the conversion dialog).
-  /// The caller uses this to decide whether to record the FSDB path in
-  /// Recent Files.
-  Future<bool> _handleFsdbOpen(
+  /// The caller uses this to record the FSDB path in Recent Files and to
+  /// offer the new tab the organization's session template.
+  Future<TabId?> _handleFsdbOpen(
     String fsdbPath,
     FsdbConversionService service,
   ) async {
     // Use a cached FST if WaveCrux converted this FSDB and it is current.
     final cached = await service.getCachedFst(fsdbPath);
-    if (!mounted) return false;
+    if (!mounted) return null;
     if (cached != null) {
       final tabId = await ref.wavecruxWorkspace.openFile(cached);
-      if (!mounted) return false;
+      if (!mounted) return null;
       await _tabContainer(
         tabId,
       ).read(waveformSourceProvider.notifier).openFile(cached);
-      return true;
+      return tabId;
     }
 
     final toolPath = service.findFsdb2Vcd();
-    if (!mounted) return false;
+    if (!mounted) return null;
 
     if (toolPath == null) {
       await FsdbConversionDialog.showNotFound(context);
-      return false;
+      return null;
     }
 
     // Show confirmation dialog; it runs the conversion and returns the path.
@@ -710,13 +735,13 @@ extension _ViewerScreenFileIo on _ViewerScreenState {
     );
     if (convertedPath != null && mounted) {
       final tabId = await ref.wavecruxWorkspace.openFile(convertedPath);
-      if (!mounted) return false;
+      if (!mounted) return null;
       await _tabContainer(
         tabId,
       ).read(waveformSourceProvider.notifier).openFile(convertedPath);
-      return true;
+      return tabId;
     }
-    return false;
+    return null;
   }
 
   Future<void> _loadSession(String path) async {

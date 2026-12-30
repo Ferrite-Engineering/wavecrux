@@ -88,6 +88,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:wavecrux/core/theme/editor_host_theme_synthesizer.dart';
 import 'package:wavecrux/core/theme/wavecrux_color_theme_bootstrap.dart';
 import 'package:wavecrux/domain/enums/editor_host_kind.dart';
+import 'package:wavecrux/features/viewer/providers/org_session_template_seed.dart';
 import 'package:wavecrux/features/viewer/providers/waveform_source_provider.dart';
 import 'package:wavecrux/features/workspace/providers/workspace_provider.dart';
 import 'package:wavecrux/services/host_bridge/editor_host_cross_probe_provider.dart';
@@ -598,11 +599,13 @@ class EditorHostBridge {
         displayName: message.displayName,
       );
       if (_disposed) return CruxCxpHandlerResult.ok;
-      await _ref
-          .read(tabContainerManagerProvider)
-          .containerFor(tabId)
+      final tab = _ref.read(tabContainerManagerProvider).containerFor(tabId);
+      await tab
           .read(waveformSourceProvider.notifier)
           .openFromBytes(message.bytes, message.displayName);
+      // A new tab with no saved session, as from File > Open, so it is offered
+      // the organization's session template. Never throws.
+      await seedOrgSessionTemplateLogging(tab);
       return CruxCxpHandlerResult.ok;
     } on Object catch (error) {
       // A host that never stood the workspace up (a flat-container test, a
