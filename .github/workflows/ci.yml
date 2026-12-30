@@ -460,8 +460,16 @@ jobs:
       - name: Generate l10n
         run: flutter gen-l10n
 
-      # Builds the wellen library too when the cache has none, then smoke-tests
-      # the binary (--version, --help, info on a fixture).
+      # tool/build_cli.sh builds the library only when none is there, and the
+      # cache above is keyed on Cargo.lock alone, so a restored target/ can hold
+      # a library older than native/wellen_ffi/src. cargo rebuilds what changed,
+      # as in `test`.
+      - name: Build native library (Rust)
+        working-directory: native/wellen_ffi
+        run: cargo build --release
+
+      # Copies the library into the bundle, then smoke-tests the binary
+      # (--version, --help, info on a fixture).
       - name: Build the CLI
         run: tool/build_cli.sh build/cli
 
@@ -470,10 +478,12 @@ jobs:
         env:
           CRUX_MCP_SERVER_BIN: ${{ github.workspace }}/build/cli/bundle/bin/wavecrux
 
-      # Unset, the test declares nothing and the run passes empty, so only the
-      # count notices. Parsed from the JSON report, as in `test`. MIN_TESTS is
-      # the number of tests that file declares when the variable is set,
-      # measured locally on 2026-12-29: 1.
+      # Unset, the file declares nothing and `flutter test` exits 79 ("No tests
+      # were found"); this count also catches a run that exits 0 with fewer
+      # tests than the floor or with a skip. Parsed from the JSON report, as in
+      # `test`. MIN_TESTS is the number of tests that file declares when the
+      # variable is set, measured locally on 2026-12-29 and again on
+      # 2026-12-30: 1.
       - name: Binary test count did not shrink
         env:
           TEST_REPORT: build/cli-binary-results.json

@@ -7,4 +7,5 @@ tags:
     description: >
       Tests that speak to a compiled server binary named by
       CRUX_MCP_SERVER_BIN (tool/build_cli.sh builds one). They declare no
-      test when it is unset, which is every CI run.
+      test when it is unset, as in CI's `test` job; the `cli-binary` job
+      builds the binary, sets the variable and holds a floor on the count.
