@@ -278,7 +278,10 @@ From 1.2, a PCIe finding that matches a rule of the checker in the [openPCIE](ht
 | A read that passed a posted write | `TL.ORDER` |
 | An Ack above the limit, or no Ack (PCIe Link tab) | `DL.ACK-LAT` |
 | A Nak (PCIe Link tab) | `DL.NAK` |
-| A replay timer expiry the transmitter ignored (PCIe Link tab) | `DL.REPLAY` |
+| A replay timer expiry the transmitter ignored, or a replay with no Nak and no timer expiry (PCIe Link tab) | `DL.REPLAY` |
+| A replay that does not start at the oldest unacknowledged TLP, goes out of order, or has a new TLP in the middle (PCIe Link tab) | `DL.REPLAY-ORDER` |
+| A TLP with a bad LCRC not Naked in time, Naked with the wrong sequence number, or acknowledged before its replay (PCIe Link tab) | `DL.BAD-TLP` |
+| A duplicate TLP Naked, or not Acked in time (PCIe Link tab) | `DL.DUPLICATE` |
 | Header or data credits exceeded (PCIe Link tab) | `FC.EP-CREDITS` |
 | An InitFC sequence finding (PCIe Link tab) | `FC.INIT-ORDER` |
 | Credits exhausted with no UpdateFC (PCIe Link tab) | `FC.UPDATE-PERIOD` |
@@ -348,7 +351,18 @@ From WaveCrux 1.2, the **Replay** table checks each direction's TLPs against the
 - The timer starts at the end of a TLP when none is running. It restarts when an Ack or Nak acknowledges some but not all outstanding TLPs, and when the transmitter replays. It stops when every TLP is acknowledged. The limit has a tolerance of +100%, so a TLP still unacknowledged past twice the limit, with no replay since, when the next Ack, Nak or new TLP starts or the trace ends, is flagged: the transmitter ignored the timer's expiry. This needs the trace's timescale.
 - The specification adds an adjustment for a receiver in L0s. WaveCrux does not apply it. Instead, time that either side spent outside L0 (L0s, Recovery, and the training states) is not counted, so the check can only be more lenient than the specification, never stricter.
 - REPLAY_NUM is a two-bit counter. Each replay counts, and a burst of replayed TLPs is one replay. An Ack or Nak that acknowledges a TLP resets the count. The fourth replay without such forward progress rolls the counter over, and the link has to retrain first, so the table flags a fourth replay, and every fourth after it, that no Recovery state of the transmitting side precedes.
-- A TLP sent again after every TLP was acknowledged is a duplicate: it does not start the timer and is not counted as a replay.
+- A TLP sent again after every TLP was acknowledged is a duplicate: it does not start the timer and is not counted as a replay. From WaveCrux Pro 2.1, so is a TLP sent again after an Ack or Nak covered it while newer TLPs wait.
+
+From WaveCrux Pro 2.1, each replay is also checked for what started it and for its order, following section 3.5.2.1:
+
+- A replay may start only after a Nak that leaves TLPs unacknowledged, one replay for each such Nak, or once the replay timer has counted at least its limit (the tolerance allows nothing earlier). The timer is timed from the end of the oldest unacknowledged TLP, the last Ack that acknowledged something, or the end of the first TLP of the previous replay. An earlier replay is flagged as **Replay with no Nak and no timer expiry**.
+- A replay starts at the oldest unacknowledged TLP. After a Nak, that is the TLP after the Nak's sequence number, counting from 4095 back to 0. The rest follow in sequence order; a TLP that an Ack covers while the replay is under way may be skipped. No new TLP may come while a TLP that waited when the replay started still has to be sent again. The table flags **Replay not from the oldest TLP**, **Replay out of order** and **New TLP during a replay**. An Ack during a replay does not end it.
+- A TLP whose sequence number is still unacknowledged counts as a replay even when the decoder does not mark it one, as happens after a copy with a bad LCRC.
+
+From WaveCrux Pro 2.1, the table also checks how the receiving side answers, following section 3.5.3.1. Both answers are held to the Ack Transmission Latency Limit the way an Ack is, in L0 time and after a TLP or DLLP already being sent:
+
+- For a TLP the Data Link Layer decoder marks with an LCRC mismatch, the other side must send a Nak within the limit, else **Bad TLP not Naked in time**. The Nak must carry the sequence number of the last TLP that arrived good and in order, normally the bad TLP's number less one, else **Nak names the wrong TLP**. No Ack may cover the bad TLP before its replay arrives, else **Bad TLP acknowledged before its replay**. Once that Nak is due, further bad TLPs need no Nak of their own until the replay arrives. Only LCRC mismatches are checked: a TLP ended by EDB with a wrong LCRC and a receiver error on a serial line are not.
+- A duplicate must be answered by an Ack that covers it within the limit (an Ack for a later TLP covers it too), else **Duplicate TLP not Acked in time**, and never by a Nak, else **Duplicate TLP Naked**. The specification also says the receiver drops a duplicate rather than delivering it a second time. That cannot be seen on the link, so the PCIe Link tab does not check it.
 
 The table has a summary row for each direction and a row for each finding, and the summary above the table counts replays and findings.
 
@@ -361,6 +375,7 @@ From 1.2, **More export options > Export PCIe link analysis for** *decoder* **as
 - `message`, and `detail` where the table has one, as the PCIe Link tab shows them, in the language WaveCrux runs in.
 - `section`: the PCI Express Base Specification 2.1 section.
 - `rule`: the checker rule ID, when the finding matches one (see [Checker rule IDs](#pcie-rule-ids)).
+- From WaveCrux Pro 2.1, for a replay finding that names them: `expectedSeq`, the sequence number the rule expects, and `actualSeq`, the sequence number of the Ack or Nak that answered.
 
 ## Enterprise decoders <span class="tier tier-enterprise">Enterprise</span> { #enterprise-decoders }
 
