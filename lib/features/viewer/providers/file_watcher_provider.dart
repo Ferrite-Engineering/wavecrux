@@ -72,6 +72,13 @@ final class FileWatchDeleted extends FileWatchState {
 // has settled.
 const _watchSettleDuration = Duration(seconds: 2);
 
+/// Builds the service a [FileWatcherNotifier] watches with. Tests replace it
+/// with one fed by a stream they control, so no platform file watch (which
+/// macOS does not always deliver) is involved.
+@visibleForTesting
+FileWatcherService Function() fileWatcherServiceFactory =
+    FileWatcherService.new;
+
 @Riverpod(keepAlive: true)
 class FileWatcherNotifier extends _$FileWatcherNotifier {
   late final FileWatcherService _service;
@@ -81,7 +88,7 @@ class FileWatcherNotifier extends _$FileWatcherNotifier {
 
   @override
   FileWatchState build() {
-    _service = FileWatcherService();
+    _service = fileWatcherServiceFactory();
 
     ref
       ..onDispose(() {
@@ -115,6 +122,11 @@ class FileWatcherNotifier extends _$FileWatcherNotifier {
     _settleTimer = null;
     _settling = false;
     _service.stopWatching();
+    // A (re)load of the file settles whatever change was pending against the
+    // old one. Without this a `FileWatchChanged` survived a reload from the
+    // menu or a script, so the viewer never learned the change was handled and
+    // the next real change (equal state) raised no notification.
+    state = const FileWatchIdle();
 
     final path = ref.read(waveformSourceProvider.notifier).currentFilePath;
     if (path == null) {

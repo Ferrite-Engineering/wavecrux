@@ -75,18 +75,48 @@ extension _ViewerScreenReactions on _ViewerScreenState {
     // Prompt mode: the suite's source-changed prompt, the same banner in
     // every product.
     final l10n = L10N.of(context);
+    final promptTab = _activeTabId;
+    _reloadPromptTabId = promptTab;
     showCruxReloadPrompt(
       context,
       message: l10n.fileWatcherFileChanged,
       reloadLabel: l10n.fileWatcherReload,
       ignoreLabel: l10n.fileWatcherIgnore,
-      onReload: () => unawaited(_reloadWaveform()),
-      onIgnore: () =>
-          _activeTabContainer.read(fileWatcherProvider.notifier).dismiss(),
+      onReload: () {
+        _reloadPromptTabId = null;
+        unawaited(_reloadWaveform());
+      },
+      onIgnore: () {
+        _reloadPromptTabId = null;
+        _activeTabContainer.read(fileWatcherProvider.notifier).dismiss();
+      },
     );
   }
 
+  /// Closes the Reload banner if it is asking about [tab]; any other tab's
+  /// banner, and every other banner, stays. Never runs either banner action.
+  void _hideReloadPromptFor(TabId tab) {
+    if (_reloadPromptTabId != tab) return;
+    _reloadPromptTabId = null;
+    if (mounted) hideCruxReloadPrompt(context);
+  }
+
+  /// Focus moved to [next]. The banner's Reload reloads the active tab, so a
+  /// banner raised for the tab focus just left must not stay up. The tab now
+  /// in front asks again if its file changed while it was in the background
+  /// (such a change is not prompted for until the tab is in front).
+  void _onActiveTabChangedForReloadPrompt(TabId? previous, TabId next) {
+    if (!mounted) return;
+    final owner = _reloadPromptTabId;
+    if (owner != null && owner != next) _hideReloadPromptFor(owner);
+    if (!ref.read(tabListProvider).any((t) => t.id == next)) return;
+    final watch = _tabContainer(next).read(fileWatcherProvider);
+    if (watch is FileWatchChanged) _handleFileChanged();
+  }
+
   void _handleFileDeleted() {
+    // The file is gone, so the banner's Reload has nothing to reload.
+    _hideReloadPromptFor(_activeTabId);
     _activeTabContainer.read(fileWatcherProvider.notifier).dismiss();
     if (mounted) {
       showCruxInfoSnack(context, L10N.of(context).fileWatcherFileDeleted);

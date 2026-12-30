@@ -339,6 +339,9 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
     return _repaintKeyForTab(hostPaneId, activeId);
   }
 
+  /// The tab the Reload banner (one messenger, one banner) is asking about.
+  TabId? _reloadPromptTabId;
+
   TabId get _activeTabId => ref.read(activeTabIdProvider);
 
   /// The per-tab [ProviderContainer] for [id]. Panel state (and every other
@@ -726,8 +729,11 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
           // Keys are scoped per (pane, tab); a closed tab may have left
           // entries under more than one pane id, so drop every key for it.
           _repaintKeys.removeWhere((key, _) => key.$2 == id);
+          _hideReloadPromptFor(id);
         }
-      });
+      })
+      // Focus moved: see [_onActiveTabChangedForReloadPrompt].
+      ..listen<TabId>(activeTabIdProvider, _onActiveTabChangedForReloadPrompt);
 
     final tcm = ref.watch(tabContainerManagerProvider);
     final tabs = ref.watch(tabListProvider);
@@ -949,6 +955,9 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
           ..listen<FileWatchState>(
             fileWatcherProvider,
             (prev, next) {
+              // Idle: settled without the banner (every reload restarts the
+              // watcher). Not gated to the active tab.
+              if (next is FileWatchIdle) _hideReloadPromptFor(tab.id);
               if (tab.id != paneRef.read(activeTabIdProvider)) return;
               _onFileWatchStateChanged(prev, next);
             },

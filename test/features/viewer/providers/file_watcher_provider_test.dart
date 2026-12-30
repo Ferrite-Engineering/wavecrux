@@ -1,9 +1,51 @@
 // Copyright 2026 Ferrite Engineering LLC
 // SPDX-License-Identifier: Apache-2.0
 
+import 'dart:async';
+
+import 'package:crux_file_watcher/crux_file_watcher.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:wavecrux/domain/interfaces/waveform_data_source.dart';
 import 'package:wavecrux/features/viewer/providers/file_watcher_provider.dart';
+import 'package:wavecrux/features/viewer/providers/waveform_source_provider.dart';
+
+/// A watcher service whose events the test emits; it watches nothing.
+class _ScriptedWatcher extends FileWatcherService {
+  final StreamController<FileWatchEvent> _events =
+      StreamController<FileWatchEvent>.broadcast();
+
+  void emit(FileWatchEvent event) => _events.add(event);
+
+  @override
+  Stream<FileWatchEvent> get events => _events.stream;
+
+  @override
+  void startWatching(String path) {}
+
+  @override
+  void stopWatching() {}
+
+  @override
+  void dispose() => unawaited(_events.close());
+}
+
+/// A source that "has" [path] open and can finish a reload on demand.
+class _PathSource extends WaveformSourceNotifier {
+  _PathSource(this._path);
+  final String _path;
+
+  @override
+  AsyncValue<WaveformDataSource?> build() {
+    currentFilePath = _path;
+    return const AsyncData<WaveformDataSource?>(null);
+  }
+
+  void reload() {
+    state = const AsyncLoading<WaveformDataSource?>();
+    state = const AsyncData<WaveformDataSource?>(null);
+  }
+}
 
 // ── State class tests ─────────────────────────────────────────────────────────
 
@@ -103,6 +145,35 @@ void main() {
       container.read(fileWatcherProvider.notifier)
         ..dismiss()
         ..dismiss();
+
+      expect(container.read(fileWatcherProvider), isA<FileWatchIdle>());
+    });
+
+    test('a reload of the file returns a pending change to idle', () async {
+      final service = _ScriptedWatcher();
+      final previous = fileWatcherServiceFactory;
+      fileWatcherServiceFactory = () => service;
+      addTearDown(() => fileWatcherServiceFactory = previous);
+
+      final container = ProviderContainer(
+        overrides: [
+          waveformSourceProvider.overrideWith(
+            () => _PathSource('/tmp/dump.vcd'),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      container.listen(fileWatcherProvider, (_, _) {});
+
+      // The watcher ignores events for a settle window after it starts.
+      await Future<void>.delayed(const Duration(milliseconds: 2200));
+      service.emit(FileWatchEvent.modified);
+      await Future<void>.delayed(Duration.zero);
+      expect(container.read(fileWatcherProvider), isA<FileWatchChanged>());
+
+      // The file is reloaded some way other than the banner.
+      (container.read(waveformSourceProvider.notifier) as _PathSource).reload();
+      await Future<void>.delayed(Duration.zero);
 
       expect(container.read(fileWatcherProvider), isA<FileWatchIdle>());
     });
