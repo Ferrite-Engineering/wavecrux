@@ -34,6 +34,8 @@ Protocol violations and errors are flagged visually where they occur (for exampl
 
     From 1.1, a signal the waveform declares under several names (an alias, such as the copies Verilator traces for `assign TxData = src_data;`) is listed under every one of those names, and auto-bind can match any of them. They are one signal, so whichever name you pick decodes the same data.
 
+    From WaveCrux 2.1, each signal in **Signal Bindings** is a field. Click it (or focus it and press ++enter++) to open a list of the signals the binding accepts, and type to filter: the list keeps the signals whose full hierarchical path contains what you typed, ignoring case, so `rx_d`, `u_pcie.rx` and `RX_DATA` all find `tb.u_pcie.rx_data0`. Use ++arrow-up++ and ++arrow-down++ to move, ++enter++ to pick and ++escape++ to keep the old signal. A binding that has a width lists only the signals of that width. The current signal comes first, and an optional binding starts with a **None** row that leaves it unbound.
+
 3. **Set the parameters.**
 
     In the same dialog, the **Parameters** section matches the decoder to the hardware (set baud rate, clock polarity and phase, address width, or word size) then choose **Add Decoder**. To change the bindings or parameters later, right-click the decoder's lane (long-press on touch) and choose **Configure…**; **Remove Decoder** takes it off.
