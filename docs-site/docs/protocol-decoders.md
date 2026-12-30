@@ -286,6 +286,11 @@ From 1.2, a PCIe finding that matches a rule of the checker in the [openPCIE](ht
 | An InitFC sequence finding (PCIe Link tab) | `FC.INIT-ORDER` |
 | Credits exhausted with no UpdateFC (PCIe Link tab) | `FC.UPDATE-PERIOD` |
 | A TLP or DLLP sent during a training or Recovery, before L0 (PCIe Link tab, from 2.1) | `PL.L0-ONLY` |
+| A credit limit that moved back (PCIe Link tab, from 2.1) | `FC.FORWARD` |
+| More than 127 header or 2047 data credits outstanding (PCIe Link tab, from 2.1) | `FC.RANGE` |
+| An UpdateFC of infinite credits that is not 0 (PCIe Link tab, from 2.1) | `FC.INFINITE` |
+| Initial data credits below the minimum (PCIe Link tab, from 2.1) | `FC.INIT-MIN` |
+| A TLP before flow control initialization ended (PCIe Link tab, from 2.1) | `FC.TLP-EARLY` |
 
 A truncated header, a reused tag, an unsuccessful completion status (UR, CRS, CA), a TLP Prefix and a replay without a retrain match no rule of that checker and carry no ID.
 
@@ -360,6 +365,16 @@ From WaveCrux 1.2, the **Flow control** table counts the credits each side's TLP
 - Credits that run out and get no UpdateFC within 45 microseconds, the specification's UpdateFC interval of 30 microseconds with its tolerance of +50%, are flagged as starvation. This needs the trace's timescale. It marks a stall, not necessarily a violation, because a receiver that has freed nothing has nothing to send.
 - Each side's InitFC1 and InitFC2 DLLPs must go P, NP, Cpl and round again for every virtual channel. The table flags an out-of-order DLLP, a first InitFC1 that is not P in a trace that shows the link coming up, and an InitFC1 that follows InitFC2 without the link going down between.
 
+From WaveCrux 2.1, the table also checks the values the receiver advertises and when the transmitter may start, following sections 2.6.1, 2.6.1.2 and 3.3.1:
+
+- A credit limit never moves back. The receiver's allocated credits only grow, so each UpdateFC carries a limit at or past the one before. The counters wrap, so a step of half the counter or more (128 headers or 2048 data credits) is read as a step back: a legal step forward is never that large, because of the next rule.
+- The limit is never more than 127 header or 2047 data credits ahead of the credits the TLPs have taken. A TLP counts from its start, before the receiver can have it, so the check never assumes the receiver had fewer credits in use than it could have had. After an overrun, or once a TLP could not be counted, this is no longer judged.
+- An UpdateFC of a credit type advertised as infinite carries 0.
+- Finite initial posted and completion data credits are at least **Max payload** divided by 16, the size of a data credit. The specification's minimum is the largest payload the component supports, which the trace does not carry; the payload in effect is never larger, so a value below this is below the minimum on any port.
+- No TLP goes on a virtual channel before its flow control initialization can have ended: the other side's InitFC1 or InitFC2 for P, NP and Cpl, and then an InitFC2, UpdateFC or TLP from it on that channel, each counted once its last symbol has gone by. This is judged only after a trace shows the link down (Detect, Polling, Configuration, Disabled, Loopback, Hot Reset or L2 on either side), so a trace that starts with the link already up, or decoders that report no training sets, are not judged. One finding per channel each time the link comes up.
+
+These checks do not depend on which side is the Downstream Port. Three rules of the openPCIE checker are not judged: that InitFC2 repeats the InitFC1 values (a receiver ignores InitFC2 values), that an Endpoint advertises infinite completion credits (a trace cannot tell an Endpoint from a switch's upstream port), and that every credit comes back by the end of the run (that checker's own test expectation, not a specification rule).
+
 The table has a row per direction, virtual channel and credit type with the credits advertised, the credits consumed and the number of UpdateFC DLLPs, followed by a row for each finding. A trace that starts after the link came up has no InitFC1 to count from, so its credits are not checked. A TLP whose type the decoder could not name is left out. When a trace has several virtual channels, only traffic class 0, which is always on VC0, is placed on a channel, because the traffic class to channel map is configuration the trace does not carry.
 
 ### Replay timer and REPLAY_NUM { #pcie-link-replay }
@@ -389,7 +404,7 @@ The table has a summary row for each direction and a row for each finding, and t
 
 From 1.2, **More export options > Export PCIe link analysis for** *decoder* **as JSON…** saves the analysis with that decoder's side as **Side A**, under the **Max payload** and **Rate** set in the PCIe Link tab. The file holds the sides (their decoders, role, Link and Lane numbers, N_FTS and speed changes), the settings, the summary, and every row of the five tables. From 2.1 it also holds `l0Only`: the trainings checked and each packet-before-L0 finding with its side, packet, state, training start and packet count. Times are in ticks, and the file states the timescale. Each finding has:
 
-- `kind` (or `outcome` for an Ack/Nak row): a fixed machine name such as `headerOverrun`, `starvation`, `timerIgnored`, `packetBeforeL0` or `noAck`, so a script never matches translated text.
+- `kind` (or `outcome` for an Ack/Nak row): a fixed machine name such as `headerOverrun`, `starvation`, `timerIgnored`, `packetBeforeL0` or `noAck`, so a script never matches translated text. The flow control checks added in 2.1 are `headerBackward`, `dataBackward`, `headerRange`, `dataRange`, `infiniteUpdate`, `initMin` and `tlpEarly`.
 - Its times, and its side or direction (`A>B` for TLPs Side A sent).
 - `message`, and `detail` where the table has one, as the PCIe Link tab shows them, in the language WaveCrux runs in.
 - `section`: the PCI Express Base Specification 2.1 section.
