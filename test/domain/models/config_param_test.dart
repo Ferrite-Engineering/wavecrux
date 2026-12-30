@@ -325,6 +325,40 @@ void main() {
       expect(floor.parseEntry('-19.9').error, ConfigEntryError.aboveMax);
     });
 
+    test('a whole number too long for an int is past the bound, not '
+        'malformed', () {
+      // 2^63 - 1 = 9223372036854775807 is the largest int on the VM; these
+      // have 20 digits, so int.tryParse returns null for them there.
+      expect(
+        rate.parseEntry('99999999999999999999').error,
+        ConfigEntryError.aboveMax,
+      );
+      expect(
+        rate.parseEntry('-99999999999999999999').error,
+        ConfigEntryError.belowMin,
+      );
+      expect(rate.parseEntry('99999999999999999999').value, isNull);
+      // Without a bound there is no message to give but "not a number":
+      // the value cannot be stored either way.
+      expect(
+        unbounded.parseEntry('99999999999999999999').error,
+        ConfigEntryError.notANumber,
+      );
+      // A decimal past the double range (10^400 parses as infinity).
+      final huge = '1${'0' * 400}';
+      expect(floor.parseEntry(huge).error, ConfigEntryError.aboveMax);
+      expect(floor.parseEntry('-$huge').error, ConfigEntryError.belowMin);
+    });
+
+    test('boundsError names the side a stored value lies past', () {
+      expect(rate.boundsError(0), ConfigEntryError.belowMin);
+      expect(rate.boundsError(2000000000), ConfigEntryError.aboveMax);
+      expect(rate.boundsError(1), isNull);
+      expect(rate.boundsError(1000000000), isNull);
+      expect(unbounded.boundsError(-7), isNull);
+      expect(floor.boundsError(-120.5), ConfigEntryError.belowMin);
+    });
+
     test('a decimal param parses to a double', () {
       final r = floor.parseEntry('-62.5');
       expect(r.error, isNull);

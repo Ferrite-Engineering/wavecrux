@@ -3562,7 +3562,8 @@
     "description": "Error under a numeric field of the Stage widget Configuration editor when the typed value is below the smallest allowed value. Nothing is saved until it is corrected.",
     "placeholders": {
       "min": {
-        "type": "String"
+        "type": "num",
+        "format": "decimalPattern"
       }
     }
   },
@@ -3571,7 +3572,8 @@
     "description": "Error under a numeric field of the Stage widget Configuration editor when the typed value is above the largest allowed value. Nothing is saved until it is corrected.",
     "placeholders": {
       "max": {
-        "type": "String"
+        "type": "num",
+        "format": "decimalPattern"
       }
     }
   },

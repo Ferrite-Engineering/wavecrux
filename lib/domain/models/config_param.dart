@@ -269,21 +269,44 @@ class ConfigParam {
   /// else is rejected with the reason, and the editor stores nothing: an
   /// out-of-range value is never clamped, so the stored value is always the
   /// one the user typed.
+  ///
+  /// A plain run of digits too long to parse (past the 64-bit `int` range
+  /// for an integer param, past the `double` range for a decimal one) is a
+  /// number beyond the bound on its side: it reads as
+  /// [ConfigEntryError.aboveMax] or [ConfigEntryError.belowMin] when that
+  /// bound is set, and as [ConfigEntryError.notANumber] when it is not.
   ConfigEntryResult parseEntry(String raw) {
     final text = raw.trim();
     final parsed = _isInteger ? int.tryParse(text) : double.tryParse(text);
     if (parsed == null || !parsed.isFinite) {
+      final digits = _isInteger ? _integerDigits : _decimalDigits;
+      if (digits.hasMatch(text)) {
+        final negative = text.startsWith('-');
+        if (negative && min != null) {
+          return const ConfigEntryResult.invalid(ConfigEntryError.belowMin);
+        }
+        if (!negative && max != null) {
+          return const ConfigEntryResult.invalid(ConfigEntryError.aboveMax);
+        }
+      }
       return const ConfigEntryResult.invalid(ConfigEntryError.notANumber);
     }
-    final lo = min;
-    if (lo != null && parsed < lo) {
-      return const ConfigEntryResult.invalid(ConfigEntryError.belowMin);
-    }
-    final hi = max;
-    if (hi != null && parsed > hi) {
-      return const ConfigEntryResult.invalid(ConfigEntryError.aboveMax);
-    }
+    final outside = boundsError(parsed);
+    if (outside != null) return ConfigEntryResult.invalid(outside);
     return ConfigEntryResult.valid(parsed);
+  }
+
+  static final RegExp _integerDigits = RegExp(r'^[+-]?\d+$');
+  static final RegExp _decimalDigits = RegExp(r'^[+-]?(\d+\.?\d*|\.\d+)$');
+
+  /// Whether [value] lies outside [min]..[max] (both inclusive), and on
+  /// which side; null when it is within them or the side has no bound.
+  ConfigEntryError? boundsError(num value) {
+    final lo = min;
+    if (lo != null && value < lo) return ConfigEntryError.belowMin;
+    final hi = max;
+    if (hi != null && value > hi) return ConfigEntryError.aboveMax;
+    return null;
   }
 
   /// Reads a stored configuration value as a number for the editor.
@@ -292,7 +315,9 @@ class ConfigParam {
   /// [ConfigParamType.enumChoice] of numeric ids (such as a sample rate)
   /// left its value in old sessions as the choice id, `'22050'`. An integer
   /// param reads a whole `double` as an `int`; a fractional one, or
-  /// anything else, reads as null (the editor then shows the default).
+  /// anything else, reads as null (the editor then shows the default, as a
+  /// widget's own config parser should). A value outside [min]..[max] is
+  /// returned as stored; the editor shows it with its [boundsError].
   num? readNumber(Object? stored) {
     final n = switch (stored) {
       final num v => v,

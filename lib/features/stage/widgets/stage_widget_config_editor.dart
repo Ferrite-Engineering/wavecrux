@@ -3,7 +3,7 @@
 
 import 'package:crux_a11y/crux_a11y.dart';
 import 'package:crux_ide_layout/crux_ide_layout.dart'
-    show CruxPopUpButton, CruxPopUpItem;
+    show CruxPopUpButton, CruxPopUpItem, announceCrux;
 import 'package:crux_material/crux_material.dart';
 import 'package:crux_settings_ui/crux_settings_ui.dart';
 import 'package:flutter/services.dart';
@@ -46,8 +46,10 @@ typedef ConfigLabelResolver = String Function(String key);
 /// - [ConfigParamType.enumChoice]  → [CruxPopUpButton]
 ///
 /// A typed numeric value is checked by [ConfigParam.parseEntry]: an empty,
-/// malformed or out-of-range entry shows an error under the field and is
-/// never saved (never clamped).
+/// malformed or out-of-range entry shows an error under the field, is
+/// announced with `announceCrux`, is read as the field's hint, and is never
+/// saved (never clamped). A stored value outside the bounds is shown with
+/// the same error; one the editor cannot read shows the default.
 ///
 /// Widgets needing bespoke editing UI (palette tables, layout grids)
 /// should leave [StageWidget.configParams] empty and supply their own
@@ -173,8 +175,10 @@ class StageWidgetConfigEditor extends ConsumerWidget {
           key: ValueKey('configParam:${param.id}'),
           param: param,
           // readNumber, not a cast: a param that used to be an enumChoice
-          // of numeric ids left a String in old sessions ('22050').
-          value: param.readNumber(live),
+          // of numeric ids left a String in old sessions ('22050'). A stored
+          // value it cannot read (16000.5 for an integer) shows the default,
+          // which is what a widget's own parser falls back to.
+          value: param.readNumber(live) ?? param.readNumber(param.defaultValue),
           metrics: metrics,
           resolveLabel: _resolve,
           onChanged: commit,
@@ -312,8 +316,14 @@ class _NumericRowState extends State<_NumericRow> {
   /// pop-up names.
   num? _current;
 
-  /// Why the field's text was rejected, or null when it was not.
+  /// Why the field's text was rejected, or null when it was not. Also set
+  /// for a stored value outside the bounds (a hand-edited session), so the
+  /// field never shows such a value as if it were in use.
   ConfigEntryError? _error;
+
+  /// The rejected text last announced, so Enter (which also drops focus)
+  /// announces its error once, not twice.
+  String? _announcedText;
 
   @override
   void initState() {
@@ -322,8 +332,12 @@ class _NumericRowState extends State<_NumericRow> {
     _controller = TextEditingController(
       text: widget.value?.toString() ?? '',
     );
+    _error = _storedError(widget.value);
     _focusNode = FocusNode()..addListener(_handleFocusChange);
   }
+
+  ConfigEntryError? _storedError(num? value) =>
+      value == null ? null : widget.param.boundsError(value);
 
   /// Commits the field's current text whenever it loses focus — tabbing
   /// to the next field, clicking elsewhere, or any focus traversal — so
@@ -338,16 +352,25 @@ class _NumericRowState extends State<_NumericRow> {
   /// (`onSubmitted`) and focus-loss paths. An empty, malformed or
   /// out-of-range entry shows its error and writes nothing: the value is
   /// never clamped, so what is stored is always what the user typed.
+  ///
+  /// The error is also announced: the message under the row is a live
+  /// region, which the desktop accessibility bridges never read.
   void _commit() {
     if (!mounted) return;
-    final result = widget.param.parseEntry(_controller.text);
+    final text = _controller.text;
+    final result = widget.param.parseEntry(text);
     final value = result.value;
     if (value == null) {
       setState(() => _error = result.error);
+      if (_announcedText != text) {
+        _announcedText = text;
+        announceCrux(context, _errorMessage(L10N.of(context))!);
+      }
       return;
     }
     setState(() {
       _error = null;
+      _announcedText = null;
       _current = value;
     });
     widget.onChanged(value);
@@ -358,6 +381,7 @@ class _NumericRowState extends State<_NumericRow> {
     final value = _isInt ? preset.toInt() : preset.toDouble();
     setState(() {
       _error = null;
+      _announcedText = null;
       _current = value;
       _controller.text = value.toString();
     });
@@ -375,7 +399,8 @@ class _NumericRowState extends State<_NumericRow> {
     final newText = widget.value?.toString() ?? '';
     if (_controller.text != newText && !_controller.value.composing.isValid) {
       _controller.text = newText;
-      _error = null;
+      _error = _storedError(widget.value);
+      _announcedText = null;
     }
   }
 
@@ -399,17 +424,34 @@ class _NumericRowState extends State<_NumericRow> {
       _isInt
           ? l10n.stageConfigEntryWholeNumberError
           : l10n.stageConfigEntryNumberError,
+    // parseEntry and boundsError report a side only when it has a bound.
+    // The bound is formatted for the locale ("1,000,000,000", "-120").
     ConfigEntryError.belowMin => l10n.stageConfigEntryBelowMinError(
-      '${widget.param.min}',
+      widget.param.min!,
     ),
     ConfigEntryError.aboveMax => l10n.stageConfigEntryAboveMaxError(
-      '${widget.param.max}',
+      widget.param.max!,
     ),
   };
 
-  Widget _field(ThemeData theme) {
+  /// The numeric field, one semantics node named by the row's [label] and
+  /// carrying the current [error] as its hint, so focusing it reads both.
+  Widget _field(ThemeData theme, String label, String? error) {
     final hasError = _error != null;
     final errorSide = BorderSide(color: theme.colorScheme.error);
+    return Semantics(
+      container: true,
+      label: label,
+      hint: error,
+      child: _textField(theme, hasError: hasError, errorSide: errorSide),
+    );
+  }
+
+  Widget _textField(
+    ThemeData theme, {
+    required bool hasError,
+    required BorderSide errorSide,
+  }) {
     return TextField(
       controller: _controller,
       focusNode: _focusNode,
@@ -451,9 +493,10 @@ class _NumericRowState extends State<_NumericRow> {
     final useSlider =
         !hasPresets && widget.param.min != null && widget.param.max != null;
     final error = _errorMessage(l10n);
-    final labelText = Text(
-      label,
-      style: TextStyle(fontSize: widget.metrics.labelText),
+    // The field carries the label as its name; the visible text would be a
+    // second copy of it.
+    final labelText = ExcludeSemantics(
+      child: Text(label, style: TextStyle(fontSize: widget.metrics.labelText)),
     );
 
     return Padding(
@@ -466,7 +509,7 @@ class _NumericRowState extends State<_NumericRow> {
             const SizedBox(height: 4),
             Row(
               children: [
-                Expanded(child: _field(theme)),
+                Expanded(child: _field(theme, label, error)),
                 const SizedBox(width: 8),
                 // Half the row each: in the narrow bindings pane the pop-up
                 // ellipsizes its closed value rather than overflowing; the
@@ -494,12 +537,16 @@ class _NumericRowState extends State<_NumericRow> {
             Row(
               children: [
                 Expanded(child: labelText),
-                SizedBox(width: 80, child: _field(theme)),
+                SizedBox(width: 80, child: _field(theme, label, error)),
               ],
             ),
           if (error != null) ...[
             const SizedBox(height: 4),
+            // Its own node, so it does not merge into the field's name. A
+            // live region for the mobile readers; desktop hears it through
+            // announceCrux and the field's hint.
             Semantics(
+              container: true,
               liveRegion: true,
               child: Text(
                 error,
@@ -528,6 +575,7 @@ class _NumericRowState extends State<_NumericRow> {
                 final value = _isInt ? v.round() : v;
                 setState(() {
                   _error = null;
+                  _announcedText = null;
                   _current = value;
                 });
                 widget.onChanged(value);
