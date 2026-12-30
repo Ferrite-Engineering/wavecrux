@@ -33,6 +33,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
 import 'package:logging/logging.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:path_provider/path_provider.dart'
+    show getApplicationSupportDirectory;
 import 'package:wavecrux/core/initial_additional_file_paths_provider.dart';
 import 'package:wavecrux/core/initial_file_path_provider.dart';
 import 'package:wavecrux/core/initial_session_path_provider.dart';
@@ -134,7 +136,6 @@ import 'package:wavecrux/services/tabs/active_tab_navigator.dart';
 import 'package:wavecrux/services/tabs/tab_container_manager.dart';
 import 'package:wavecrux/services/workspace/last_session_migration.dart';
 import 'package:wavecrux/services/workspace/wavecrux_workspace_codec.dart';
-import 'package:wavecrux/services/workspace/window_bounds_store.dart';
 import 'package:wavecrux/shared/layouts/device_class_provider.dart';
 import 'package:wavecrux/shared/widgets/display_size_feed.dart';
 import 'package:wavecrux/shared/widgets/fold_feed.dart';
@@ -374,18 +375,21 @@ Future<bool> bootstrap({
   // (drop shadow + drag-to-resize edges) is restored in this app's
   // MaterialApp.builder. window_manager access is behind the conditional-import
   // facade so it never reaches the web build. See features/window_chrome/.
-  if (useCustomWindowChrome) {
-    // Restore the previous session's window geometry before the first show so
-    // the window opens at its saved size/position with no visible jump. Read
-    // straight from workspace.json (a side-effect-free peek — the provider
-    // hasn't hydrated yet); skipped under `--reset`, which intentionally
-    // launches fresh at the default geometry. Null (first launch / restore
-    // unavailable) falls through to the centered 1280×720 default.
-    final restoreBounds = argv.contains('--reset')
+  //
+  // Restore the previous session's window geometry before the first show so
+  // the window opens at its saved size/position with no visible jump. Read
+  // straight from workspace.json (a side-effect-free peek — the provider
+  // hasn't hydrated yet); skipped under `--reset`, which intentionally
+  // launches fresh at the default geometry. Null (first launch / restore
+  // unavailable) falls through to the centered 1280×720 default. A no-op on
+  // macOS, web and mobile (`useCustomWindowChrome`).
+  await initDesktopWindowChrome(
+    restoreFrom: argv.contains('--reset')
         ? null
-        : await peekPersistedWindowBounds();
-    await initWindowChrome(restore: restoreBounds);
-  }
+        : () => peekPersistedWindowBounds(
+            directoryFactory: getApplicationSupportDirectory,
+          ),
+  );
 
   // BEFORE any provider is constructed, so early-startup warnings (decoder
   // plugin scan, workspace hydration, theme registration) are captured.
@@ -2062,6 +2066,9 @@ class _WaveCruxAppState extends ConsumerState<WaveCruxApp>
         // window-close or a killed `flutter run` session — the same reason tab
         // state persists on mutation rather than only at quit. The quit flush in
         // _flushWorkspace remains a best-effort final capture on top of this.
+        // On a window close (an exit request on Windows and Linux) the
+        // persister writes the current geometry at once and then runs
+        // onClose, so a resize inside the debounce is not lost.
         return buildWindowGeometryPersister(
           onChanged: (bounds) async {
             try {
@@ -2070,6 +2077,7 @@ class _WaveCruxAppState extends ConsumerState<WaveCruxApp>
               // Best-effort: a resize must never surface an error.
             }
           },
+          onClose: () => ref.wavecruxWorkspace.flushPendingSave(),
           child: buildWindowFrame(droppable),
         );
       },

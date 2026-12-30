@@ -7517,12 +7517,13 @@ The Recent Files list holds files the user **intentionally opened**: waveform da
 2. Quit (`Ctrl+Q`). Relaunch. **Expected:** the window reopens at the same size and position, with no visible "open small then jump" flash (geometry is applied before the first show).
 3. Inspect `{appSupportDir}/workspace.json` — the top-level `extras` object contains `"windowBounds": { "width", "height", "left", "top" }`.
 4. Maximize the window, quit, relaunch. **Expected:** the window reopens maximized (`extras.windowBounds.maximized` is `true`); un-maximizing returns to a sane size.
+5. Resize the window and close it with the title bar's close button within half a second, before the live save's 600 ms debounce runs. Relaunch. **Expected:** the window reopens at the size it had at the close (the close is an exit request, and the persister writes the geometry and flushes the workspace before the app exits).
 
 **Diagnostics-assisted verification:** with the debug console attached, confirm there is **no** `RenderFlex overflowed` from `IdeLayout` on a restored-default-or-larger window, and that the restored window respects the 800×500 minimum.
 
 **Edge cases (must all be exercised):**
 
-- **Off-screen / stale geometry.** Hand-edit `workspace.json` so `windowBounds.left` is a large negative value (e.g. `-4000`, simulating a monitor that was unplugged). Relaunch. **Expected:** the position is rejected by `WindowBounds.sanitizedForRestore` and the window opens centered at the saved *size* — never invisibly off-screen.
+- **Off-screen / stale geometry.** Hand-edit `workspace.json` so `windowBounds.left` is a large negative value (e.g. `-4000`, simulating a monitor that was unplugged). Relaunch. **Expected:** no connected display overlaps the saved rectangle, so `WindowBounds.fittedToDisplays` centres the window on the primary display at the saved *size* (shrunk to the work area if larger), never invisibly off-screen.
 - **Degenerate size.** Set `width`/`height` below the 800×500 minimum (or to a non-finite value). **Expected:** size is floored to the minimum (or the snapshot is ignored), never a collapsed window.
 - **`--reset`.** Launch with `--reset`. **Expected:** geometry restore is skipped (along with tab restore); the window opens at the default centered 1280×720.
 - **First launch / no file.** Delete `workspace.json`. **Expected:** default centered 1280×720, no error.
@@ -7534,8 +7535,8 @@ The Recent Files list holds files the user **intentionally opened**: waveform da
 | Test | Automation Assessment |
 |---|---|
 | `WindowBounds` JSON round-trip, sanitize/clamp (off-screen, degenerate, maximized) | **AUTOMATED — UNIT** (`test/domain/models/window_bounds_test.dart`) |
-| Workspace `extras` read/write helpers + side-effect-free `peekPersistedWindowBounds` (temp-dir) | **AUTOMATED — UNIT** (`test/services/workspace/window_bounds_store_test.dart`) |
-| `setWindowBounds` records into extras, persists to disk, preserves tabs/panes | **AUTOMATED — UNIT** (`test/features/workspace/providers/workspace_provider_test.dart`) |
+| Workspace `extras` read/write helpers + side-effect-free `peekPersistedWindowBounds` (temp-dir); platform gating of `initDesktopWindowChrome`; persister debounce and close-time write | **AUTOMATED — UNIT** (shared with every product: `crux_window_chrome`'s `window_bounds_store_test.dart`, `window_chrome_bootstrap_test.dart`, `window_geometry_persister_test.dart` in crux-shared) |
+| `setWindowBounds` records into extras, persists to disk, preserves tabs/panes; the launch-time peek reads back what a save wrote | **AUTOMATED — UNIT** (`test/features/workspace/providers/workspace_provider_test.dart`) |
 | A resize (and add-tab / split-pane) keeps every live per-tab and per-pane `ProviderContainer` identical, while `reset()` / `replaceFromNamed` still evict them | **AUTOMATED — UNIT** (`test/features/workspace/providers/window_bounds_scope_preservation_test.dart`) |
 | `readCurrentWindowBounds` fails soft (no live window channel → null); geometry persister mounts/disposes the window listener cleanly | **AUTOMATED — WIDGET** (`test/features/window_chrome/window_chrome_test.dart`) |
 | Live persist on resize/move + survive a hard kill; end-to-end restore-before-show with no flash; real multi-monitor off-screen recovery; maximized round-trip on the actual OS | **MANUAL** (needs a real `window_manager` window; the resize→save→reload loop and cross-OS / cross-monitor UX feel can't run headless) |

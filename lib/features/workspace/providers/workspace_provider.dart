@@ -12,7 +12,6 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:wavecrux/domain/models/wavecrux_tab_payload.dart';
 import 'package:wavecrux/domain/models/workspace.dart';
 import 'package:wavecrux/services/workspace/wavecrux_workspace_codec.dart';
-import 'package:wavecrux/services/workspace/window_bounds_store.dart';
 
 part 'workspace_provider.g.dart';
 

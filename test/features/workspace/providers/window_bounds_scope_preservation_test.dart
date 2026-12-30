@@ -37,7 +37,6 @@ import 'package:wavecrux/features/workspace/providers/workspace_provider.dart';
 import 'package:wavecrux/services/panes/pane_container_manager.dart';
 import 'package:wavecrux/services/tabs/tab_container_manager.dart';
 import 'package:wavecrux/services/workspace/wavecrux_workspace_codec.dart';
-import 'package:wavecrux/services/workspace/window_bounds_store.dart';
 
 import '../../../helpers/product_telemetry_config.dart';
 

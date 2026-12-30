@@ -122,6 +122,21 @@ reasoning, only the session and the pack are declared under
 `UTExportedTypeDeclarations`: VCD, FST, GHW, the GTKWave save file and the
 LXT/LXT2 dumps are other projects' formats, so WaveCrux imports them.
 
+**Window geometry.** On Windows and Linux the window reopens at the size,
+place and maximized state it had when it closed. The code is
+`crux_window_chrome`'s, shared by all four products; what is WaveCrux's is
+where it is kept: the `windowBounds` entry of the auto-managed workspace
+document's `extras` (`workspace.json` in the application-support directory).
+`bootstrap()` in `lib/app.dart` calls `initDesktopWindowChrome` with a
+side-effect-free `peekPersistedWindowBounds` (none under `--reset`), which
+fits the saved rectangle to the connected displays before the first show;
+the root builder wraps the app in `buildWindowGeometryPersister`, which
+writes through `WaveCruxWorkspaceNotifier.setWindowBounds`
+(`lib/features/workspace/providers/workspace_provider.dart`, through
+`mutate`, never `replaceWith`) 600 ms after the last resize or move, and once
+more on a window close, followed by `flushPendingSave`. macOS keeps the
+runner's frame autosave; web and mobile have no window to restore.
+
 ### 3.1 Mobile Strategy
 
 Mobile support targets engineers reviewing and investigating simulation results — not authoring debug sessions from scratch. The primary mobile use cases are: opening a `.wavecrux` session file received from a colleague, exploring waveforms during a design review meeting (tablet), and quick signal checks after a CI notification (phone). Interactive streaming VCD (`--stdin` / `--pipe`) is desktop-only because it is reachable only from the command line. The WCP remote-control server is **not** desktop-only: its settings section is offered on mobile too, and the lifecycle bridge starts it on every host except web.
