@@ -32,6 +32,10 @@ For a full dashboard with a virtual board, follow the cookbook recipe [Build a l
 
     Most primitives bind to a single signal. Composite widgets (a board, a bus dashboard, a memory map) bind several signals at once, often by role (clock, address, data, enable), and boards offer **Auto-bind** to match your port names for you. A widget that expects a particular bit width validates its binding per instance and falls back to defaults if a binding is missing or the wrong shape.
 
+!!! note "Loading another file keeps the Stage"
+
+    From 2.1, when another waveform is loaded into a tab that already shows one (for example by a script over WCP), the tab keeps its Stage panels and widgets. Each binding follows its signal's hierarchical path, so a pin bound to `top.cpu.valid` is bound to `top.cpu.valid` in the new file, even when the new file lists its signals in another order. A pin whose signal the new file does not have is left unbound, and a banner above the waveform names the missing paths. The pin binds again as soon as you load a file that has that signal. **File → Open File…** always opens a new tab, which starts with an empty Stage.
+
 ## Playing the Stage { #playback }
 
 Scrubbing the cursor by hand is fine for picking apart a single event, but when you want to *watch* a design run (an FSM walk its states, a frame paint, a gauge sweep) let WaveCrux drive the cursor for you. The Stage has a built-in **playback transport** (play/pause, speed, loop, and follow controls in the Stage tab's strip (not the main toolbar)) that advances the primary cursor through time at a steady rate, so every signal-bound widget animates together. Because it is the ordinary cursor that moves, the waveform canvas, the value column, and the Stage all stay in lock-step: playback is not a separate mode, just an automatic scrub.
