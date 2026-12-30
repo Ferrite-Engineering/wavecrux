@@ -4922,12 +4922,50 @@ are the same widgets, only their hosting changed.
 still be rejected by the watchdog and surface the recoverable "Failed to load
 waveform" error, then a valid file must open normally in the same tab.
 
+### 13.8B Batched signal loading (one pass per set, dense signals)
+
+Signals asked for together load together: a saved session's rows and Stage
+bindings, and the lanes of one screenful, take one native load call, which for
+an FST is one pass over the file instead of one per signal (ARCHITECTURE
+§6.3.1). A dense signal's change list is sized once and written straight into
+its final layout, so a clock with millions of changes no longer multiplies the
+process's memory.
+
+**Steps.**
+
+1. Make an FST with one dense clock and a few sparse signals:
+   `native/torture_gen` (`--format fst`) or any simulation of a pixel clock
+   over tens of milliseconds at 1 ps resolution (a 100 MB class FST).
+2. Add the clock, a counter and a signal with a handful of changes to the
+   viewer, bind two or three of them to a Stage widget, and save the session.
+3. Quit, relaunch and open the session. The rows and the Stage widget fill
+   in together, within a few seconds of the file opening; a signal with seven
+   changes no longer costs as much as the clock.
+4. Watch the process in Activity Monitor (macOS), Task Manager (Windows) or
+   `top` (Linux) while it loads: memory rises by roughly the size of the
+   loaded data plus what the file itself costs to open, with no multi-GB
+   spike.
+5. With the bench: `PERF_SESSION=<session file> flutter test
+   test/perf/session_load_bench.dart` prints the load time and peak resident
+   size; `PERF_SESSION_MAX_SECONDS` and `PERF_SESSION_MAX_RSS_MB` turn them
+   into gates.
+
+**Edge cases.**
+
+- A session that names a signal missing from the file still loads every
+  other signal; only the missing one reports an error.
+- Open a different file while a session is still loading: nothing from the
+  first file appears in the second.
+
 ### 13.9 Automation Assessment
 
 | Test | Coverage |
 |---|---|
 | Synthetic 1000/500/100 signal load and add | **WIDGET** (`test/benchmarks/` covers parser+render numerically); perceptual 60 fps **MANUAL** |
 | Size-scaled open watchdog arithmetic (base, per-MB, cap) | **UNIT** (`test/services/waveform/wellen_provider_failure_paths_test.dart` — "scaledOpenTimeout" group) |
+| Batched loading: signals asked for together take one native load call; a 1M-change clock, a 7-change signal and a counter equal their generator's definition; FST values equal the per-signal path; a bad ref fails alone; refs outside u32 are refused; cancel stops a batch between native calls; close cancels | **UNIT** (`test/services/waveform/wellen_provider_batch_load_test.dart`) |
+| Native batch load and compact change list on a synthetic FST (2M-change clock): one load call for three signals, values equal the generator's definition and `wellen_signal_changes`, short buffers refused untouched | **UNIT** (Rust, `native/wellen_ffi/src/lib.rs` — `batch_load` module, `cargo test`) |
+| Session load time and peak RSS on a real capture | **HYBRID** (`test/perf/session_load_bench.dart`, runs only with `PERF_SESSION`; perf.yml runs it report-only on a generated FST) |
 | Hierarchy walk correctness (shared scratch buffers) | **UNIT** (existing known-answer FFI fixture tests in `test/services/waveform/` — hierarchy equality against `.expected.json`) |
 | Massive-hierarchy open end-to-end (1M+ vars) | **MANUAL** (no committed fixture — a representative gate-level FST is ~18 MB; revisit if a compact netlist fixture becomes available) |
 | Flat-tree row assembly: order/indent/pruning parity with `variablesInTreeOrder`, search filter, 64k flatten <500 ms | **UNIT** (`test/features/signal_tree/utils/signal_tree_rows_test.dart`) |

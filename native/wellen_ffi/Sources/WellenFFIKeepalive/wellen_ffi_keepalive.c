@@ -85,9 +85,13 @@ extern void wellen_var_direction(void);
 extern void wellen_var_length(void);
 extern void wellen_var_signal_ref(void);
 extern void wellen_load_signal(void);
+extern void wellen_load_signals(void);
+extern void wellen_load_call_count(void);
 extern void wellen_unload_signal(void);
 extern void wellen_value_at(void);
 extern void wellen_signal_changes(void);
+extern void wellen_signal_changes_size(void);
+extern void wellen_signal_changes_compact(void);
 extern void wellen_next_transition(void);
 extern void wellen_prev_transition(void);
 extern void lxt2fst_abi_version(void);
@@ -127,9 +131,13 @@ static const void* const volatile _wellen_ffi_keepalive[] = {
     (const void*)&wellen_var_length,
     (const void*)&wellen_var_signal_ref,
     (const void*)&wellen_load_signal,
+    (const void*)&wellen_load_signals,
+    (const void*)&wellen_load_call_count,
     (const void*)&wellen_unload_signal,
     (const void*)&wellen_value_at,
     (const void*)&wellen_signal_changes,
+    (const void*)&wellen_signal_changes_size,
+    (const void*)&wellen_signal_changes_compact,
     (const void*)&wellen_next_transition,
     (const void*)&wellen_prev_transition,
     (const void*)&lxt2fst_abi_version,

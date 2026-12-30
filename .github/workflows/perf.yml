@@ -115,6 +115,21 @@ jobs:
           PERF_LABEL: fst-medium
           PERF_APPEND: build/perf/results.jsonl
 
+      # A session naming ten of medium.fst's signals, loaded the way the
+      # viewer loads a saved session (every signal asked for at once, one
+      # batched pass over the FST). Report only: no baseline gate yet.
+      - name: Session load benchmark (FST medium, 10 signals)
+        run: |
+          refs=$(seq -s, -f '{"ref":"%g"}' 0 9)
+          printf '{"sourceFilePath":"medium.fst","signals":[%s]}\n' "$refs" \
+            > build/perf/fixtures/medium.session.wavecrux
+          flutter test test/perf/session_load_bench.dart
+        env:
+          LD_LIBRARY_PATH: ${{ github.workspace }}/native/wellen_ffi/target/release
+          PERF_SESSION: build/perf/fixtures/medium.session.wavecrux
+          PERF_LABEL: session-fst-medium
+          PERF_APPEND: build/perf/session_results.jsonl
+
       - name: Engine benchmark — VCD large (40M, ~490 MB)
         run: flutter test test/perf/engine_bench.dart
         env:
@@ -162,6 +177,7 @@ jobs:
           path: |
             build/perf/results.jsonl
             build/perf/paint_results.jsonl
+            build/perf/session_results.jsonl
           if-no-files-found: warn
 
   scale:

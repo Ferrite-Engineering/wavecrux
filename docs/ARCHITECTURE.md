@@ -631,6 +631,19 @@ Three implementations:
 
 `SignalChange` (`lib/domain/models/signal_change.dart`) is a plain `(time, value)` value class.
 
+#### 6.3.1 Signal loading
+
+A set of signals loads together. `loadSignals` (an extension on `WaveformDataSource`, declared beside it) asks a `BatchSignalSource` for the whole set and otherwise calls `loadSignal` one ref at a time; session restore uses it for the rows and the Stage bindings of the session it opens.
+
+`WellenProvider` batches without the callers knowing. A `loadSignal` call joins a queue; the queue is dispatched as one batch on the next event (not microtask, so loads each started from their own zero-delay task, as Stage bindings start them, are already queued), and calls that arrive while a batch runs form the next batch. For each batch the worker isolate:
+
+1. calls `wellen_load_signals` once for every ref in the batch. For an FST that is one pass over the file's value-change blocks however many signals it carries; per signal, a pass cost about half a second on a 114 MB capture even for a signal with seven changes, because wellen copies the file's time table (55 million entries there) on every load. An invalid ref fails the native call with nothing loaded, so on failure the worker loads the refs one at a time and reports the bad one alone.
+2. for each ref, in its own message so a batch stops between native calls when it is cancelled, sizes the change list (`wellen_signal_changes_size`), has native code write it straight into buffers of exactly that size in the layout `CompactChanges` keeps (`wellen_signal_changes_compact`: times, an `n + 1` offsets array, the value text back to back), builds the `x` index, and unloads wellen's copy of the signal (the main isolate answers every query from its own). The buffers are `malloc`ed in the worker and never copied: the reply carries their addresses, and the main isolate, in the same process, adopts them as typed lists whose finalizers free them (it adopts them before deciding whether to keep them, so a discarded reply is still freed). Copying into the message, even through a `TransferableTypedData`, doubled a dense clock's footprint while it was in flight.
+
+`cancelPendingLoads()` stops every unfinished load (queued refs never reach the worker; a running batch stops before its next native call) and completes each with `SignalLoadCancelledException`; `openFile` and `close` call it, so a load never lands in the wrong file. Refs outside the native `u32` range are refused rather than truncated into another signal's ref. `wellen_load_call_count` counts the native load calls, for tests (`debugNativeLoadCallCount`).
+
+Before 2.1 each signal took its own pass, and the change list was fetched with growing buffers: `wellen_signal_changes` built one heap `String` per change and the caller doubled its buffers from 1024 entries, re-walking the whole signal each time (14 walks for a pixel clock with 6 million changes), and the allocator kept the freed memory resident: that one signal took the process from about 1.4 to 3.8 GB on macOS. On that 114 MB capture the ten signals of a Stage session went from 16.7 s and a 5.0 GB peak to about 1.7 s and 1.9 GB (`test/perf/session_load_bench.dart`, which runs only when `PERF_SESSION` names a session file). What remains of the peak is mostly wellen's: the file held in memory (`FST_IN_MEMORY_MAX_BYTES` in `native/wellen_ffi/src/lib.rs`), two copies of its time table, and the per-load copy. The web provider still loads one signal per call.
+
 ### 6.4 Riverpod Provider Hierarchy
 
 WaveCrux uses a three-kind container hierarchy: a root container for app-global state, one container per open tab for all file-specific state, and one container per pane for render statistics. Per-tab containers are what make multi-tab and split-pane work — a tab's container can be hosted by either pane without being rebuilt.

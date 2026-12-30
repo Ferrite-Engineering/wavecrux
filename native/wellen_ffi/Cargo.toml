@@ -17,6 +17,10 @@ wellen = "0.25"
 # parser does, with no second artefact per platform.
 lxt2fst = { path = "../lxt2fst" }
 
+[dev-dependencies]
+# Writes the synthetic FST the batch-load tests read (the patched copy below).
+fst-writer = "0.3"
+
 [patch.crates-io]
 # lxt2fst's FST writer is a vendored, patched fst-writer. `[patch]` applies only
 # at the root of a build, so this entry must mirror native/lxt2fst/Cargo.toml's.

@@ -66,6 +66,10 @@ class WellenFfi {
   late final _wellen_last_error = _wellen_last_errorPtr
       .asFunction<ffi.Pointer<ffi.Char> Function(ffi.Pointer<WellenHandle>)>();
 
+  /// Return the human-readable reason for the most recent failed wellen_open()
+  /// on the calling thread (empty string if the last open succeeded). Unlike
+  /// wellen_last_error(), this takes no handle — an open failure produces none.
+  /// The returned pointer is valid until the next wellen_open() on this thread.
   ffi.Pointer<ffi.Char> wellen_last_open_error() {
     return _wellen_last_open_error();
   }
@@ -479,6 +483,46 @@ class WellenFfi {
   late final _wellen_load_signal = _wellen_load_signalPtr
       .asFunction<int Function(ffi.Pointer<WellenHandle>, int)>();
 
+  /// Load the `count` signals at `signal_refs` in one call: one pass over an FST
+  /// file instead of one per signal. Duplicate and already-loaded refs are
+  /// skipped. Returns 0 on success, -1 on error (an invalid ref fails the whole
+  /// call and loads nothing; retry the refs one at a time to find it).
+  int wellen_load_signals(
+    ffi.Pointer<WellenHandle> handle,
+    ffi.Pointer<ffi.Uint32> signal_refs,
+    int count,
+  ) {
+    return _wellen_load_signals(handle, signal_refs, count);
+  }
+
+  late final _wellen_load_signalsPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Int32 Function(
+            ffi.Pointer<WellenHandle>,
+            ffi.Pointer<ffi.Uint32>,
+            ffi.Uint64,
+          )
+        >
+      >('wellen_load_signals');
+  late final _wellen_load_signals = _wellen_load_signalsPtr
+      .asFunction<
+        int Function(ffi.Pointer<WellenHandle>, ffi.Pointer<ffi.Uint32>, int)
+      >();
+
+  /// Number of load calls on this handle that reached wellen's loader (one per
+  /// wellen_load_signal / wellen_load_signals call with a signal left to load).
+  int wellen_load_call_count(ffi.Pointer<WellenHandle> handle) {
+    return _wellen_load_call_count(handle);
+  }
+
+  late final _wellen_load_call_countPtr =
+      _lookup<
+        ffi.NativeFunction<ffi.Uint64 Function(ffi.Pointer<WellenHandle>)>
+      >('wellen_load_call_count');
+  late final _wellen_load_call_count = _wellen_load_call_countPtr
+      .asFunction<int Function(ffi.Pointer<WellenHandle>)>();
+
   /// Unload a previously loaded signal to free memory.
   /// Returns 0 on success, -1 on error.
   int wellen_unload_signal(ffi.Pointer<WellenHandle> handle, int signal_ref) {
@@ -593,6 +637,112 @@ class WellenFfi {
           ffi.Pointer<ffi.Uint8>,
           int,
           ffi.Pointer<ffi.Uint32>,
+          int,
+        )
+      >();
+
+  /// Size the compact change list of a loaded signal: the number of changes
+  /// before `end_time` (*out_count) and the total bytes of their value text
+  /// (*out_value_bytes), the exact capacities wellen_signal_changes_compact
+  /// needs. Returns 0 on success, -1 if the signal is not loaded.
+  int wellen_signal_changes_size(
+    ffi.Pointer<WellenHandle> handle,
+    int signal_ref,
+    int end_time,
+    ffi.Pointer<ffi.Uint64> out_count,
+    ffi.Pointer<ffi.Uint64> out_value_bytes,
+  ) {
+    return _wellen_signal_changes_size(
+      handle,
+      signal_ref,
+      end_time,
+      out_count,
+      out_value_bytes,
+    );
+  }
+
+  late final _wellen_signal_changes_sizePtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Int32 Function(
+            ffi.Pointer<WellenHandle>,
+            ffi.Uint32,
+            ffi.Uint64,
+            ffi.Pointer<ffi.Uint64>,
+            ffi.Pointer<ffi.Uint64>,
+          )
+        >
+      >('wellen_signal_changes_size');
+  late final _wellen_signal_changes_size = _wellen_signal_changes_sizePtr
+      .asFunction<
+        int Function(
+          ffi.Pointer<WellenHandle>,
+          int,
+          int,
+          ffi.Pointer<ffi.Uint64>,
+          ffi.Pointer<ffi.Uint64>,
+        )
+      >();
+
+  /// Write a loaded signal's changes before `end_time` in the compact layout:
+  ///
+  /// out_times    — max_count uint64s, the tick of each change
+  /// out_offsets  — max_count + 1 uint32s; change i's text is
+  /// out_values[out_offsets[i] .. out_offsets[i + 1]], and the
+  /// last entry is the total byte count
+  /// out_values   — value_cap bytes of value text, back to back, unterminated
+  ///
+  /// The same changes and text as wellen_signal_changes over [0, end_time).
+  /// Returns the number of changes written, -1 if the signal is not loaded,
+  /// -2 if a buffer is too small (nothing written), -3 if the text exceeds
+  /// what a uint32 offset can address.
+  int wellen_signal_changes_compact(
+    ffi.Pointer<WellenHandle> handle,
+    int signal_ref,
+    int end_time,
+    ffi.Pointer<ffi.Uint64> out_times,
+    ffi.Pointer<ffi.Uint32> out_offsets,
+    ffi.Pointer<ffi.Uint8> out_values,
+    int max_count,
+    int value_cap,
+  ) {
+    return _wellen_signal_changes_compact(
+      handle,
+      signal_ref,
+      end_time,
+      out_times,
+      out_offsets,
+      out_values,
+      max_count,
+      value_cap,
+    );
+  }
+
+  late final _wellen_signal_changes_compactPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Int64 Function(
+            ffi.Pointer<WellenHandle>,
+            ffi.Uint32,
+            ffi.Uint64,
+            ffi.Pointer<ffi.Uint64>,
+            ffi.Pointer<ffi.Uint32>,
+            ffi.Pointer<ffi.Uint8>,
+            ffi.Uint64,
+            ffi.Uint64,
+          )
+        >
+      >('wellen_signal_changes_compact');
+  late final _wellen_signal_changes_compact = _wellen_signal_changes_compactPtr
+      .asFunction<
+        int Function(
+          ffi.Pointer<WellenHandle>,
+          int,
+          int,
+          ffi.Pointer<ffi.Uint64>,
+          ffi.Pointer<ffi.Uint32>,
+          ffi.Pointer<ffi.Uint8>,
+          int,
           int,
         )
       >();

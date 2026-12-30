@@ -35,6 +35,8 @@ import 'package:wavecrux/services/waveform/compact_changes.dart';
 import 'package:wavecrux/services/waveform/display_changes.dart';
 import 'package:wavecrux/services/waveform/wellen_isolate_orchestrator.dart';
 
+part 'wellen_provider_hierarchy.dart';
+
 // ── Public implementation ──────────────────────────────────────────────────────
 
 /// [WaveformDataSource] backed by the wellen Rust library via dart:ffi.
@@ -44,7 +46,8 @@ import 'package:wavecrux/services/waveform/wellen_isolate_orchestrator.dart';
 /// are copied back to the main isolate and cached locally, allowing the
 /// synchronous query methods ([valueAt] etc.) to run without crossing the
 /// isolate boundary at query time.
-class WellenProvider implements WaveformDataSource, CompactChangesSource {
+class WellenProvider
+    implements WaveformDataSource, CompactChangesSource, BatchSignalSource {
   WellenProvider({Duration? openTimeout, IsolateSpawner? spawner})
     : _openTimeoutOverride = openTimeout,
       _spawner = spawner ?? defaultIsolateSpawner(_wellenWorkerEntry);
@@ -112,6 +115,9 @@ class WellenProvider implements WaveformDataSource, CompactChangesSource {
 
   @override
   Future<void> openFile(String path) async {
+    // Loads queued against the previous file must not land in this one; a
+    // running batch stops before its next native call.
+    cancelPendingLoads();
     final orch = await _ensureOrchestrator();
     final timeout = _openTimeoutOverride ?? _sizeScaledTimeoutFor(path);
     final Map<String, dynamic> result;
@@ -180,44 +186,168 @@ class WellenProvider implements WaveformDataSource, CompactChangesSource {
 
   // ── Signal loading ─────────────────────────────────────────────────────────
 
+  /// Loads [signalRef]. Calls that arrive while a load is queued or running
+  /// join one batch: the worker loads the batch with a single native call
+  /// (one pass over an FST file), then hands each signal's change list back
+  /// in turn. A session's rows, Stage bindings and canvas lanes all ask at
+  /// once, so they load together without the callers knowing about batches.
   @override
-  Future<void> loadSignal(String signalRef) async {
+  Future<void> loadSignal(String signalRef) {
     final ref = int.tryParse(signalRef);
-    if (ref == null) throw ArgumentError('Invalid signalRef: "$signalRef"');
-    if (_loadedSignals.containsKey(ref)) return;
+    // Refs are native u32s: anything outside that range would be truncated
+    // on the way in and load a different signal under this ref's name.
+    if (ref == null || ref < 0 || ref > _maxSignalRef) {
+      return Future.error(ArgumentError('Invalid signalRef: "$signalRef"'));
+    }
+    if (_loadedSignals.containsKey(ref)) return Future<void>.value();
 
     // No file open yet — fail fast rather than spinning the worker up for a
-    // request the worker will reject anyway. Matches the pre-refactor
-    // behavior where _workerPort was still null at this point.
+    // request the worker will reject anyway.
     final orch = _orchestrator;
     if (orch == null || !orch.isRunning) {
-      throw StateError(
-        'WellenProvider.loadSignal called before openFile (no file is open)',
+      return Future.error(
+        StateError(
+          'WellenProvider.loadSignal called before openFile (no file is open)',
+        ),
       );
     }
-    final result = await orch.send({'op': 'loadSignal', 'ref': ref});
-    if (!(result['ok'] as bool)) {
-      throw Exception(
-        result['error'] as String? ?? 'Failed to load signal $signalRef',
-      );
+    final pending = _queuedLoads[ref] ?? _runningLoads[ref];
+    if (pending != null) return pending.future;
+    final completer = Completer<void>();
+    _queuedLoads[ref] = completer;
+    _scheduleBatch();
+    return completer.future;
+  }
+
+  /// Loads every ref in [signalRefs] together (see [loadSignal]). Every ref
+  /// is attempted; the future completes with the first failure once all have
+  /// settled, or normally.
+  @override
+  Future<void> loadSignals(Iterable<String> signalRefs) async {
+    final loads = [
+      for (final r in signalRefs)
+        loadSignal(r).then<(Object, StackTrace)?>(
+          (_) => null,
+          onError: (Object e, StackTrace st) => (e, st),
+        ),
+    ];
+    for (final failure in await Future.wait(loads)) {
+      if (failure != null) Error.throwWithStackTrace(failure.$1, failure.$2);
     }
-    // Worker hands back three flat typed arrays in a fixed envelope. The
-    // legacy `result['changes']` payload (List<SignalChange>) is still
-    // accepted as a fallback so the injectLoadedSignal testing helper can
-    // round-trip through this code path without a worker.
-    final times = result['times'];
-    if (times is Uint64List) {
-      _loadedSignals[ref] = CompactChanges(
-        times: times,
-        valueOffsets: result['valueOffsets'] as Uint32List,
-        valueBuf: result['valueBuf'] as Uint8List,
-        xChangeIndex: result['xChangeIndex'] as Uint32List?,
-      );
-    } else {
-      _loadedSignals[ref] = buildCompactFromList(
-        (result['changes'] as List).cast<SignalChange>(),
-      );
+  }
+
+  /// Stops every load not yet finished: queued refs never reach the worker,
+  /// and a running batch stops before its next native call (the signals it
+  /// already handed back stay loaded). Each stopped load's future completes
+  /// with a [SignalLoadCancelledException].
+  void cancelPendingLoads() {
+    _loadGeneration++;
+    final stopped = [..._queuedLoads.values, ..._runningLoads.values];
+    _queuedLoads.clear();
+    _runningLoads.clear();
+    for (final c in stopped) {
+      if (!c.isCompleted) c.completeError(const SignalLoadCancelledException());
     }
+  }
+
+  static const _maxSignalRef = 0xFFFFFFFF;
+
+  /// Refs waiting for the next batch, and the refs of the batch running now.
+  final _queuedLoads = <int, Completer<void>>{};
+  final _runningLoads = <int, Completer<void>>{};
+  bool _batchScheduled = false;
+  bool _batchRunning = false;
+
+  /// Bumped by [cancelPendingLoads] (and so by open and close): a batch that
+  /// sees a different value stops before its next native call.
+  int _loadGeneration = 0;
+
+  void _scheduleBatch() {
+    if (_batchScheduled || _batchRunning) return;
+    _batchScheduled = true;
+    // An event, not a microtask: callers that each start their load from
+    // their own zero-delay task (Stage bindings do) are already queued ahead
+    // of this one, so they join the same batch.
+    Timer.run(() => unawaited(_runBatches()));
+  }
+
+  Future<void> _runBatches() async {
+    _batchScheduled = false;
+    _batchRunning = true;
+    try {
+      while (_queuedLoads.isNotEmpty) {
+        await _runOneBatch();
+      }
+    } finally {
+      _batchRunning = false;
+    }
+  }
+
+  Future<void> _runOneBatch() async {
+    final generation = _loadGeneration;
+    final batch = Map.of(_queuedLoads);
+    _queuedLoads.clear();
+    _runningLoads.addAll(batch);
+    bool stillCurrent() => generation == _loadGeneration;
+    void fail(int ref, Object error) {
+      final c = _runningLoads.remove(ref);
+      if (c != null && !c.isCompleted) c.completeError(error);
+    }
+
+    final refs = batch.keys.toList();
+    final orch = _orchestrator;
+    try {
+      if (orch == null || !orch.isRunning) {
+        throw StateError('WellenProvider: the file was closed during a load');
+      }
+      final loaded = await orch.send({'op': 'loadSignals', 'refs': refs});
+      if (!stillCurrent()) return;
+      if (!(loaded['ok'] as bool)) {
+        throw Exception(loaded['error'] as String? ?? 'Failed to load signals');
+      }
+      final errors = (loaded['errors'] as Map).cast<int, String>();
+      for (final ref in refs) {
+        if (!stillCurrent()) return;
+        final error = errors[ref];
+        if (error != null) {
+          fail(ref, Exception(error));
+          continue;
+        }
+        final fetched = await orch.send({'op': 'fetchSignal', 'ref': ref});
+        // Adopt the worker's buffers first: a reply that a cancelled batch
+        // drops is then freed by the typed lists' finalizers.
+        final store = fetched['ok'] == true
+            ? _compactFromNative(fetched)
+            : null;
+        if (!stillCurrent()) return;
+        if (store == null) {
+          fail(
+            ref,
+            Exception(
+              fetched['error'] as String? ?? 'Failed to load signal $ref',
+            ),
+          );
+          continue;
+        }
+        _loadedSignals[ref] = store;
+        _runningLoads.remove(ref)?.complete();
+      }
+    } on Object catch (e) {
+      if (!stillCurrent()) return;
+      for (final ref in refs) {
+        fail(ref, e);
+      }
+    }
+  }
+
+  /// Native signal loads that reached wellen on the worker's handle (for an
+  /// FST, one pass over the file each). For tests and diagnostics.
+  @visibleForTesting
+  Future<int> debugNativeLoadCallCount() async {
+    final orch = _orchestrator;
+    if (orch == null || !orch.isRunning) return 0;
+    final result = await orch.send({'op': 'loadCallCount'});
+    return result['count'] as int? ?? 0;
   }
 
   @override
@@ -405,6 +535,7 @@ class WellenProvider implements WaveformDataSource, CompactChangesSource {
   }
 
   void _resetCachedState() {
+    cancelPendingLoads();
     _rootScopes = const [];
     _allVariables = const [];
     _loadedSignals.clear();
@@ -513,28 +644,42 @@ void _wellenWorkerEntry(SendPort mainPort) {
             'fileFormat': fileFormat,
           });
 
-        case 'loadSignal':
+        case 'loadSignals':
+          // One native call for the whole batch: one pass over an FST.
           final h = handle;
           if (h == null || h.address == 0) {
             mainPort.send({'id': id, 'ok': false, 'error': 'No file open'});
             break;
           }
-          final signalRef = msg['ref'] as int;
-          final rc = wffi.wellen_load_signal(h, signalRef);
-          if (rc != 0) {
-            final errMsg =
-                _readCString(wffi.wellen_last_error(h)) ?? 'load failed';
-            mainPort.send({'id': id, 'ok': false, 'error': errMsg});
-            break;
-          }
-          final payload = _fetchAllChanges(wffi, h, signalRef, currentEndTime);
+          final refs = (msg['refs'] as List).cast<int>();
           mainPort.send({
             'id': id,
             'ok': true,
-            'times': payload.times,
-            'valueOffsets': payload.valueOffsets,
-            'valueBuf': payload.valueBuf,
-            'xChangeIndex': payload.xChangeIndex,
+            'errors': _loadSignals(wffi, h, refs),
+          });
+
+        case 'fetchSignal':
+          final h = handle;
+          if (h == null || h.address == 0) {
+            mainPort.send({'id': id, 'ok': false, 'error': 'No file open'});
+            break;
+          }
+          final ref = msg['ref'] as int;
+          final payload = _fetchCompactChanges(wffi, h, ref, currentEndTime);
+          // The main isolate answers every query from its own copy, so the
+          // native one is dead weight from here on (70 MB for a session
+          // with a few dense clocks). Asking for the signal again loads it
+          // again.
+          wffi.wellen_unload_signal(h, ref);
+          mainPort.send({'id': id, 'ok': true, ...payload});
+
+        case 'loadCallCount':
+          final h = handle;
+          mainPort.send({
+            'id': id,
+            'count': h == null || h.address == 0
+                ? 0
+                : wffi.wellen_load_call_count(h),
           });
 
         case 'unloadSignal':
@@ -593,190 +738,54 @@ void _wellenWorkerEntry(SendPort mainPort) {
 /// with the LXT/LXT2 converter, whose C ABI ships in the same library.
 ffi.DynamicLibrary _openNativeLibrary() => openWellenFfiLibrary();
 
-// ── Hierarchy construction (worker) ──────────────────────────────────────────
-
-List<Scope> _buildRootScopes(
-  WellenFfi wffi,
-  ffi.Pointer<WellenHandle> handle,
-) {
-  final totalScopes = wffi.wellen_num_scopes(handle);
-  final totalVars = wffi.wellen_num_vars(handle);
-
-  // Variables declared outside any scope (yosys-smtbmc writes `smt_step` and
-  // `smt_clock` before its first `$scope`) sit in one unnamed root scope,
-  // ahead of the named ones; a file with no scopes at all shows only it.
-  final rootLevel = _buildRootLevelVarScope(wffi, handle, totalVars);
-  if (totalScopes == 0) return rootLevel;
-
-  final named = using((arena) {
-    // One pair of worst-case index buffers shared across the entire walk.
-    // Allocating these per scope is quadratic in design size: a gate-level
-    // netlist with 142k scopes / 1.3M vars would otherwise calloc (and zero)
-    // a totalVars-sized buffer 142k times — ~6.4 s of pure allocator traffic
-    // for a file wellen itself parses in under 200 ms. Sharing is safe
-    // because every fill is copied into a Dart list before the walk recurses.
-    final scopeBuf = arena<ffi.Uint64>(totalScopes);
-    final varBuf = arena<ffi.Uint64>(totalVars == 0 ? 1 : totalVars);
-    final count = wffi.wellen_root_scopes(handle, scopeBuf, totalScopes);
-    if (count <= 0) return const <Scope>[];
-    // Copy the root indices out before recursing — _buildScope reuses
-    // scopeBuf for its own child queries.
-    final rootIndices = List<int>.generate(count, (i) => scopeBuf[i]);
-    return [
-      for (final idx in rootIndices)
-        _buildScope(
-          wffi,
-          handle,
-          idx,
-          '',
-          scopeBuf,
-          totalScopes,
-          varBuf,
-          totalVars,
-        ),
-    ];
-  });
-  return [...rootLevel, ...named];
-}
-
-/// Variables declared at the top level with no enclosing scope, as one
-/// unnamed root scope (empty when there are none).
-List<Scope> _buildRootLevelVarScope(
-  WellenFfi wffi,
-  ffi.Pointer<WellenHandle> handle,
-  int totalVars,
-) {
-  if (totalVars == 0) return const [];
-  return using((arena) {
-    final buf = arena<ffi.Uint64>(totalVars);
-    final count = wffi.wellen_root_vars(handle, buf, totalVars);
-    if (count <= 0) return const <Scope>[];
-    final vars = List.generate(
-      count,
-      (i) => _buildVariable(wffi, handle, buf[i], ''),
-    );
-    return [
-      Scope(name: '', type: ScopeType.module, path: '', variables: vars),
-    ];
-  });
-}
-
-/// Builds one [Scope] subtree. [scopeBuf] / [varBuf] are the walk-wide
-/// scratch index buffers allocated once in [_buildRootScopes] — each fill
-/// below is copied into a Dart list before recursing, so reuse is safe.
-Scope _buildScope(
-  WellenFfi wffi,
-  ffi.Pointer<WellenHandle> handle,
-  int idx,
-  String parentPath,
-  ffi.Pointer<ffi.Uint64> scopeBuf,
-  int totalScopes,
-  ffi.Pointer<ffi.Uint64> varBuf,
-  int totalVars,
-) {
-  final namePtr = wffi.wellen_scope_name(handle, idx);
-  final name = namePtr.address != 0
-      ? namePtr.cast<Utf8>().toDartString()
-      : '<scope$idx>';
-  final scopeTypeInt = wffi.wellen_scope_type(handle, idx);
-  final path = parentPath.isEmpty ? name : '$parentPath.$name';
-
-  final scopeCount = wffi.wellen_scope_child_scopes(
-    handle,
-    idx,
-    scopeBuf,
-    totalScopes,
-  );
-  final childScopeIndices = scopeCount <= 0
-      ? const <int>[]
-      : List<int>.generate(scopeCount, (i) => scopeBuf[i]);
-
-  final varCount = totalVars == 0
-      ? 0
-      : wffi.wellen_scope_child_vars(handle, idx, varBuf, totalVars);
-  final childVarIndices = varCount <= 0
-      ? const <int>[]
-      : List<int>.generate(varCount, (i) => varBuf[i]);
-
-  return Scope(
-    name: name,
-    type: _toScopeType(scopeTypeInt),
-    path: path,
-    childScopes: [
-      for (final ci in childScopeIndices)
-        _buildScope(
-          wffi,
-          handle,
-          ci,
-          path,
-          scopeBuf,
-          totalScopes,
-          varBuf,
-          totalVars,
-        ),
-    ],
-    variables: [
-      for (final vi in childVarIndices) _buildVariable(wffi, handle, vi, path),
-    ],
-  );
-}
-
-Variable _buildVariable(
-  WellenFfi wffi,
-  ffi.Pointer<WellenHandle> handle,
-  int idx,
-  String scopePath,
-) {
-  final namePtr = wffi.wellen_var_name(handle, idx);
-  final name = namePtr.address != 0
-      ? namePtr.cast<Utf8>().toDartString()
-      : '<var$idx>';
-  final varTypeInt = wffi.wellen_var_type(handle, idx);
-  final dirInt = wffi.wellen_var_direction(handle, idx);
-  final length = wffi.wellen_var_length(handle, idx);
-  final signalRef = wffi.wellen_var_signal_ref(handle, idx);
-
-  return Variable(
-    name: name,
-    varType: _toVarType(varTypeInt),
-    direction: _toVarDirection(dirInt),
-    // Signal refs from wellen are opaque u32 values; stringify for the interface.
-    signalRef: signalRef.toString(),
-    scopePath: scopePath,
-    bitWidth: length > 0 ? length : null,
-  );
-}
-
 // ── Signal data fetching (worker) ─────────────────────────────────────────────
 
-/// Three flat typed arrays describing a signal's change list, plus the index
-/// of its changes that carry an unknown bit. Built in the worker isolate,
-/// copied over [SendPort], and wrapped in [CompactChanges] on the main
-/// isolate. Building the `x` index here keeps that O(bytes) scan off the UI
-/// isolate; see [CompactChanges.xChangeIndex].
-class CompactChangesPayload {
-  CompactChangesPayload({
-    required this.times,
-    required this.valueOffsets,
-    required this.valueBuf,
-    required this.xChangeIndex,
+/// Loads [refs] with one native call and returns the refs that failed, with
+/// wellen's reason. An invalid ref fails the whole native call with nothing
+/// loaded, so on failure the refs are loaded one at a time to find the bad
+/// one and still load the rest.
+Map<int, String> _loadSignals(
+  WellenFfi wffi,
+  ffi.Pointer<WellenHandle> handle,
+  List<int> refs,
+) {
+  final rc = using((arena) {
+    final buf = arena<ffi.Uint32>(refs.isEmpty ? 1 : refs.length);
+    for (var i = 0; i < refs.length; i++) {
+      buf[i] = refs[i];
+    }
+    return wffi.wellen_load_signals(handle, buf, refs.length);
   });
-  final Uint64List times;
-  final Uint32List valueOffsets;
-  final Uint8List valueBuf;
-  final Uint32List xChangeIndex;
+  if (rc == 0) return const {};
+  final errors = <int, String>{};
+  for (final ref in refs) {
+    if (wffi.wellen_load_signal(handle, ref) != 0) {
+      errors[ref] =
+          _readCString(wffi.wellen_last_error(handle)) ?? 'load failed';
+    }
+  }
+  return errors;
 }
 
-/// Fetches all value changes for [signalRef] by calling [wellen_signal_changes]
-/// with growing buffers until the output fits. Returns the change-list in
-/// the compact typed-array layout expected by [CompactChanges].
+/// Reads a loaded signal's change list in the compact layout [CompactChanges]
+/// keeps, ready to send to the main isolate.
 ///
-/// The wellen FFI emits values back-to-back into a byte buffer with a null
-/// terminator per entry, and an offsets array pointing at each value's start.
-/// The compact layout drops the null terminators and stores an `n+1`-long
-/// offsets array (sentinel = total bytes), making valueAt(idx) a simple
-/// range read against the buffer.
-CompactChangesPayload _fetchAllChanges(
+/// The native side sizes the list first ([WellenFfi.wellen_signal_changes_size])
+/// and then writes it straight into buffers of exactly that size
+/// ([WellenFfi.wellen_signal_changes_compact]): times, an `n + 1` offsets
+/// array whose last entry is the byte total, and the value text back to back.
+/// One walk to size and one to write, however dense the signal.
+///
+/// The buffers are `malloc`ed and never copied: the reply carries their
+/// addresses, and [_compactFromNative] on the main isolate (the same process)
+/// adopts them as typed lists that free themselves when collected. A copy
+/// into the message, even a [TransferableTypedData], would double a dense
+/// clock's footprint while it is in flight. The `x` index is built here so
+/// that scan stays off the UI isolate ([CompactChanges.xChangeIndex]).
+///
+/// Throws a [StateError] when the signal is not loaded on [handle], with the
+/// buffers freed.
+Map<String, Object> _fetchCompactChanges(
   WellenFfi wffi,
   ffi.Pointer<WellenHandle> handle,
   int signalRef,
@@ -784,91 +793,84 @@ CompactChangesPayload _fetchAllChanges(
 ) {
   // Use endTime + 1 so we include any change at exactly endTime.
   final queryEnd = endTime == 0 ? 1 : endTime + 1;
-
-  var maxCount = 1024;
-  var valueBufLen = maxCount * 20; // ~20 bytes per value string is generous
-
-  while (true) {
-    final result = using<CompactChangesPayload?>((arena) {
-      final timesBuf = arena<ffi.Uint64>(maxCount);
-      final valueBuf = arena<ffi.Uint8>(valueBufLen);
-      final offsetsBuf = arena<ffi.Uint32>(maxCount);
-
-      final count = wffi.wellen_signal_changes(
-        handle,
-        signalRef,
-        0,
-        queryEnd,
-        timesBuf,
-        valueBuf,
-        valueBufLen,
-        offsetsBuf,
-        maxCount,
+  final (count, bytes) = using((arena) {
+    final countOut = arena<ffi.Uint64>();
+    final bytesOut = arena<ffi.Uint64>();
+    final sized = wffi.wellen_signal_changes_size(
+      handle,
+      signalRef,
+      queryEnd,
+      countOut,
+      bytesOut,
+    );
+    if (sized != 0) throw StateError('Signal $signalRef is not loaded');
+    return (countOut.value, bytesOut.value);
+  });
+  final times = malloc<ffi.Uint64>(count == 0 ? 1 : count);
+  final offsets = malloc<ffi.Uint32>(count + 1);
+  final values = malloc<ffi.Uint8>(bytes == 0 ? 1 : bytes);
+  try {
+    final written = wffi.wellen_signal_changes_compact(
+      handle,
+      signalRef,
+      queryEnd,
+      times,
+      offsets,
+      values,
+      count,
+      bytes,
+    );
+    if (written != count) {
+      throw StateError(
+        'Reading signal $signalRef failed ($written of $count changes)',
       );
-
-      if (count == -2) return null; // Buffers too small — retry.
-      if (count <= 0) {
-        return CompactChangesPayload(
-          times: Uint64List(0),
-          valueOffsets: Uint32List(1),
-          valueBuf: Uint8List(0),
-          xChangeIndex: Uint32List(0),
-        );
-      }
-
-      // Bulk-copy the times from the native buffer to a Dart-owned
-      // Uint64List. asTypedList() returns a view; the explicit Uint64List
-      // copy is necessary because the native arena is freed by `using`.
-      final timesView = timesBuf.cast<ffi.Uint64>().asTypedList(count);
-      final times = Uint64List(count)..setRange(0, count, timesView);
-
-      // Walk the native offsets + value buffer to (a) compute per-entry
-      // lengths (using the null-terminator), and (b) build a compact
-      // sentinel-terminated offsets array. The null terminators are
-      // dropped from the compact payload.
-      final nativeOffsets = offsetsBuf.cast<ffi.Uint32>().asTypedList(count);
-      final nativeValueBuf = valueBuf.cast<ffi.Uint8>().asTypedList(
-        valueBufLen,
-      );
-      final lengths = Uint32List(count);
-      var totalBytes = 0;
-      for (var i = 0; i < count; i++) {
-        final start = nativeOffsets[i];
-        var p = start;
-        while (p < valueBufLen && nativeValueBuf[p] != 0) {
-          p++;
-        }
-        lengths[i] = p - start;
-        totalBytes += p - start;
-      }
-
-      final compactOffsets = Uint32List(count + 1);
-      final compactValueBuf = Uint8List(totalBytes);
-      var dst = 0;
-      for (var i = 0; i < count; i++) {
-        compactOffsets[i] = dst;
-        final start = nativeOffsets[i];
-        final len = lengths[i];
-        if (len > 0) {
-          compactValueBuf.setRange(dst, dst + len, nativeValueBuf, start);
-        }
-        dst += len;
-      }
-      compactOffsets[count] = dst;
-
-      return CompactChangesPayload(
-        times: times,
-        valueOffsets: compactOffsets,
-        valueBuf: compactValueBuf,
-        xChangeIndex: buildXChangeIndex(compactOffsets, compactValueBuf),
-      );
-    });
-
-    if (result != null) return result;
-    // Double both buffers and retry.
-    maxCount *= 2;
-    valueBufLen *= 2;
+    }
+    final xIndex = buildXChangeIndex(
+      offsets.asTypedList(count + 1),
+      values.asTypedList(bytes),
+    );
+    return {
+      'count': count,
+      'bytes': bytes,
+      'times': times.address,
+      'valueOffsets': offsets.address,
+      'valueBuf': values.address,
+      'xChangeIndex': xIndex,
+    };
+  } on Object {
+    malloc
+      ..free(times)
+      ..free(offsets)
+      ..free(values);
+    rethrow;
   }
+}
+
+/// The main-isolate side of [_fetchCompactChanges]: adopts the worker's
+/// buffers (no copy) as typed lists that `free` them once collected. Called
+/// as soon as the reply arrives, before anything can discard it, so a reply
+/// nobody wants is still freed.
+CompactChanges _compactFromNative(Map<String, dynamic> result) {
+  final count = result['count'] as int;
+  final bytes = result['bytes'] as int;
+  final free = malloc.nativeFree;
+  final times = ffi.Pointer<ffi.Uint64>.fromAddress(result['times'] as int);
+  final values = ffi.Pointer<ffi.Uint8>.fromAddress(result['valueBuf'] as int);
+  // An empty array has nothing to adopt: free its one-element placeholder.
+  if (count == 0) malloc.free(times);
+  if (bytes == 0) malloc.free(values);
+  return CompactChanges(
+    times: count == 0
+        ? Uint64List(0)
+        : times.asTypedList(count, finalizer: free),
+    valueOffsets: ffi.Pointer<ffi.Uint32>.fromAddress(
+      result['valueOffsets'] as int,
+    ).asTypedList(count + 1, finalizer: free),
+    valueBuf: bytes == 0
+        ? Uint8List(0)
+        : values.asTypedList(bytes, finalizer: free),
+    xChangeIndex: result['xChangeIndex'] as Uint32List,
+  );
 }
 
 String _formatIntToString(int fmt) => switch (fmt) {
@@ -876,120 +878,4 @@ String _formatIntToString(int fmt) => switch (fmt) {
   WELLEN_FORMAT_FST => 'FST',
   WELLEN_FORMAT_GHW => 'GHW',
   _ => 'Unknown',
-};
-
-// ── Metadata helpers (worker) ─────────────────────────────────────────────────
-
-Timescale? _readTimescale(
-  WellenFfi wffi,
-  ffi.Pointer<WellenHandle> handle,
-) {
-  return using((arena) {
-    final factorPtr = arena<ffi.Uint32>();
-    final expPtr = arena<ffi.Int32>();
-    final present = wffi.wellen_get_timescale(handle, factorPtr, expPtr);
-    if (present == 0) return null;
-    return Timescale(
-      factor: factorPtr.value,
-      unit: _expToTimescaleUnit(expPtr.value),
-    );
-  });
-}
-
-String? _readCString(ffi.Pointer<ffi.Char> ptr) {
-  if (ptr.address == 0) return null;
-  final s = ptr.cast<Utf8>().toDartString();
-  return s.isEmpty ? null : s;
-}
-
-// ── Enum converters (worker) ──────────────────────────────────────────────────
-
-ScopeType _toScopeType(int v) => switch (v) {
-  WELLEN_SCOPE_MODULE => ScopeType.module,
-  WELLEN_SCOPE_TASK => ScopeType.task,
-  WELLEN_SCOPE_FUNCTION => ScopeType.function,
-  WELLEN_SCOPE_BEGIN => ScopeType.begin,
-  WELLEN_SCOPE_FORK => ScopeType.fork,
-  WELLEN_SCOPE_GENERATE => ScopeType.generate,
-  WELLEN_SCOPE_STRUCT => ScopeType.struct,
-  WELLEN_SCOPE_UNION => ScopeType.union,
-  WELLEN_SCOPE_CLASS => ScopeType.svClass,
-  WELLEN_SCOPE_INTERFACE => ScopeType.svInterface,
-  WELLEN_SCOPE_PACKAGE => ScopeType.svPackage,
-  WELLEN_SCOPE_PROGRAM => ScopeType.svProgram,
-  WELLEN_SCOPE_VHDL_ARCH => ScopeType.vhdlArchitecture,
-  WELLEN_SCOPE_VHDL_PROC => ScopeType.vhdlProcedure,
-  WELLEN_SCOPE_VHDL_FUNC => ScopeType.vhdlFunction,
-  WELLEN_SCOPE_VHDL_RECORD => ScopeType.vhdlRecord,
-  WELLEN_SCOPE_VHDL_PROCESS => ScopeType.vhdlProcess,
-  WELLEN_SCOPE_VHDL_BLOCK => ScopeType.vhdlBlock,
-  WELLEN_SCOPE_VHDL_FOR_GEN => ScopeType.vhdlForGenerate,
-  WELLEN_SCOPE_VHDL_IF_GEN => ScopeType.vhdlIfGenerate,
-  WELLEN_SCOPE_VHDL_GEN => ScopeType.vhdlGenerate,
-  WELLEN_SCOPE_VHDL_PKG => ScopeType.vhdlPackage,
-  WELLEN_SCOPE_GHW_GENERIC => ScopeType.ghwGeneric,
-  WELLEN_SCOPE_VHDL_ARRAY => ScopeType.vhdlArray,
-  _ => ScopeType.module,
-};
-
-VarType _toVarType(int v) => switch (v) {
-  WELLEN_VAR_EVENT => VarType.event,
-  WELLEN_VAR_INTEGER => VarType.integer,
-  WELLEN_VAR_PARAMETER => VarType.parameter,
-  WELLEN_VAR_REAL => VarType.real,
-  WELLEN_VAR_REG => VarType.reg,
-  WELLEN_VAR_SUPPLY0 => VarType.supply0,
-  WELLEN_VAR_SUPPLY1 => VarType.supply1,
-  WELLEN_VAR_TIME => VarType.time,
-  WELLEN_VAR_TRI => VarType.tri,
-  WELLEN_VAR_TRIAND => VarType.triAnd,
-  WELLEN_VAR_TRIOR => VarType.triOr,
-  WELLEN_VAR_TRIREG => VarType.triReg,
-  WELLEN_VAR_TRI0 => VarType.tri0,
-  WELLEN_VAR_TRI1 => VarType.tri1,
-  WELLEN_VAR_WAND => VarType.wAnd,
-  WELLEN_VAR_WIRE => VarType.wire,
-  WELLEN_VAR_WOR => VarType.wOr,
-  WELLEN_VAR_STRING => VarType.string,
-  WELLEN_VAR_PORT => VarType.port,
-  WELLEN_VAR_SPARSE_ARRAY => VarType.sparseArray,
-  WELLEN_VAR_REAL_TIME => VarType.realTime,
-  WELLEN_VAR_BIT => VarType.bit,
-  WELLEN_VAR_LOGIC => VarType.logic,
-  WELLEN_VAR_INT => VarType.svInt,
-  WELLEN_VAR_SHORT_INT => VarType.svShortInt,
-  WELLEN_VAR_LONG_INT => VarType.svLongInt,
-  WELLEN_VAR_BYTE => VarType.svByte,
-  WELLEN_VAR_ENUM => VarType.svEnum,
-  WELLEN_VAR_SHORT_REAL => VarType.svShortReal,
-  WELLEN_VAR_BOOLEAN => VarType.boolean,
-  WELLEN_VAR_BIT_VECTOR => VarType.bitVector,
-  WELLEN_VAR_STD_LOGIC => VarType.stdLogic,
-  WELLEN_VAR_STD_LOGIC_VEC => VarType.stdLogicVector,
-  WELLEN_VAR_STD_ULOGIC => VarType.stdULogic,
-  WELLEN_VAR_STD_ULOGIC_VEC => VarType.stdULogicVector,
-  WELLEN_VAR_REAL_PARAMETER => VarType.realParameter,
-  WELLEN_VAR_EVENT_PARAMETER => VarType.eventParameter,
-  _ => VarType.wire,
-};
-
-VarDirection _toVarDirection(int v) => switch (v) {
-  WELLEN_DIR_UNKNOWN => VarDirection.unknown,
-  WELLEN_DIR_IMPLICIT => VarDirection.implicit,
-  WELLEN_DIR_INPUT => VarDirection.input,
-  WELLEN_DIR_OUTPUT => VarDirection.output,
-  WELLEN_DIR_INOUT => VarDirection.inout,
-  WELLEN_DIR_BUFFER => VarDirection.buffer,
-  WELLEN_DIR_LINKAGE => VarDirection.linkage,
-  _ => VarDirection.unknown,
-};
-
-TimescaleUnit _expToTimescaleUnit(int exp) => switch (exp) {
-  -15 => TimescaleUnit.femtoSeconds,
-  -12 => TimescaleUnit.picoSeconds,
-  -9 => TimescaleUnit.nanoSeconds,
-  -6 => TimescaleUnit.microSeconds,
-  -3 => TimescaleUnit.milliSeconds,
-  0 => TimescaleUnit.seconds,
-  _ => TimescaleUnit.unknown,
 };
