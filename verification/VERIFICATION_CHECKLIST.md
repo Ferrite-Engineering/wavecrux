@@ -1098,7 +1098,7 @@ Picking a preset must repaint EVERY surface, not just the preset card outline. T
 - [ ] Web file picker accepts `.vcd`, `.fst`, `.ghw` (not just `.vcd`) — `[Coverage: AUTOMATED]` (`test/services/waveform/web_file_loader_test.dart`)
 - [ ] `WebFileLoader.fileSizeWarningThresholdBytes` raised to 100 MB (was 50 MB) — `[Coverage: AUTOMATED]` (same file)
 - [ ] `WellenWasmProvider` stub semantics on non-web hosts — `[Coverage: AUTOMATED]` (`test/services/waveform/wellen_wasm_provider_stub_test.dart`)
-- [ ] `wellen_wasm` Rust unit tests pass: format detection by extension, magic bytes, timescale-unit-exp mapping, ABI version constant — `[Coverage: AUTOMATED]` (`cargo test` in `native/wellen_wasm/`; runs in CI `wasm` job)
+- [ ] `wellen_wasm` Rust unit tests pass: format detection by content (wellen `detect_file_format`) with extension fallback, content winning over a misleading extension, timescale-unit-exp mapping, ABI version constant — `[Coverage: AUTOMATED]` (`cargo test` in `native/wellen_wasm/`; runs in CI `wasm` job)
 - [ ] Open VCD on web → uses `WellenWasmProvider` (the only web backend) — `[Coverage: MANUAL]`
 - [ ] Open FST on web → opens successfully (new capability) — `[Coverage: MANUAL]`
 - [ ] Open GHW on web → opens successfully (new capability) — `[Coverage: MANUAL]`

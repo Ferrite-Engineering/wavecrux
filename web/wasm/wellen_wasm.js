@@ -63,8 +63,9 @@ export class WellenWasm {
     /**
      * Open a waveform from a byte buffer.
      *
-     * `filename` is the user-visible filename (used for extension-based
-     * format detection); the file contents come from `bytes`. Returns a
+     * `filename` is the user-visible filename (used for format detection
+     * only when the contents are not recognised); the file contents come
+     * from `bytes`. Returns a
      * `WellenWasm` handle that must be `.free()`d by the JS caller.
      * @param {string} filename
      * @param {Uint8Array} bytes

@@ -702,6 +702,7 @@ mod tests {
     // Fixtures made by the tools that own each format (see test/fixtures).
     const VCD_BYTES: &[u8] = include_bytes!("../../../test/fixtures/vcd/scalar_basics.vcd");
     const FST_BYTES: &[u8] = include_bytes!("../../../test/fixtures/fst/scalar_basics.fst");
+    const GHW_BYTES: &[u8] = include_bytes!("../../../test/fixtures/ghw/vhdl_types.ghw");
 
     #[test]
     fn detect_format_by_content() {
@@ -725,6 +726,12 @@ mod tests {
         let garbage = b"\xab\xcd\xef\x12\x34\x56\x78\x9a";
         assert_eq!(resolve_format("dump.ghw", garbage), FORMAT_GHW);
         assert_eq!(resolve_format("dump.bin", garbage), FORMAT_UNKNOWN);
+    }
+
+    #[test]
+    fn ghw_is_recognised_by_content() {
+        assert_eq!(resolve_format("dump.vcd", GHW_BYTES), FORMAT_GHW);
+        assert_eq!(resolve_format("dump.dat", GHW_BYTES), FORMAT_GHW);
     }
 
     #[test]

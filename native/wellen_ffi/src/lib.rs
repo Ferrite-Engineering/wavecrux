@@ -1922,9 +1922,12 @@ mod fst_in_memory {
         assert!(!h.is_null(), "an FST named .vcd opens");
         assert_eq!(wellen_file_format(h), FORMAT_FST);
         let held = std::fs::metadata(FIXTURE).unwrap().len();
-        assert!(
-            wellen_memory_usage_bytes(h) >= held,
-            "the FST named .vcd is held in memory"
+        // The field itself, not the usage estimate: the estimate of this
+        // small fixture (~590 bytes) exceeds `held` even with nothing held.
+        assert_eq!(
+            unsafe { (*h).in_memory_bytes },
+            held,
+            "the FST named .vcd takes the in-memory read"
         );
         wellen_close(h);
         let _ = std::fs::remove_file(&dst);
