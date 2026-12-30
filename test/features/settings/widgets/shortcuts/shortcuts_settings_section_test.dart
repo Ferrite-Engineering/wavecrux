@@ -3,6 +3,7 @@
 
 import 'dart:io';
 
+import 'package:crux_ide_layout/crux_ide_layout.dart' show CruxButton;
 import 'package:crux_keybindings/crux_keybindings.dart';
 import 'package:crux_material/crux_material.dart';
 import 'package:flutter/services.dart';
@@ -184,7 +185,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Reset all shortcuts?'), findsOneWidget);
 
-    await tester.tap(find.widgetWithText(FilledButton, 'Reset all'));
+    await tester.tap(find.widgetWithText(CruxButton, 'Reset all'));
     await tester.pumpAndSettle();
 
     expect(notifier.currentDiffs(), isEmpty);

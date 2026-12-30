@@ -231,7 +231,7 @@ packages:
       path: "crux-shared/packages/crux_cxp"
       relative: true
     source: path
-    version: "0.14.0"
+    version: "0.15.0"
   crux_cxp_ui:
     dependency: "direct main"
     description:
@@ -392,7 +392,7 @@ packages:
       path: "crux-shared/packages/crux_single_instance"
       relative: true
     source: path
-    version: "0.1.0"
+    version: "0.2.0"
   crux_stats_strip:
     dependency: "direct main"
     description:
@@ -404,6 +404,13 @@ packages:
     dependency: "direct main"
     description:
       path: "crux-shared/packages/crux_status_bar"
+      relative: true
+    source: path
+    version: "0.1.0"
+  crux_table:
+    dependency: "direct main"
+    description:
+      path: "crux-shared/packages/crux_table"
       relative: true
     source: path
     version: "0.1.0"
@@ -502,7 +509,7 @@ packages:
       path: "crux-shared/packages/edacrux_cxp"
       relative: true
     source: path
-    version: "0.3.0"
+    version: "0.4.0"
   fake_async:
     dependency: "direct dev"
     description:

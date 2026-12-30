@@ -13,6 +13,7 @@
 // `isActionEnabled` for the same context. This keeps the assertions tied to the
 // contract, not to any surface's internals.
 
+import 'package:crux_ide_layout/crux_ide_layout.dart' show CruxIconButton;
 import 'package:crux_material/crux_material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -399,8 +400,11 @@ void main() {
         for (final a in toolbarActions(ctx)) {
           final keyFinder = find.byKey(ValueKey(a));
           expect(keyFinder, findsOneWidget, reason: '$a button missing');
-          final button = tester.widget<IconButton>(
-            find.descendant(of: keyFinder, matching: find.byType(IconButton)),
+          final button = tester.widget<CruxIconButton>(
+            find.descendant(
+              of: keyFinder,
+              matching: find.byType(CruxIconButton),
+            ),
           );
           expect(
             button.onPressed != null,

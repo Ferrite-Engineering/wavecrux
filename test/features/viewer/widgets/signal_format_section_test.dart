@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import 'package:crux_dock/crux_dock.dart';
+import 'package:crux_ide_layout/crux_ide_layout.dart' show CruxCheckbox;
 import 'package:crux_material/crux_material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -87,7 +88,7 @@ void main() {
       expect(find.text(l10n.namedEnumEditorTitle), findsNothing);
       expect(tester.widget<FilledButton>(_apply).onPressed, isNull);
 
-      await tester.tap(find.byType(Checkbox));
+      await tester.tap(find.byType(CruxCheckbox));
       await tester.pumpAndSettle();
       // Nothing written until Apply.
       expect(_row(container, id).translatorConfig, isNull);
@@ -108,7 +109,7 @@ void main() {
       final first = _addRow(container, 'tb.q', DisplayFormat.fixedPointQ);
       final second = _addRow(container, 'tb.r', DisplayFormat.hexadecimal);
       await _inspect(tester, container, first);
-      await tester.tap(find.byType(Checkbox));
+      await tester.tap(find.byType(CruxCheckbox));
       await tester.pumpAndSettle();
 
       container
@@ -203,9 +204,9 @@ void main() {
     );
     // Applied from the sheet, written to the tab. The Apply bar is pinned
     // under the list, which leaves the checkbox below the fold of the sheet.
-    await tester.ensureVisible(find.byType(Checkbox));
+    await tester.ensureVisible(find.byType(CruxCheckbox));
     await tester.pumpAndSettle();
-    await tester.tap(find.byType(Checkbox));
+    await tester.tap(find.byType(CruxCheckbox));
     await tester.pumpAndSettle();
     await tester.tap(_apply);
     await tester.pumpAndSettle();

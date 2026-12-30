@@ -5,6 +5,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crux_ide_layout/crux_ide_layout.dart'
+    show CruxButton, CruxButtonVariant;
 import 'package:crux_material/crux_material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -63,7 +65,7 @@ Future<void> _tapImport(
   Duration limit = const Duration(seconds: 30),
 }) async {
   await tester.runAsync(() async {
-    await tester.tap(find.byType(FilledButton));
+    await tester.tap(_primary);
   });
   final deadline = DateTime.now().add(limit);
   while (DateTime.now().isBefore(deadline)) {
@@ -74,6 +76,11 @@ Future<void> _tapImport(
     if (find.byType(CircularProgressIndicator).evaluate().isEmpty) break;
   }
 }
+
+/// The dialog's primary action, a filled `CruxButton`.
+final Finder _primary = find.byWidgetPredicate(
+  (w) => w is CruxButton && w.variant == CruxButtonVariant.primary,
+);
 
 void main() {
   late Directory tmp;
@@ -252,7 +259,7 @@ void main() {
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byType(FilledButton));
+    await tester.tap(_primary);
     await tester.pumpAndSettle();
 
     expect(hasResult, isFalse);

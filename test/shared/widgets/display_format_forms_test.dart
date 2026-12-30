@@ -1,6 +1,7 @@
 // Copyright 2026 Ferrite Engineering LLC
 // SPDX-License-Identifier: Apache-2.0
 
+import 'package:crux_ide_layout/crux_ide_layout.dart' show CruxCheckbox;
 import 'package:crux_material/crux_material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wavecrux/domain/models/named_enum_config.dart';
@@ -81,7 +82,7 @@ void main() {
         ),
       );
       expect(find.byType(Slider), findsNWidgets(2));
-      expect(find.byType(Checkbox), findsOneWidget);
+      expect(find.byType(CruxCheckbox), findsOneWidget);
       expect(find.textContaining('UQ4.12'), findsOneWidget);
     });
 
@@ -94,7 +95,7 @@ void main() {
           onChanged: (v) => changed = v,
         ),
       );
-      await tester.tap(find.byType(Checkbox));
+      await tester.tap(find.byType(CruxCheckbox));
       await tester.pumpAndSettle();
       expect(changed?.signed, isFalse);
       expect(changed?.m, const QFormatConfig().m);

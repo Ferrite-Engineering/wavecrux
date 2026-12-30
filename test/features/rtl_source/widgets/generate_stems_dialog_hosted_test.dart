@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import 'package:crux_cxp/crux_cxp.dart';
+import 'package:crux_ide_layout/crux_ide_layout.dart'
+    show CruxButton, CruxButtonVariant;
 import 'package:crux_material/crux_material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -52,6 +54,11 @@ class _NoDiskGenerator extends StemsGenerator {
 /// The Generate RTL Stems dialog inside an editor host, driven through a real
 /// [EditorHostBridge] over a fake transport: the test plays the host, reading
 /// each request the dialog posts and answering it as crux-vscode would.
+/// The dialog's primary action, a filled `CruxButton`.
+final Finder _primary = find.byWidgetPredicate(
+  (w) => w is CruxButton && w.variant == CruxButtonVariant.primary,
+);
+
 void main() {
   final refProvider = Provider<Ref>((ref) => ref);
 
@@ -170,7 +177,7 @@ void main() {
     expect(find.text('top.v'), findsOneWidget);
     expect(find.text('cpu.v'), findsOneWidget);
 
-    await tester.tap(find.byType(FilledButton));
+    await tester.tap(_primary);
     await tester.pump();
 
     final save = lastRequest();
@@ -227,7 +234,7 @@ void main() {
     await tester.tap(find.byIcon(Icons.note_add_outlined));
     await tester.pump();
     await answerPick(tester, picked);
-    await tester.tap(find.byType(FilledButton));
+    await tester.tap(_primary);
     await tester.pump();
     await answerSave(tester, {'outcome': 'cancelled'});
 
@@ -235,7 +242,7 @@ void main() {
     expect(outcome, isNull);
     expect(find.text('top.v'), findsOneWidget);
     // Generate is live again, so the user can retry.
-    final generate = tester.widget<FilledButton>(find.byType(FilledButton));
+    final generate = tester.widget<CruxButton>(_primary);
     expect(generate.onPressed, isNotNull);
   });
 
@@ -262,7 +269,7 @@ void main() {
     await tester.tap(find.byIcon(Icons.note_add_outlined));
     await tester.pump();
     await answerPick(tester, picked);
-    await tester.tap(find.byType(FilledButton));
+    await tester.tap(_primary);
     await tester.pump();
     await answerSave(tester, {
       'outcome': 'refused',
@@ -313,7 +320,7 @@ void main() {
     await tester.tap(find.byIcon(Icons.note_add_outlined));
     await tester.pump();
     await answerPick(tester, picked);
-    await tester.tap(find.byType(FilledButton));
+    await tester.tap(_primary);
     await tester.pump();
     expect(lastRequest().kind, kHostBridgeStemsSaveKind);
 

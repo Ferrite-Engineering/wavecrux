@@ -386,7 +386,7 @@ void main() {
         );
         await _tapShare(tester);
 
-        expect(find.byType(Checkbox), findsNothing);
+        expect(find.byType(CruxCheckbox), findsNothing);
       },
     );
 
@@ -451,7 +451,7 @@ void main() {
       );
       await _tapShare(tester);
       if (stripAuthors) {
-        await tester.tap(find.byType(Checkbox));
+        await tester.tap(find.byType(CruxCheckbox));
         await tester.pump();
       }
       await tester.tap(find.text('Share…'));

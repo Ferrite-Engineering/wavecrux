@@ -204,6 +204,11 @@ dependencies:
   # chevrons, stats toggle, and the statusBarTrailingWidgetsProvider slot.
   crux_status_bar:
     path: ./crux-shared/packages/crux_status_bar
+  # The suite's one table model: weighted, resizable columns,
+  # the shared header and the hover-tooltip cell. The decoded-transaction
+  # table builds its column set per decoder at run time (String columns).
+  crux_table:
+    path: ./crux-shared/packages/crux_table
   # Cross-suite anonymous usage-statistics pipeline — event model, capped
   # JSON-Lines disk queue, coalescing batcher matching the ingestion Worker's
   # payload contract, the never-throwing ingest client, the

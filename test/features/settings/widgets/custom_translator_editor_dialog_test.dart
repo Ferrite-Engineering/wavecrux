@@ -164,7 +164,13 @@ void main() {
       expect(tester.takeException(), isNull);
       // Dismiss via Cancel before the next locale so routes don't stack —
       // editor dialogs are barrier-non-dismissible (suite dialog canon).
-      await tester.tap(find.byType(OutlinedButton).first);
+      await tester.tap(
+        find
+            .byWidgetPredicate(
+              (w) => w is CruxButton && w.variant == CruxButtonVariant.normal,
+            )
+            .first,
+      );
       await tester.pumpAndSettle();
     }
   });
