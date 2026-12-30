@@ -150,6 +150,17 @@ From WaveCrux 2.0 the highlight can also carry a `time` field (CXP [§9.3.3](htt
 
 If the cursor is already on screen, the view stays where it is. If not, the view pans to center it, at the zoom you had. A time outside the waveform goes to the nearest end of it, and the sender is told. When the waveform declares no timescale, or the value is not a whole non-negative number, WaveCrux still shows the signal and leaves the cursor alone; the sender is told that too. With no waveform open there is nothing to place a cursor in, and the request is declined as any other signal highlight is.
 
+### Values at the WaveCrux cursor { #cxp-values }
+
+From WaveCrux 2.1, another suite tool can show what each signal carries at WaveCrux's cursor. NetCrux uses it to draw values beside the wires of a schematic (**View → Show Values from WaveCrux** in NetCrux): with the design open in NetCrux and its waveform in WaveCrux, move the primary cursor and the schematic follows.
+
+- **The cursor.** As you move the primary cursor, WaveCrux tells the tools that asked to follow it where it is (the `notify_cursor` message of [the specification](https://edacrux.app/cxp), §9.12), with the waveform's time unit and the design the waveform belongs to. While you drag, it sends at most ten updates a second, and the place the cursor comes to rest is always sent. Moving the secondary cursor sends nothing, and neither does a cursor another tool placed. It follows **Broadcast selection automatically**: with that setting off, the cursor is not shared.
+- **The values.** A tool asks for the values of the signals it shows at one time (`request_signal_values`, §9.13). WaveCrux answers from a waveform you already have open, never opens one to answer, and leaves your cursor, selection and view as they were. Each value is the one `wavecrux values` prints for the same signal and time, in the radix the signal has on your canvas (binary, octal, hexadecimal, unsigned or signed decimal), or the radix the tool asks for, or hexadecimal. Bits that are `x` or `z` stay `x` or `z`.
+- **Matching names.** The tool names signals by their path from the design's top module, and WaveCrux finds them under one scope of the waveform for the whole request, such as the testbench's instance of the design. It never matches a signal by its last name alone: a name used at two levels of the design is reported as ambiguous instead of read from the wrong wire, and a signal the waveform does not have is reported as not found. A bit or part select such as `data[3:0]` is read from the vector, its bits numbered from 0 at the least significant end.
+- **When there is no answer.** WaveCrux declines, and the tool says so, when no waveform is open, when the waveform the tool followed has been closed or replaced in its tab, when the time is after the end of the waveform, or when the time has a unit and the waveform declares no timescale.
+
+Answering and following are free in every edition.
+
 ### Formal traces from SimCrux { #cxp-formal }
 
 From WaveCrux 1.2, when SimCrux sends you a formal counterexample or cover trace, WaveCrux opens it in a new tab and places the cursor on the step the solver reported. Step 0 is the trace's initial state. A short message says where the cursor landed, for example *Formal trace opened. Cursor at step 6.*, and screen readers speak it. A trace replayed from a demo fixture is labeled as one.
