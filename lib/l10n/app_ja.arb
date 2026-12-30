@@ -2515,7 +2515,7 @@
       }
     }
   },
-  "unresolvedBindingsBannerMessage": "{count, plural, =1{保存済みのデコーダーまたは Stage のバインディング 1 件がこの波形に見つかりません：{paths}} other{保存済みのデコーダーまたは Stage のバインディング {count} 件がこの波形に見つかりません：{paths}}}",
+  "unresolvedBindingsBannerMessage": "{count, plural, =1{デコーダーまたは Stage のバインディング 1 件がこの波形に見つかりません：{paths}} other{デコーダーまたは Stage のバインディング {count} 件がこの波形に見つかりません：{paths}}}",
   "@unresolvedBindingsBannerMessage": {
     "description": "Banner above the waveform after a session is opened or the waveform is reloaded, when decoder or Stage panel signal bindings saved in the session name hierarchical signal paths that the waveform no longer contains. count is how many bindings; paths is a comma-separated list of the missing paths, possibly ending with the unresolvedBindingsBannerMore text.",
     "placeholders": {

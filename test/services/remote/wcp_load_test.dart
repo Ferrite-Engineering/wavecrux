@@ -17,11 +17,18 @@ import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
+import 'package:wavecrux/domain/models/signal_filter.dart';
 import 'package:wavecrux/domain/models/signal_group.dart';
+import 'package:wavecrux/domain/models/stage_instance.dart';
+import 'package:wavecrux/domain/models/stage_panel_config.dart';
+import 'package:wavecrux/domain/models/stage_signal_binding.dart';
+import 'package:wavecrux/domain/models/stage_workspace_state.dart';
 import 'package:wavecrux/features/decoders/providers/active_decoders_provider.dart';
+import 'package:wavecrux/features/stage/providers/stage_workspace_provider.dart';
 import 'package:wavecrux/features/tabs/providers/tab_providers.dart';
 import 'package:wavecrux/features/viewer/providers/session_providers.dart';
 import 'package:wavecrux/features/viewer/providers/signal_group_providers.dart';
+import 'package:wavecrux/features/viewer/providers/unresolved_bindings_provider.dart';
 import 'package:wavecrux/features/viewer/providers/waveform_source_provider.dart';
 import 'package:wavecrux/features/workspace/providers/workspace_provider.dart';
 import 'package:wavecrux/plugins/decoder_registry.dart';
@@ -38,6 +45,26 @@ final String _uartBasic = p.absolute(
   'generated',
   'uart_basic.vcd',
 );
+
+/// A VCD whose `top` scope declares [names] in order, each 1 bit wide.
+String _vcd(List<String> names) {
+  const codes = r'!"#$%&';
+  final decls = [
+    for (var i = 0; i < names.length; i++)
+      '\$var wire 1 ${codes[i]} ${names[i]} \$end',
+  ].join('\n');
+  final zeros = [for (var i = 0; i < names.length; i++) '0${codes[i]}'];
+  return '''
+\$timescale 1 ns \$end
+\$scope module top \$end
+$decls
+\$upscope \$end
+\$enddefinitions \$end
+#0
+${zeros.join('\n')}
+#10
+''';
+}
 
 /// Every signal row of [entries], groups flattened.
 List<SignalEntry> _rows(List<SignalEntry> entries) => [
@@ -238,5 +265,115 @@ void main() {
       expect(app.activeTab.read(activeDecodersProvider), isEmpty);
       await expectLater(expectViewKept(_uartBasic), throwsA(anything));
     });
+  });
+
+  group('the Stage', () {
+    late String firstPath;
+    late String secondPath;
+
+    setUp(() {
+      firstPath = p.join(app.dir.path, 'first.vcd');
+      secondPath = p.join(app.dir.path, 'second.vcd');
+      // first: a, b. second: z, a. The old ref of top.a is the position z
+      // takes in the second file.
+      File(firstPath).writeAsStringSync(_vcd(['a', 'b']));
+      File(secondPath).writeAsStringSync(_vcd(['z', 'a']));
+    });
+
+    String refOf(String name) => app.activeTab
+        .read(waveformSourceProvider)
+        .value!
+        .findVariables(const SignalFilter())
+        .singleWhere((v) => v.name == name)
+        .signalRef;
+
+    /// Loads the first file over WCP and binds a Stage widget's pins a and b
+    /// to top.a and top.b. Returns the old ref of top.a.
+    Future<String> loadAndBind() async {
+      await ws.ok('load', {'source': firstPath});
+      final a = refOf('a');
+      app.activeTab
+          .read(stageWorkspaceProvider.notifier)
+          .restoreFromSession(
+            StageWorkspaceState(
+              activePanelId: 'p',
+              panels: [
+                StagePanelConfig(
+                  id: 'p',
+                  name: 'Bench',
+                  instances: [
+                    StageInstance(
+                      id: 'i',
+                      widgetId: 'led_strip',
+                      signalBindings: {
+                        'a': StageSignalBinding(signalRef: a),
+                        'b': StageSignalBinding(signalRef: refOf('b')),
+                      },
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          );
+      return a;
+    }
+
+    Map<String, StageSignalBinding> bindings() => app.activeTab
+        .read(stageWorkspaceProvider)
+        .panels
+        .single
+        .instances
+        .single
+        .signalBindings;
+
+    test('survives a load, re-bound by path, and getState names the pin the '
+        'new file lacks', () async {
+      final oldA = await loadAndBind();
+
+      final reply = await ws.ok('load', {'source': secondPath});
+      // The standard reply gains no keys.
+      expect(reply.keys.where((k) => k != 'id'), isEmpty);
+
+      expect(refOf('z'), oldA);
+      expect(bindings()['a']!.signalRef, refOf('a'));
+      expect(bindings()['b']!.signalRef, '');
+      expect(app.activeTab.read(unresolvedBindingsProvider), hasLength(1));
+
+      final state = await ws.ok('wavecrux.getState');
+      expect(state['unresolved_bindings'], [
+        {'owner': 'led_strip', 'slot': 'b', 'path': 'top.b'},
+      ]);
+
+      // A session saved now keeps the panel (it was `"panels": []`).
+      final session = p.join(app.dir.path, 'after.wavecrux');
+      await app.activeTab.read(sessionProvider.notifier).saveToPath(session);
+      expect(File(session).readAsStringSync(), contains('"Bench"'));
+    });
+
+    test(
+      'getState reports no unresolved bindings when nothing is missing',
+      () async {
+        await loadAndBind();
+        final state = await ws.ok('wavecrux.getState');
+        expect(state['unresolved_bindings'], isEmpty);
+      },
+    );
+
+    test(
+      'a refused load restores the Stage with the rest of the tab',
+      () async {
+        final oldA = await loadAndBind();
+        final reply = await ws.legacy('load', {
+          'source': p.join(app.dir.path, 'missing.vcd'),
+        });
+        expect(reply['type'], 'error');
+
+        expect(app.activeTab.read(stageWorkspaceProvider).panels, hasLength(1));
+        expect(bindings()['a']!.signalRef, oldA);
+        expect(bindings()['a']!.signalRef, refOf('a'));
+        expect(bindings()['b']!.signalRef, refOf('b'));
+        expect(app.activeTab.read(unresolvedBindingsProvider), isEmpty);
+      },
+    );
   });
 }

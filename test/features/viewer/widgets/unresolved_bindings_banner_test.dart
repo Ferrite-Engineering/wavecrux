@@ -57,7 +57,7 @@ void main() {
     expect(find.byType(MaterialBanner), findsOneWidget);
     expect(
       find.text(
-        '2 saved decoder or Stage bindings were not found in this waveform: '
+        '2 decoder or Stage bindings were not found in this waveform: '
         'top.spi.clk, top.cpu.rvfi_valid',
       ),
       findsOneWidget,
@@ -71,7 +71,7 @@ void main() {
 
     expect(
       find.text(
-        '1 saved decoder or Stage binding was not found in this waveform: '
+        '1 decoder or Stage binding was not found in this waveform: '
         'top.spi.clk',
       ),
       findsOneWidget,

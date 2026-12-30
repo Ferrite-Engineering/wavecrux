@@ -2648,9 +2648,9 @@
       }
     }
   },
-  "unresolvedBindingsBannerMessage": "{count, plural, =1{1 saved decoder or Stage binding was not found in this waveform: {paths}} other{{count} saved decoder or Stage bindings were not found in this waveform: {paths}}}",
+  "unresolvedBindingsBannerMessage": "{count, plural, =1{1 decoder or Stage binding was not found in this waveform: {paths}} other{{count} decoder or Stage bindings were not found in this waveform: {paths}}}",
   "@unresolvedBindingsBannerMessage": {
-    "description": "Banner above the waveform after a session is opened or the waveform is reloaded, when decoder or Stage panel signal bindings saved in the session name hierarchical signal paths that the waveform no longer contains. count is how many bindings; paths is a comma-separated list of the missing paths, possibly ending with the unresolvedBindingsBannerMore text.",
+    "description": "Banner above the waveform after a session is opened, the waveform is reloaded, or another waveform is opened in the tab, when decoder or Stage panel signal bindings name hierarchical signal paths that the waveform does not contain. count is how many bindings; paths is a comma-separated list of the missing paths, possibly ending with the unresolvedBindingsBannerMore text.",
     "placeholders": {
       "count": {
         "type": "int"

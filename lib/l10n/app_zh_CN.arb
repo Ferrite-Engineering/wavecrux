@@ -2515,7 +2515,7 @@
       }
     }
   },
-  "unresolvedBindingsBannerMessage": "{count, plural, =1{此波形中找不到 1 个已保存的解码器或 Stage 绑定：{paths}} other{此波形中找不到 {count} 个已保存的解码器或 Stage 绑定：{paths}}}",
+  "unresolvedBindingsBannerMessage": "{count, plural, =1{此波形中找不到 1 个解码器或 Stage 绑定：{paths}} other{此波形中找不到 {count} 个解码器或 Stage 绑定：{paths}}}",
   "@unresolvedBindingsBannerMessage": {
     "description": "Banner above the waveform after a session is opened or the waveform is reloaded, when decoder or Stage panel signal bindings saved in the session name hierarchical signal paths that the waveform no longer contains. count is how many bindings; paths is a comma-separated list of the missing paths, possibly ending with the unresolvedBindingsBannerMore text.",
     "placeholders": {

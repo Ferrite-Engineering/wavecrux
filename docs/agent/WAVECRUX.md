@@ -97,7 +97,13 @@ is lower, and each signal cut short gives `next_from`. From a terminal:
 
 `load` opens a waveform in the active tab, or a `.wavecrux` session in a new
 tab with its signals, colors and decoders, as File > Open File… does. A file it
-refuses is an error reply, and the tab keeps what it showed.
+refuses is an error reply, and the tab keeps what it showed. A waveform loaded
+over the tab's file keeps the tab's Stage: each widget pin is bound again to
+the signal at the same hierarchical path in the new file, never by its old
+reference. A pin whose path the new file lacks is left unbound, and
+`wavecrux.getState` lists it under `unresolved_bindings`, each entry with the
+widget (`owner`), the pin (`slot`) and the `path`; the list is empty when
+nothing is missing. `load`'s own reply is unchanged.
 
 Commands act on the active tab. `wavecrux.getState` lists every tab under
 `tabs`, each with its `tab_id`, `pane_id`, `file` and whether it is `active`;

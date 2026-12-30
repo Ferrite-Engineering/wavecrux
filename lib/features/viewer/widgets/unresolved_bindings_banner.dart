@@ -10,12 +10,13 @@ import 'package:wavecrux/services/session/binding_paths.dart';
 import 'package:wavecrux/shared/layouts/device_class_provider.dart';
 
 /// Non-modal in-flow banner naming the decoder and Stage bindings a session
-/// restore or reload could not find in the waveform.
+/// restore, a reload, or a file opened over the tab's file could not find in
+/// the waveform.
 ///
 /// A binding is saved with its signal's hierarchical path; when a regenerated
-/// dump no longer has that path, the binding is left empty (and keeps its path,
-/// so it binds again when the signal returns). Without this notice a decoder
-/// would simply go quiet. Driven by the per-tab [unresolvedBindingsProvider];
+/// dump, or the file opened in its place, no longer has that path, the binding
+/// is left empty (and keeps its path, so it binds again when the signal
+/// returns). Without this notice a decoder would simply go quiet. Driven by the per-tab [unresolvedBindingsProvider];
 /// renders [SizedBox.shrink] when there is nothing to report, so the viewer
 /// drops it into its banner column unconditionally, as it does
 /// `LegacyFormatBanner`.

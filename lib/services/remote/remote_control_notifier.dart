@@ -35,6 +35,7 @@ import 'package:wavecrux/features/viewer/providers/navigation_provider.dart';
 import 'package:wavecrux/features/viewer/providers/session_providers.dart';
 import 'package:wavecrux/features/viewer/providers/signal_group_providers.dart';
 import 'package:wavecrux/features/viewer/providers/time_providers.dart';
+import 'package:wavecrux/features/viewer/providers/unresolved_bindings_provider.dart';
 import 'package:wavecrux/features/viewer/providers/waveform_source_provider.dart';
 import 'package:wavecrux/features/workspace/providers/workspace_provider.dart';
 import 'package:wavecrux/plugins/decoder_registry.dart';
@@ -821,6 +822,14 @@ class RemoteControlNotifier extends _$RemoteControlNotifier {
       'signal_count': group.signalCount,
       'signals': refs,
       'tabs': _tabsJson(),
+      // The decoder and Stage bindings the tab's last load, restore or reload
+      // could not find in its file (the in-app banner's list), so a client
+      // that sent `load` can tell which bindings the new file dropped. Kept
+      // out of `load`'s reply, which is the WCP standard's.
+      'unresolved_bindings': [
+        for (final u in tab.read(unresolvedBindingsProvider))
+          {'owner': u.owner, 'slot': u.slot, 'path': u.path},
+      ],
     };
   }
 

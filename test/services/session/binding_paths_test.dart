@@ -217,6 +217,21 @@ void main() {
       expect(resolved['valid']!.signalRef, '7');
     });
 
+    test('detach empties every ref and keeps paths and bit slices', () {
+      final recorded = BindingPaths.recordStage(stage, {'7': 'top.valid'});
+      final detached = _bindingsOf(BindingPaths.detachStage(recorded));
+      expect(detached['valid']!.signalRef, '');
+      expect(detached['valid']!.signalPath, 'top.valid');
+      // A binding with no path comes out unbound, not with its old ref.
+      expect(detached['insn']!.signalRef, '');
+      expect(detached['insn']!.signalPath, isNull);
+      expect(detached['insn']!.bitIndex, 3);
+      expect(
+        BindingPaths.stageRefs(BindingPaths.detachStage(recorded)),
+        isEmpty,
+      );
+    });
+
     test('stageRefs / stagePaths list what a lookup needs', () {
       expect(BindingPaths.stageRefs(stage), unorderedEquals(['7', '12']));
       final saved = BindingPaths.recordStage(stage, {'7': 'top.valid'});

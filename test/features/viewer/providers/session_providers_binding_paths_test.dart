@@ -313,9 +313,13 @@ void main() {
     expect(stageBinding(c).signalPath, 'top.valid');
     expect(c.read(unresolvedBindingsProvider).single.path, 'top.valid');
 
-    // Opening another file retires the notice.
+    // Opening another file retires the notice: the Stage is carried into it
+    // by path, so the notice now names only what that file lacks, and here
+    // the signal is back (#137).
+    await File(vcdPath).writeAsString(_vcd(['valid', 'data', 'clk']));
     await c.read(waveformSourceProvider.notifier).openFile(vcdPath);
     expect(c.read(unresolvedBindingsProvider), isEmpty);
+    expect(stageBinding(c).signalRef, refOf(c, 'valid'));
   });
 
   test('a session saved before paths existed still loads by ref', () async {

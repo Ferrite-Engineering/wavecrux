@@ -30,6 +30,7 @@ import 'package:wavecrux/features/viewer/providers/x_trace_provider.dart';
 import 'package:wavecrux/services/collaboration/waveform_content_hash.dart';
 import 'package:wavecrux/services/platform/security_scoped_bookmark_service.dart';
 import 'package:wavecrux/services/remote/cxp/cxp_workspace_link.dart';
+import 'package:wavecrux/services/session/binding_paths.dart';
 import 'package:wavecrux/services/waveform/legacy_conversion_controller.dart';
 import 'package:wavecrux/services/waveform/legacy_format_detector.dart';
 import 'package:wavecrux/services/waveform/lxt2fst_conversion_types.dart';
@@ -170,15 +171,22 @@ class WaveformSourceNotifier extends _$WaveformSourceNotifier {
   /// sandbox). After a successful open, saves a fresh bookmark so access is
   /// retained for future launches.
   ///
-  /// When [preserveDecoders] is `true`, the call site has already
-  /// captured the persisted decoder set (or is about to re-add one via
-  /// [ActiveDecodersNotifier.restoreDecoders]) and does NOT want the
-  /// default `clearAll()` on `activeDecodersProvider`. This is the
-  /// explicit seam used by [SessionNotifier.loadFromPath] / the
-  /// per-tab autosave-restore path to avoid the `clearAll()`-then-
-  /// re-add flicker that would otherwise emit a transient empty state.
-  /// Everything else — signals, cursors, markers, Stage
-  /// workspace — is still reset; only the decoders escape the wipe.
+  /// The tab's Stage is kept: its panels and widgets stay, and each binding
+  /// is bound again to the new file's signal at the same hierarchical path
+  /// (never by ref, which is a per-file number). A path the new file lacks
+  /// leaves its pin unbound and is reported through
+  /// [unresolvedBindingsProvider]. See [_detachStage] and [_rebindStage].
+  ///
+  /// When [preserveDecoders] is `true`, the call site is a session restore
+  /// or reload: it has already captured the persisted decoder set (or is
+  /// about to re-add one via [ActiveDecodersNotifier.restoreDecoders]) and
+  /// does NOT want the default `clearAll()` on `activeDecodersProvider`,
+  /// and it restores its own Stage workspace, so the Stage is cleared here
+  /// rather than carried. This is the explicit seam used by
+  /// [SessionNotifier.loadFromPath] / the per-tab autosave-restore path to
+  /// avoid the `clearAll()`-then-re-add flicker that would otherwise emit a
+  /// transient empty state. Everything else (signals, cursors, markers) is
+  /// still reset.
   Future<void> openFile(String path, {bool preserveDecoders = false}) async {
     // Stamp this load so cancelLoad() can invalidate it.
     final token = ++_loadToken;
@@ -211,10 +219,14 @@ class WaveformSourceNotifier extends _$WaveformSourceNotifier {
     ref.read(fsmAnnotationProvider.notifier).clearAll();
     ref.read(fsmStateNameDraftsProvider.notifier).clear();
     ref.read(fsmKnownStateIdsProvider.notifier).clear();
-    // Stage panels and bindings reference signal refs from the
-    // previous file's namespace and become invalid the moment a new
-    // file is loaded. Reset alongside the other viewer state.
-    ref.read(stageWorkspaceProvider.notifier).clear();
+    // The Stage stays, detached from the old file: its bindings keep their
+    // paths and lose their refs, and are bound again from the paths once the
+    // new file is open. A session restore restores its own Stage instead.
+    if (preserveDecoders) {
+      ref.read(stageWorkspaceProvider.notifier).clear();
+    } else {
+      _detachStage();
+    }
     // A binding notice describes the file being replaced.
     ref.read(unresolvedBindingsProvider.notifier).clear();
 
@@ -278,6 +290,7 @@ class WaveformSourceNotifier extends _$WaveformSourceNotifier {
       parseStopwatch.stop();
       lastParseTime = parseStopwatch.elapsed;
       _activeSource = wellenSource;
+      if (!preserveDecoders) _rebindStage(wellenSource);
       if (!legacyOrigin.isLegacy) {
         originalFormat = WaveformFormat.fromWellenLabel(
           wellenSource.fileFormat,
@@ -314,6 +327,66 @@ class WaveformSourceNotifier extends _$WaveformSourceNotifier {
       _log.severe('Failed to open waveform "$path": $e', e, st);
       state = AsyncError(e, st);
     }
+  }
+
+  /// Before a new source replaces the current one: keeps the tab's Stage with
+  /// every binding's hierarchical path recorded from the current source and
+  /// every ref emptied ([BindingPaths.recordStage], then
+  /// [BindingPaths.detachStage]).
+  ///
+  /// A signal ref is a number local to the file it came from, so a ref kept
+  /// across the open would bind whatever signal the new file numbered the
+  /// same, without a word. Emptying them first means a load that fails or is
+  /// superseded leaves unbound pins, never wrong ones. A binding that already
+  /// had no ref keeps the path it was waiting on. Replacing the workspace also
+  /// drops the undo history, whose snapshots hold the old file's refs.
+  void _detachStage() {
+    final stage = ref.read(stageWorkspaceProvider.notifier);
+    final workspace = ref.read(stageWorkspaceProvider);
+    if (workspace.panels.isEmpty) {
+      stage.clear();
+      return;
+    }
+    final old = _activeSource;
+    final pathByRef = old == null
+        ? const <String, String>{}
+        : BindingPaths.pathsForRefs(
+            old,
+            BindingPaths.stageRefs(workspace).toSet(),
+          );
+    stage.restoreFromSession(
+      BindingPaths.detachStage(BindingPaths.recordStage(workspace, pathByRef)),
+    );
+  }
+
+  /// Once [source] is the active source: binds each Stage pin detached by
+  /// [_detachStage] to [source]'s signal at its recorded path, and reports
+  /// every path [source] lacks to [unresolvedBindingsProvider] by widget, pin
+  /// and path. Those pins stay unbound and keep their paths, so they bind
+  /// again in a later file that has them.
+  void _rebindStage(WaveformDataSource source) {
+    final workspace = ref.read(stageWorkspaceProvider);
+    if (workspace.panels.isEmpty) return;
+    final refByPath = BindingPaths.refsForPaths(
+      source,
+      BindingPaths.stagePaths(workspace).toSet(),
+    );
+    final unresolved = <UnresolvedBinding>[];
+    final resolved = BindingPaths.resolveStage(
+      workspace,
+      refByPath,
+      onUnresolved: (owner, pin, path) => unresolved.add(
+        UnresolvedBinding(owner: owner, slot: pin, path: path),
+      ),
+    );
+    ref.read(stageWorkspaceProvider.notifier).restoreFromSession(resolved);
+    if (unresolved.isNotEmpty) {
+      _log.warning(
+        '${unresolved.length} Stage binding(s) not found in the opened '
+        'waveform: ${unresolved.join(', ')}',
+      );
+    }
+    ref.read(unresolvedBindingsProvider.notifier).report(unresolved);
   }
 
   /// Records mtime + size of [path] for [isSourceFileReplacedOnDisk].
@@ -402,7 +475,9 @@ class WaveformSourceNotifier extends _$WaveformSourceNotifier {
     ref.read(fsmAnnotationProvider.notifier).clearAll();
     ref.read(fsmStateNameDraftsProvider.notifier).clear();
     ref.read(fsmKnownStateIdsProvider.notifier).clear();
-    ref.read(stageWorkspaceProvider.notifier).clear();
+    // As in [openFile]. The web pack's session restore opens into a fresh
+    // tab, which has no Stage to keep, and restores its own Stage afterwards.
+    _detachStage();
     // A binding notice describes the file being replaced.
     ref.read(unresolvedBindingsProvider.notifier).clear();
 
@@ -475,6 +550,7 @@ class WaveformSourceNotifier extends _$WaveformSourceNotifier {
       parseStopwatch.stop();
       lastParseTime = parseStopwatch.elapsed;
       _activeSource = wasmSource;
+      _rebindStage(wasmSource);
       originalFormat = legacyOrigin.isLegacy
           ? legacyOrigin
           : WaveformFormat.fromWellenLabel(wasmSource.fileFormat);
@@ -615,7 +691,9 @@ class WaveformSourceNotifier extends _$WaveformSourceNotifier {
     ref.read(fsmAnnotationProvider.notifier).clearAll();
     ref.read(fsmStateNameDraftsProvider.notifier).clear();
     ref.read(fsmKnownStateIdsProvider.notifier).clear();
-    ref.read(stageWorkspaceProvider.notifier).clear();
+    // As in [openFile]: the Stage is bound again to the stream's signals by
+    // path.
+    _detachStage();
     // A binding notice describes the file being replaced.
     ref.read(unresolvedBindingsProvider.notifier).clear();
 
@@ -626,6 +704,7 @@ class WaveformSourceNotifier extends _$WaveformSourceNotifier {
       _accessingPath = null;
     }
     _activeSource = source;
+    _rebindStage(source);
     currentFilePath = null;
     lastAttemptedPath = null;
     originalFormat = null;

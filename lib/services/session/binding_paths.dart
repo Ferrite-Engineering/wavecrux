@@ -171,6 +171,31 @@ abstract final class BindingPaths {
     ],
   );
 
+  /// [workspace] with every binding's ref emptied, its recorded path kept.
+  ///
+  /// The step between two files: once a new file replaces the one the refs
+  /// came from, a ref names whatever signal the new file numbered the same,
+  /// so none may survive. [resolveStage] then binds each pin again from its
+  /// path. Call [recordStage] first, while the old file is still open, so the
+  /// paths are there to resolve; a binding with no path comes out unbound.
+  static StageWorkspaceState detachStage(StageWorkspaceState workspace) =>
+      workspace.copyWith(
+        panels: [
+          for (final panel in workspace.panels)
+            panel.copyWith(
+              instances: [
+                for (final instance in panel.instances)
+                  instance.copyWith(
+                    signalBindings: {
+                      for (final e in instance.signalBindings.entries)
+                        e.key: e.value.copyWith(signalRef: ''),
+                    },
+                  ),
+              ],
+            ),
+        ],
+      );
+
   // ── resolve (load / reload) ────────────────────────────────────────────────
 
   /// [config] with every slot that has a recorded path re-pointed at
