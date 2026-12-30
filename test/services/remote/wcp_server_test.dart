@@ -18,9 +18,9 @@ import 'package:wavecrux/services/remote/wcp_server.dart';
 
 class _WcpSocket {
   _WcpSocket(this._socket) {
-    // A completer error nobody awaits yet must not escape as unhandled.
-    _closed.future.ignore();
-    _socket.listen(_onData, onDone: _markClosed, onError: _onSocketError);
+    // An error that is not a drop is completed into a future nobody may be
+    // awaiting; it then surfaces as an unhandled error and fails the test.
+    _socket.listen(_onData, onDone: _markReadClosed, onError: _onReadError);
     // A server that drops a socket with unread input can reset it instead of
     // closing it, and a write still in flight then fails here, outside any
     // await in the test body.
@@ -35,8 +35,35 @@ class _WcpSocket {
   Completer<void>? _waiting;
   final Completer<void> _closed = Completer<void>();
 
+  /// Completed only by the read stream ending (clean close or a drop error),
+  /// never by the write side, so it shows that reading really failed.
+  final Completer<void> _readClosed = Completer<void>();
+
   /// Whether the server has hung up on this connection.
   bool get isClosed => _closed.isCompleted;
+
+  /// Whether the read stream has ended.
+  bool get isReadClosed => _readClosed.isCompleted;
+
+  void _markReadClosed() {
+    if (!_readClosed.isCompleted) _readClosed.complete();
+    _markClosed();
+  }
+
+  void _onReadError(Object error, [StackTrace? stack]) {
+    if (isConnectionDropError(error)) {
+      _markReadClosed();
+    } else {
+      if (!_readClosed.isCompleted) _readClosed.completeError(error, stack);
+      _onSocketError(error, stack);
+    }
+  }
+
+  /// Completes when the read stream has ended; throws [TimeoutException] if
+  /// reads still work.
+  Future<void> awaitReadClosed({
+    Duration timeout = const Duration(seconds: 3),
+  }) => _readClosed.future.timeout(timeout);
 
   void _markClosed() {
     if (!_closed.isCompleted) _closed.complete();
@@ -288,7 +315,8 @@ void main() {
 
         // Clean close or reset: both are the server dropping the client.
         await ws.awaitClose();
-        expect(ws.isClosed, isTrue, reason: 'the read side is finished');
+        await ws.awaitReadClosed();
+        expect(ws.isReadClosed, isTrue, reason: 'reads fail once dropped');
         await untilNoClients(server);
         expect(server.connectedClients, 0);
       },
@@ -1096,9 +1124,25 @@ void main() {
     SocketException withErrno(int code) =>
         SocketException('socket', osError: OSError('os', code));
 
-    test('accepts a connection reset and a broken pipe', () {
-      expect(isConnectionDropError(withErrno(peerResetErrno)), isTrue);
-      expect(isConnectionDropError(withErrno(brokenPipeErrno)), isTrue);
+    test("accepts this host's connection reset and broken pipe", () {
+      // Literal per-host codes, not the helper's own getters.
+      final codes = Platform.isWindows
+          ? const [10054, 10058]
+          : Platform.isLinux
+          ? const [104, 32]
+          : const [54, 32];
+      for (final code in codes) {
+        expect(isConnectionDropError(withErrno(code)), isTrue, reason: '$code');
+      }
+    });
+
+    test('rejects a connection abort, a neighbouring code', () {
+      final aborted = Platform.isWindows
+          ? 10053
+          : Platform.isLinux
+          ? 103
+          : 53;
+      expect(isConnectionDropError(withErrno(aborted)), isFalse);
     });
 
     test('rejects every other failure', () {
@@ -1132,7 +1176,8 @@ void main() {
         ws.writeRaw(utf8.encode('x' * 65536));
       }
       await ws.awaitClose();
-      expect(ws.isClosed, isTrue);
+      await ws.awaitReadClosed();
+      expect(ws.isReadClosed, isTrue);
     });
   });
 
