@@ -462,6 +462,32 @@ jobs:
         working-directory: native/lxt2fst
         run: cargo test
 
+      # ── wellen_wasm (web bridge) ────────────────────────────────────
+      # Its unit tests (the ABI-version guard the Dart side depends on,
+      # format detection, timescale mapping) build as a native rlib, so they
+      # run on the host; build_web_wasm.dart runs none of them.
+      - name: wellen_wasm — Check formatting
+        working-directory: native/wellen_wasm
+        run: cargo fmt -- --check
+      - name: wellen_wasm — Clippy (deny warnings)
+        working-directory: native/wellen_wasm
+        run: cargo clippy --all-targets -- -D warnings
+      - name: wellen_wasm — Rust tests
+        working-directory: native/wellen_wasm
+        run: cargo test
+
+      # ── fst-writer (vendored; native/vendor/fst-writer) ─────────────
+      # Not built as a workspace member, so its 3 unit tests ran nowhere.
+      - name: fst-writer — Check formatting
+        working-directory: native/vendor/fst-writer
+        run: cargo fmt -- --check
+      - name: fst-writer — Clippy (deny warnings)
+        working-directory: native/vendor/fst-writer
+        run: cargo clippy --all-targets -- -D warnings
+      - name: fst-writer — Rust tests
+        working-directory: native/vendor/fst-writer
+        run: cargo test
+
   # ─────────────────────────────────────────────────────────────────────────────
   # Rust Android cross-compilation — verify all three Android ABI targets compile.
   # Runs on Ubuntu (macOS required for iOS targets; those are in mobile.yml).

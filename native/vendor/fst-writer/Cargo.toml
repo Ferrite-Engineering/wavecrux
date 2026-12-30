@@ -19,6 +19,10 @@
 #
 # Drop this directory and both `[patch.crates-io]` entries once an fst-writer
 # release has a public non-file constructor.
+#
+# Dev-dependency: `proptest` only, which `src/buffer.rs`'s three unit tests
+# need. The suite runs `cargo test` here in CI (wavecrux#148). It is not built
+# when this crate is a dependency.
 
 [package]
 name = "fst-writer"
@@ -36,3 +40,6 @@ publish = false
 lz4_flex = "0.11"
 miniz_oxide = "0.8.2"
 thiserror = "2.0"
+
+[dev-dependencies]
+proptest = "1"
