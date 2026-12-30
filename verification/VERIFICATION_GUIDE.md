@@ -1866,7 +1866,7 @@ The SPI flash decoder is a **stacked decoder** — it consumes the output of an 
 
 The stacked decoder also enforces the Write Enable Latch (WEL) state machine: any erase or program command issued without a preceding WREN raises a `write_without_wel` error transaction. A double-WREN in a row raises `double_wren`.
 
-**Stacking infrastructure** (`StackedDecoder` + `DecoderRegistry.listStackedDecoders(String parentId)`): `SpiFlashDecoder` extends `StackedDecoder` and declares `parentDecoderId: 'spi'`. The two-pass `decodeAll()` in `ActiveDecodersNotifier` runs all base decoders first, collects their output, then runs stacked decoders with the parent output as input.
+**Stacking infrastructure** (`StackedDecoder` + `DecoderRegistry.listStackedDecoders(String parentId)`): `SpiFlashDecoder` extends `StackedDecoder` and declares `parentDecoderId: 'spi'`. Each SPI Flash row reads ONE SPI row, chosen in the Inspector's **Inputs** section (its `parent` input, persisted per instance in `DecoderConfig.inputs`); `decodeAll()` in `ActiveDecodersNotifier` runs the chosen SPI instance first and hands its transactions to that row only. Two SPI buses with two SPI Flash rows give each row its own bus's commands. A session saved before 2.1 binds its SPI Flash row to the SPI row when there is exactly one, and leaves it unbound ("No input decoder chosen") when there are several.
 
 **Picker UI affordances** (`DecoderPickerDialog`):
 
@@ -1955,6 +1955,31 @@ SPI Flash is **Open Core** — no PRO badge in the picker. Verify during beta th
 - **Incomplete frame**: a CS transaction with only the opcode byte and no address/data bytes for a READ → `incomplete_frame` error.
 - **Double WREN**: two consecutive WREN commands → second WREN raises `double_wren`.
 
+#### 5.10.9a Decoder chains: two directions, two readers (2.1)
+
+Needs a person: run once per release on a build with a decoder plugin that
+produces a stream (the PCIe Data Link Layer decoders from the public decoder
+repository, ABI 1.4) and a reader of it (or the `test_stream_*` fixture
+plugins under `test/fixtures/decoder_plugins/`, copied into the plugin
+directory).
+
+1. Load a capture holding both directions of one link (TX and RX lanes).
+2. Add the Data Link Layer decoder twice, bound to the TX lanes and to the RX
+   lanes: rows **#1** (TX) and **#2** (RX).
+3. Open the decoder picker. The reader is listed under **Stacked Decoders**
+   with the badge **Reads pcie.tlp** (the stream it reads).
+4. Add the reader. In the Inspector the section **Inputs** sits above
+   everything else; with two producing rows nothing is preselected. Press
+   **Add Decoder**: it is refused with "Choose a decoder for every required
+   input." Pick row **#1** for its first input and press **Add Decoder**.
+5. Add a second reader and pick row **#2**.
+6. Each reader's lane shows only its own direction's packets, at the same
+   times as its producer's lane.
+7. Remove row **#1**. The first reader empties at once and its row reads
+   "No input decoder chosen"; the second reader is unchanged.
+8. Save the session, close the tab, reopen the session: each reader is bound
+   to the same row as before.
+
 #### 5.10.10 Automation Assessment
 
 | Check | Assessment |
@@ -1972,6 +1997,10 @@ SPI Flash is **Open Core** — no PRO badge in the picker. Verify during beta th
 | Picker shows Stacked section when SPI is active | **WIDGET** (`decoder_picker_dialog_stacked_test.dart`) |
 | Picker tile renders "Stacks on SPI" badge | **WIDGET** (`decoder_picker_dialog_stacked_test.dart`) |
 | Picker gated until parent SPI active | **MANUAL** — verify stacked-decoder entry absent before SPI applied |
+| Each SPI Flash row reads only its own SPI row (no type-level merge) | **TEST** (`test/features/decoders/providers/active_decoders_chain_test.dart` — "two SPI flash rows each read only their own SPI bus") |
+| Plugin stream chain: producer, relay, reader; exact femtosecond times; NEED_MORE_SLOTS; invalid record gives `failed` | **TEST** (`test/services/decoders/ffi/ffi_decoder_stream_test.dart`) |
+| Inputs section lists only compatible, loop-free rows; Add refused until required inputs are set | **WIDGET** (`test/features/decoders/widgets/decoder_config_inputs_test.dart`) |
+| Two directions, two readers, removal, session round trip on a real plugin | **MANUAL** (§5.10.9a) |
 | Tier badge absent (Open Core) | **WIDGET** (`test/features/decoders/widgets/decoder_picker_dialog_stacked_test.dart` — "no PRO/ENT FeatureTierBadge renders on Open Core picker rows" activates SPI, expands the picker, and asserts `find.byType(WaveCruxFeatureTierBadge)` is `findsNothing` for the Open Core parent + stacked SPI Flash rows) |
 | Activation from picker (SPI stacked on SPI) → real FFI parse → 2 transactions in table | **INTEGRATION_TEST** (`integration_test/decoders/spi_flash_integration_test.dart`) |
 

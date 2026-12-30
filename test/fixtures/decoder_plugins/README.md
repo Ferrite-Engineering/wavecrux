@@ -12,6 +12,9 @@ Tiny native plugins used by [`test/services/decoders/ffi/ffi_decoder_loader_test
 | `test_plugin_config/` | Refuses a `create` configuration that does not carry its `decoder_id`, and echoes the configuration back from `flush`. |
 | `test_plugin_width/` | Ties its `data` and `datak` widths to the `data_width` parameter (`width_param` / `width_scale`) and reports the sample width the host packed. |
 | `test_plugin_lifecycle/` | Counts `create` and `destroy` per instance; its `fail` parameter makes `create`, `feed` or `flush` fail. The host must destroy every instance exactly once. |
+| `test_plugin_stream/` | ABI 1.4 streams, used by [`test/services/decoders/ffi/ffi_decoder_stream_test.dart`](../../../test/services/decoders/ffi/ffi_decoder_stream_test.dart). Three decoders on stream `test.counter` v1 (`value` u64, `edge` u64, `tag` string): `test_stream_producer` (one record per rising `clk` edge, value = `data`; `fail_at` makes a record invalid), `test_stream_relay` (value + 1, times + 1 fs, at most one undrained record, so a host that does not drain after every `feed_record` fails; `slots` forces `NEED_MORE_SLOTS` on its drain) and `test_stream_reader` (inputs `a` and optional `b`, one transaction per record labelled `<input>:<value>`; `slots` forces `NEED_MORE_SLOTS` on its first `feed_record`). The file's header comment is the specification the test's expected values are derived from. |
+| `test_plugin_stream_v13/` | Reports ABI 1.3 and declares `outputs`. The loader must refuse it with "rebuild against 1.4" (`manifestInvalid`). Its own library, since the ABI version is one export per library. |
+| `test_plugin_v13_slot/` | Reports ABI 1.3, declares no streams, and leaves a non-NULL value in the `streams` slot. The loader must not read the slot from a 1.3 plugin, so the decoder loads and decodes as before. |
 
 ## Building
 

@@ -167,7 +167,7 @@ The header defines two independent version components:
 
 ```c
 #define WAVECRUX_DECODER_ABI_MAJOR 1
-#define WAVECRUX_DECODER_ABI_MINOR 2
+#define WAVECRUX_DECODER_ABI_MINOR 4
 ```
 
 These are combined into a single `uint32_t` via
@@ -199,6 +199,45 @@ The trailing-field rule means: when adding a field to `WcDecoderDef`,
 `WcSample`, or `WcTransaction`, append it to the end of the struct, give
 it a default-zero meaning, and bump only the MINOR component. Reordering
 or removing existing fields requires a MAJOR bump.
+
+### Streams: one decoder feeding another (ABI 1.4)
+
+A decoder can produce typed record streams for other decoders to read, and a
+decoder can read records instead of signals: a Data Link Layer decoder
+produces one record per TLP, a TLP decoder reads them. The manifest declares
+them (`outputs` for a producer, `inputs` for a reader, each a named stream
+with a version and typed fields), and the callbacks sit in
+`WcDecoderStreams`, reached from `WcDecoderDef.streams`: `drain_records` for a
+producer, `feed_record` for a reader. A reader declares no signals.
+
+* **Version rule.** The host reads `WcDecoderDef.streams` only from a plugin
+  that reports MINOR 4 or later. A manifest that declares `outputs` or
+  `inputs` from a plugin reporting an earlier MINOR is refused ("rebuild
+  against 1.4"). A plugin built against 1.0 to 1.3 loads and decodes as it
+  always did.
+* **Binding.** The user binds each input to one output of one other decoder
+  row, in the Inspector or with `wavecrux.addDecoder`'s `inputs`. The host
+  binds only when the stream and version are equal, every field the input
+  shares with the output has the same type and unit, and every field the
+  input requires exists in the output and is not optional there.
+* **Call order.** A producing handle: `create`; for each sample `feed`, then
+  `drain_records` when `config_json` requests an output; `flush`, then
+  `drain_records`; `destroy`. A reading handle: `create`; for each record in
+  host order `feed_record`, then `drain_records` when it also produces;
+  `flush`, then `drain_records` when it produces; `destroy`. Host order is
+  each input's records sorted by `(start_fs, end_fs)`, the inputs merged by
+  the same key, a tie going to the lower input index.
+* **Whole range, no partial input.** Every record an upstream instance
+  produces, through its flush, is collected before its first reader starts.
+  A reader whose bound input stopped early, or produced a record that breaks
+  the header's rules, is not run and its row says why.
+* **Older host.** A reader whose `config_json` has no `inputs` key is running
+  in a host older than ABI 1.4 and should say so in one error transaction
+  from `flush`.
+
+The header's `manifest_json` and streams comments are the normative text.
+The loader test fixtures under `test/fixtures/decoder_plugins/` include a
+producer, a relay and a reader (`test_plugin_stream`).
 
 ### Plugin authoring tutorial
 
