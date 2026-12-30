@@ -53,6 +53,7 @@ class WavecruxCtlRunner extends CommandRunner<void> {
     addCommand(LoadCommand(output: out, factory: factory));
     addCommand(AddCommand(output: out, factory: factory));
     addCommand(RemoveCommand(output: out, factory: factory));
+    addCommand(ColorCommand(output: out, factory: factory));
     addCommand(CursorCommand(output: out, factory: factory));
     addCommand(MarkerCommand(output: out, factory: factory));
     addCommand(ZoomCommand(output: out, factory: factory));

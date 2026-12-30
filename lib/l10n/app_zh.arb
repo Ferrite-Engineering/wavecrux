@@ -2566,6 +2566,14 @@
   "@decoderLaneConfigure": {
     "description": "Context menu item on a transaction overlay lane label that opens the config dialog for that decoder instance"
   },
+  "decoderLaneResetColor": "重置颜色",
+  "@decoderLaneResetColor": {
+    "description": "Context menu item on a decoder row that removes the color the user gave it, so the row takes the color of its data signal again (or its palette color when it has none)"
+  },
+  "decoderColorPickerTitle": "解码器颜色",
+  "@decoderColorPickerTitle": {
+    "description": "Title of the color picker dialog opened from a decoder row"
+  },
   "shortcutActionToggleTransactionTable": "切换事务表格",
   "@shortcutActionToggleTransactionTable": {
     "description": "Label for the Toggle Transaction Table shortcut action shown in keyboard shortcuts settings and command palette"

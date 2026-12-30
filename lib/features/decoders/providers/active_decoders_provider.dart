@@ -229,6 +229,7 @@ class ActiveDecodersNotifier extends _$ActiveDecodersNotifier {
         decoderId: d.decoderId,
         instanceNumber: d.instanceNumber,
         config: d.config,
+        argbColor: d.argbColor,
       ),
     ..._unavailable,
   ];
@@ -278,6 +279,7 @@ class ActiveDecodersNotifier extends _$ActiveDecodersNotifier {
           decoderId: p.decoderId,
           config: p.config,
           instanceNumber: p.instanceNumber,
+          argbColor: p.argbColor,
         ),
       );
       final next = _nextInstanceNumbers[p.decoderId] ?? 1;
@@ -304,9 +306,11 @@ class ActiveDecodersNotifier extends _$ActiveDecodersNotifier {
   /// Serialize the active decoders into a **signal-identity-based** recipe:
   /// each binding value (a backend-local `signalRef`) is rewritten to its
   /// canonical signal path via [resolver] so a follower on any backend can
-  /// re-bind. The decoder id, instance number, and parameters ride along
-  /// unchanged; a follower with the decoder registered runs it on local data
-  /// (the identity hash guarantees input parity).
+  /// re-bind. The decoder id, instance number, parameters and the row's own
+  /// color ride along unchanged; a follower with the decoder registered runs
+  /// it on local data (the identity hash guarantees input parity). A row with
+  /// no color of its own goes as none, so the follower's row inherits from the
+  /// follower's own signal rows, as the presenter's does from the presenter's.
   List<PersistedDecoder> toCompositionRecipe(
     SignalIdentityResolver resolver,
   ) => [
@@ -321,6 +325,7 @@ class ActiveDecodersNotifier extends _$ActiveDecodersNotifier {
           },
           parameters: d.config.parameters,
         ),
+        argbColor: d.argbColor,
       ),
   ];
 
@@ -369,6 +374,7 @@ class ActiveDecodersNotifier extends _$ActiveDecodersNotifier {
             signalBindings: bindings,
             parameters: p.config.parameters,
           ),
+          argbColor: p.argbColor,
         ),
       );
     }
@@ -417,6 +423,19 @@ class ActiveDecodersNotifier extends _$ActiveDecodersNotifier {
       for (final ActiveDecoder d in state)
         if (d.id == id) d.copyWith(config: config) else d,
     ];
+  }
+
+  /// Gives the decoder instance [id] its own row color, as a 32-bit ARGB
+  /// value, or with null takes it back so the row inherits again
+  /// (`decoderRowColors`). Returns false, changing nothing, when no active
+  /// decoder has that id.
+  bool setColor(String id, int? argbColor) {
+    if (!state.any((d) => d.id == id)) return false;
+    state = [
+      for (final ActiveDecoder d in state)
+        if (d.id == id) d.copyWith(argbColor: argbColor) else d,
+    ];
+    return true;
   }
 
   /// Runs all active decoders against the loaded waveform and updates
@@ -618,7 +637,18 @@ class ActiveDecodersNotifier extends _$ActiveDecodersNotifier {
       finalState.add(active.copyWith(transactions: sorted));
     }
 
-    state = finalState;
+    // The run worked from the decoders as they were when it started and
+    // awaited signal loads on the way, so a row color set meanwhile (the
+    // picker, `set_item_color`) is on the current state, not on [finalState].
+    // Take each row's color from the current state, so the run never undoes it.
+    final colorNow = {for (final d in state) d.id: d.argbColor};
+    state = [
+      for (final d in finalState)
+        if (colorNow.containsKey(d.id) && colorNow[d.id] != d.argbColor)
+          d.copyWith(argbColor: colorNow[d.id])
+        else
+          d,
+    ];
   }
 }
 

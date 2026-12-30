@@ -13,9 +13,11 @@ import 'package:wavecrux/domain/models/active_decoder.dart';
 import 'package:wavecrux/domain/models/persisted_decoder.dart';
 import 'package:wavecrux/features/decoders/constants/transaction_lane_constants.dart';
 import 'package:wavecrux/features/decoders/providers/active_decoders_provider.dart';
+import 'package:wavecrux/features/decoders/providers/decoder_row_colors_provider.dart';
 import 'package:wavecrux/features/decoders/providers/transaction_table_provider.dart';
 import 'package:wavecrux/features/viewer/inspector_openers.dart';
 import 'package:wavecrux/features/viewer/providers/inspector_providers.dart';
+import 'package:wavecrux/features/viewer/widgets/signal_color_picker_dialog.dart';
 import 'package:wavecrux/l10n/generated/l10n.dart';
 import 'package:wavecrux/plugins/decoder_registry.dart';
 import 'package:wavecrux/shared/layouts/device_class_provider.dart';
@@ -50,9 +52,9 @@ class DecoderListEntry extends ConsumerWidget {
   /// The active decoder this row represents.
   final ActiveDecoder decoder;
 
-  /// Position of [decoder] in [activeDecodersProvider]'s list. Used
-  /// to look up the lane color via [transactionLaneColorForIndex] so the
-  /// row matches the canvas's transaction-lane background.
+  /// Position of [decoder] in [activeDecodersProvider]'s list: the palette
+  /// color by position, [transactionLaneColorForIndex], for a frame where
+  /// [decoderRowColorsProvider] has not caught up with the decoders.
   final int index;
 
   @override
@@ -73,7 +75,13 @@ class DecoderListEntry extends ConsumerWidget {
       decoder.instanceNumber,
     );
 
-    final laneColor = transactionLaneColorForIndex(index);
+    // The row's own color, its data signal's, or its palette color: the one
+    // the canvas draws its transaction lane in.
+    final laneColor = ref.watch(
+      decoderRowColorsProvider.select(
+        (colors) => colors[decoder.id] ?? transactionLaneColorForIndex(index),
+      ),
+    );
     final requiredTier = definition?.requiredTier ?? LicenseTier.openCore;
     final unlocked = ref.watch(tierUnlockedProvider(requiredTier));
 
@@ -83,6 +91,7 @@ class DecoderListEntry extends ConsumerWidget {
         ref,
         pos,
         displayName: displayName,
+        laneColor: laneColor,
       ),
       child: Container(
         // Subtle tint of the lane color so the row reads as belonging to
@@ -191,8 +200,10 @@ class DecoderListEntry extends ConsumerWidget {
     WidgetRef ref,
     Offset position, {
     required String displayName,
+    required Color laneColor,
   }) async {
     final l10n = L10N.of(context);
+    final hasOwnColor = decoder.argbColor != null;
 
     final items = <PopupMenuEntry<_DecoderRowMenuAction>>[
       // Path-header item per ARCHITECTURE.md §3.1.8.14 — the truncated
@@ -217,6 +228,48 @@ class DecoderListEntry extends ConsumerWidget {
         ),
       ),
       const PopupMenuDivider(),
+      // ── Change color: the signal row's item, swatch and picker.
+      PopupMenuItem<_DecoderRowMenuAction>(
+        value: _DecoderRowMenuAction.changeColor,
+        child: Row(
+          children: [
+            Container(
+              width: 12,
+              height: 12,
+              margin: const EdgeInsets.only(right: 8),
+              decoration: BoxDecoration(
+                color: laneColor,
+                shape: BoxShape.circle,
+              ),
+            ),
+            Text(
+              l10n.signalListChangeColor,
+              style: const TextStyle(fontSize: 13),
+            ),
+          ],
+        ),
+      ),
+      // ── Reset color: back to the data signal's color (or the palette's).
+      // Only while the row has a color of its own; otherwise there is
+      // nothing to reset.
+      if (hasOwnColor)
+        PopupMenuItem<_DecoderRowMenuAction>(
+          value: _DecoderRowMenuAction.resetColor,
+          child: Row(
+            children: [
+              Icon(
+                Icons.format_color_reset_outlined,
+                size: 13,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                l10n.decoderLaneResetColor,
+                style: const TextStyle(fontSize: 13),
+              ),
+            ],
+          ),
+        ),
       PopupMenuItem<_DecoderRowMenuAction>(
         value: _DecoderRowMenuAction.configure,
         child: Row(
@@ -259,6 +312,19 @@ class DecoderListEntry extends ConsumerWidget {
     );
     if (!context.mounted) return;
     switch (result) {
+      case _DecoderRowMenuAction.changeColor:
+        final picked = await SignalColorPickerDialog.show(
+          context,
+          laneColor,
+          title: l10n.decoderColorPickerTitle,
+        );
+        if (picked != null && context.mounted) {
+          ref
+              .read(activeDecodersProvider.notifier)
+              .setColor(decoder.id, picked.toARGB32());
+        }
+      case _DecoderRowMenuAction.resetColor:
+        ref.read(activeDecodersProvider.notifier).setColor(decoder.id, null);
       case _DecoderRowMenuAction.configure:
         _configureDecoder(context);
       case _DecoderRowMenuAction.remove:
@@ -294,7 +360,7 @@ class DecoderListEntry extends ConsumerWidget {
   }
 }
 
-enum _DecoderRowMenuAction { configure, remove }
+enum _DecoderRowMenuAction { changeColor, resetColor, configure, remove }
 
 /// One row in the [SignalListPanel]'s decoder band for a session decoder this
 /// build cannot load: a Pro decoder in the Open Core viewer, or one from a

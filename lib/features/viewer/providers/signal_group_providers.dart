@@ -319,6 +319,16 @@ class SignalGroupsNotifier extends _$SignalGroupsNotifier {
     state = state.copyWith(entries: entries);
   }
 
+  /// Sets the display color of the signal row identified by [id], anywhere in
+  /// the entry tree (inside groups too). Returns false, changing nothing, when
+  /// no signal row has that id.
+  bool setSignalColorById(String id, Color color) {
+    final updated = _updateColorById(state.entries, id, color.toARGB32());
+    if (updated == null) return false;
+    state = state.copyWith(entries: updated);
+    return true;
+  }
+
   /// Sets the display alias (name shown in the panel) of the signal at [index].
   ///
   /// No-op if the entry is not a signal.
@@ -708,6 +718,29 @@ class SignalGroupsNotifier extends _$SignalGroupsNotifier {
         return updated;
       } else if (entry.kind == SignalEntryKind.group) {
         final childUpdated = _updateFormatById(entry.children, id, format);
+        if (childUpdated != null) {
+          final updated = [...entries];
+          updated[i] = entry.copyWith(children: childUpdated);
+          return updated;
+        }
+      }
+    }
+    return null;
+  }
+
+  static List<SignalEntry>? _updateColorById(
+    List<SignalEntry> entries,
+    String id,
+    int argbColor,
+  ) {
+    for (var i = 0; i < entries.length; i++) {
+      final entry = entries[i];
+      if (entry.kind == SignalEntryKind.signal && entry.id == id) {
+        final updated = [...entries];
+        updated[i] = entry.copyWith(argbColor: argbColor);
+        return updated;
+      } else if (entry.kind == SignalEntryKind.group) {
+        final childUpdated = _updateColorById(entry.children, id, argbColor);
         if (childUpdated != null) {
           final updated = [...entries];
           updated[i] = entry.copyWith(children: childUpdated);

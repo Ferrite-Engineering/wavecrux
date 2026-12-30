@@ -32,6 +32,7 @@ import 'package:wavecrux/features/comparison/providers/diff_provider.dart';
 import 'package:wavecrux/features/cursors/providers/cursor_providers.dart';
 import 'package:wavecrux/features/decoders/constants/transaction_lane_constants.dart';
 import 'package:wavecrux/features/decoders/providers/active_decoders_provider.dart';
+import 'package:wavecrux/features/decoders/providers/decoder_row_colors_provider.dart';
 import 'package:wavecrux/features/diagnostics/providers/render_pipeline_stats_provider.dart';
 import 'package:wavecrux/features/settings/providers/settings_providers.dart';
 import 'package:wavecrux/features/signal_tree/providers/signal_tree_providers.dart';
@@ -934,6 +935,7 @@ class _WaveformCanvasState extends ConsumerState<WaveformCanvas> {
     DiffState diff,
     int visibleStart,
     List<ActiveDecoder> decoders,
+    Map<String, Color> decoderColors,
     L10N l10n,
   ) {
     final lanes = <WaveformLaneData>[];
@@ -1033,8 +1035,10 @@ class _WaveformCanvasState extends ConsumerState<WaveformCanvas> {
             decoder.decoderId,
           );
           final baseName = definition?.displayName ?? decoder.decoderId;
-          // Lane color follows the decoder's position among active decoders
-          // (identity search — the list is tiny).
+          // The row's color (its own, its data signal's, or its palette
+          // color), as the signal list's decoder row draws it. The palette
+          // fallback by position (identity search, the list is tiny) covers a
+          // frame where the color map has not caught up with the decoders.
           var decoderIndex = 0;
           for (var d = 0; d < decoders.length; d++) {
             if (identical(decoders[d], decoder)) {
@@ -1042,6 +1046,9 @@ class _WaveformCanvasState extends ConsumerState<WaveformCanvas> {
               break;
             }
           }
+          final laneColor =
+              decoderColors[decoder.id] ??
+              transactionLaneColorForIndex(decoderIndex);
           lanes.add(
             WaveformLaneData(
               kind: WaveformLaneKind.transaction,
@@ -1053,7 +1060,7 @@ class _WaveformCanvasState extends ConsumerState<WaveformCanvas> {
                 decoder.instanceNumber,
               ),
               transactions: decoder.transactions,
-              transactionColor: transactionLaneColorForIndex(decoderIndex),
+              transactionColor: laneColor,
             ),
           );
       }
@@ -1616,6 +1623,7 @@ class _WaveformCanvasState extends ConsumerState<WaveformCanvas> {
     final selectionColor = Theme.of(context).colorScheme.primary;
     final activeDecoders = ref.watch(activeDecodersProvider);
     final heldDecoderCount = ref.watch(heldDecodersProvider).length;
+    final decoderColors = ref.watch(decoderRowColorsProvider);
     final selectedTxRecord = ref.watch(selectedTransactionProvider);
     final selectedTx = selectedTxRecord?.$1;
     final diff = ref.watch(diffProvider);
@@ -1795,6 +1803,7 @@ class _WaveformCanvasState extends ConsumerState<WaveformCanvas> {
       diff,
       visibleStart,
       activeDecoders,
+      decoderColors,
       l10n,
     );
 

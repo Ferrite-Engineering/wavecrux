@@ -52,6 +52,12 @@ import 'package:wavecrux/domain/models/stage_workspace_state.dart';
 /// older session's paths are moved onto the new ones when it is restored
 /// against its file (`LegacyArrayPaths`), not here, because only the opened
 /// file can tell an old element path from a GHW array's, which keeps it.
+///
+/// Not a version bump either: from 2.1 a `decoders` entry may carry `color`,
+/// the row's own color in the ARGB integer form a signal entry's `color`
+/// takes. It is written only when the row has one, so a session whose
+/// decoder rows have none saves as before, and an entry without it (every
+/// older session) loads as a row that inherits its color.
 const _kCurrentVersion = 4;
 
 /// Serializes and deserializes [SessionState] to/from `.wavecrux` JSON files.
@@ -75,7 +81,7 @@ const _kCurrentVersion = 4;
 ///   "stage":   { "activePanelId": "stagePanel_0", "panels": [ ... ] },
 ///   "activeTheme": "wavecrux-dark",
 ///   "decoders": [
-///     { "decoderId": "spi", "instanceNumber": 1, "config": { "bindings": { ... }, "bindingPaths": { ... }, "parameters": { ... } } }
+///     { "decoderId": "spi", "instanceNumber": 1, "config": { "bindings": { ... }, "bindingPaths": { ... }, "parameters": { ... } }, "color": 4294936576 }
 ///   ],
 ///   "extensions": { "pro.sva": { "logPath": "/abs/run.log" }, "pro.debug_advisor": [ ... ] }
 /// }

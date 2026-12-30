@@ -540,37 +540,52 @@ class RemoteControlNotifier extends _$RemoteControlNotifier {
     return null;
   }
 
+  /// `set_item_color`: colours one displayed row, named as [_rowRefOf] says:
+  /// a signal row by its item `id`, a decoder row by its decoder `instance`.
+  /// On a decoder row the colour [_kInheritColor] takes the row's own colour
+  /// back, so it follows its data signal again; a signal row has nothing to
+  /// inherit from, so there it is a bad colour.
   Future<Map<String, dynamic>?> _handleSetItemColor(
     Map<String, dynamic> data,
   ) async {
-    final id = data['id'];
+    final row = _rowRefOf(data);
     final rawColor = data['color'];
-    if (id is! int) {
-      throw const WcpException('"id" must be an integer', code: 3);
-    }
     if (rawColor is! String) {
       throw const WcpException(
         '"color" must be a hex color or a color name',
         code: 3,
       );
     }
-    final color = _parseColor(rawColor);
-    if (color == null) {
-      throw WcpException('Invalid color: $rawColor', code: 3);
+    final inherit = rawColor.trim().toLowerCase() == _kInheritColor;
+    final color = inherit ? null : _parseColor(rawColor);
+    if (color == null && !(inherit && row is _DecoderRowRef)) {
+      throw WcpException(
+        inherit
+            ? '"$_kInheritColor" applies to a decoder row; a signal row '
+                  'has no color to inherit'
+            : 'Invalid color: $rawColor',
+        code: 3,
+      );
     }
-    final item = _registry.byId(id);
-    if (item == null) throw WcpException('Item not found: $id', code: 6);
 
     final tab = _activeTab;
-    final entries = tab.read(signalGroupsProvider).entries;
-    final idx = item.type == _kTypeVariable
-        ? entries.indexWhere(
-            (e) => e.kind == SignalEntryKind.signal && e.id == item.key,
-          )
-        : -1;
-    if (idx < 0) throw WcpException('Item not in viewer: $id', code: 6);
-
-    tab.read(signalGroupsProvider.notifier).setSignalColor(idx, color);
+    switch (row) {
+      case _DecoderRowRef(:final instance):
+        final decoder = _decoderInstance(tab, {'instance': instance});
+        tab
+            .read(activeDecodersProvider.notifier)
+            .setColor(decoder.id, color?.toARGB32());
+      case _ItemRowRef(:final id):
+        final item = _registry.byId(id);
+        if (item == null) throw WcpException('Item not found: $id', code: 6);
+        // One pass over the whole tree, so a row inside a group is found.
+        final colored =
+            item.type == _kTypeVariable &&
+            tab
+                .read(signalGroupsProvider.notifier)
+                .setSignalColorById(item.key, color!);
+        if (!colored) throw WcpException('Item not in viewer: $id', code: 6);
+    }
     return null;
   }
 

@@ -830,6 +830,74 @@ void main() {
       );
     });
 
+    test('color --decoder sends set_item_color with the instance', () async {
+      final (received, out) = await run([
+        'color',
+        '--decoder',
+        'decoder_0',
+        '#ff8800',
+      ], <String, dynamic>{});
+      expect(received.single['command'], 'set_item_color');
+      expect(received.single['data'], {
+        'instance': 'decoder_0',
+        'color': '#ff8800',
+      });
+      expect(out, 'Colored decoder decoder_0: #ff8800\n');
+
+      final (reset, _) = await run([
+        'color',
+        '--decoder',
+        'decoder_0',
+        'inherit',
+      ], <String, dynamic>{});
+      expect(reset.single['data'], {
+        'instance': 'decoder_0',
+        'color': 'inherit',
+      });
+    });
+
+    test(
+      'color on a signal path finds its item, then colors it by id',
+      () async {
+        final mock = await _startMockServer((cmd) {
+          if (cmd['command'] == 'get_item_list') {
+            return _wcpResponse(cmd, {
+              'items': [
+                {'id': 4, 'path': 'top.tx'},
+              ],
+            });
+          }
+          return _wcpResponse(cmd, {});
+        });
+        final out = _BufferSink();
+        await WavecruxCtlRunner(
+          output: out,
+        ).run(['--port', '${mock.server.port}', 'color', 'top.tx', 'orange']);
+        await mock.server.close();
+        expect(
+          [for (final c in mock.received) c['command']],
+          ['get_item_list', 'set_item_color'],
+        );
+        expect(mock.received.last['data'], {'id': 4, 'color': 'orange'});
+        expect(out.output, 'Colored top.tx: orange\n');
+      },
+    );
+
+    test('color needs a target and a color', () async {
+      for (final args in [
+        ['color'],
+        ['color', 'top.tx'],
+        ['color', '--decoder', 'decoder_0'],
+        ['color', '--decoder', 'decoder_0', 'red', 'extra'],
+      ]) {
+        await expectLater(
+          WavecruxCtlRunner(output: _BufferSink()).run(args),
+          throwsA(isA<UsageException>()),
+          reason: '$args',
+        );
+      }
+    });
+
     test('decoder-config and decoder-remove send the instance', () async {
       final (configured, _) = await run(
         ['decoder-config', 'decoder_0', '--param', 'baud_rate=9600'],

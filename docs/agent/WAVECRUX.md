@@ -136,6 +136,21 @@ envelope), and a decoder a session put back below its tier is listed with
 tx=tb.tx --param baud_rate=115200`, then `wavecrux-ctl transactions decoder_0
 --from 0 --to 100000`.
 
+A decoder row is not a WCP item: `get_item_list` lists signal rows and
+markers only. A command that acts on one row names it either by `id` (an item
+id) or by `instance` (a decoder instance id, as above), never both. Today that
+command is `set_item_color`: `{"instance": "decoder_0", "color": "#ff8800"}`
+colors a decoder row, with the same hex forms and color names a signal row
+takes, and the color `inherit` takes the row's own color back. A decoder row
+with no color of its own is drawn in the color of the signal row bound to its
+`data` input; with no input named `data`, the first bound input whose name ends
+in `data` (`tdata`, `tlp_data`); failing that, its only bound input when it has
+just one (a UART on `tx` or on `rx`); otherwise its palette color. It follows
+that signal row's color as it changes. An unknown `instance` is error code 6;
+`id` and `instance` together, or neither, is error code 3. From a terminal:
+`wavecrux-ctl color --decoder decoder_0 orange`, or
+`wavecrux-ctl color top.tx orange` for a signal row.
+
 ## advise (Pro)
 
 The Pro binary, `wavecrux_pro`, serves the same five tools and a sixth,

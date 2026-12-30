@@ -3,11 +3,11 @@
 
 // ── Shared transaction lane constants ───────────────────────────────────────
 //
-// Used by [WaveformCanvas] (lane height + lane color), [SignalListPanel]
-// (decoder rows), [DecoderListEntry] (row color), and [ValueColumnPanel]
-// (bottom spacer height) so all four synchronized panels maintain identical
-// scroll extents, stay vertically aligned, and assign the same color per
-// decoder instance.
+// Used by [WaveformCanvas] (lane height), [SignalListPanel] (decoder rows),
+// [DecoderListEntry] (row height), `decoderRowColors` (the palette fallback),
+// and [ValueColumnPanel] (bottom spacer height) so all four synchronized
+// panels maintain identical scroll extents, stay vertically aligned, and
+// assign the same color per decoder instance.
 //
 // Without the matching extents, the canvas's `SingleChildScrollView`
 // extends past the signal list's `ReorderableListView` extent, the
@@ -22,11 +22,13 @@ import 'package:flutter/painting.dart';
 /// waveform canvas per active decoder.
 const double transactionLaneHeight = 28;
 
-/// Color palette used to assign one distinct color to each active decoder.
+/// Color palette used to assign one distinct color to each active decoder
+/// whose row has no color of its own and no data signal to inherit one from.
 ///
 /// The signal-list decoder row, the canvas transaction-lane background, and
-/// the canvas transaction blocks all read from this palette via
-/// [transactionLaneColorForIndex] so the same decoder instance gets the same
+/// the canvas transaction blocks all take a decoder's color from
+/// `decoderRowColorsProvider`, which falls back to this palette via
+/// [transactionLaneColorForIndex], so the same decoder instance gets the same
 /// color in every panel.  Indices wrap modulo the palette length when more
 /// decoders are active than colors available.
 const transactionLanePalette = [

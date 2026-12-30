@@ -19,6 +19,7 @@ import 'package:wavecrux/features/comparison/providers/diff_provider.dart';
 import 'package:wavecrux/features/cursors/providers/cursor_providers.dart';
 import 'package:wavecrux/features/cursors/providers/playback_provider.dart';
 import 'package:wavecrux/features/decoders/providers/active_decoders_provider.dart';
+import 'package:wavecrux/features/decoders/providers/decoder_row_colors_provider.dart';
 import 'package:wavecrux/features/decoders/providers/transaction_table_provider.dart';
 import 'package:wavecrux/features/diagnostics/providers/file_stats_provider.dart';
 import 'package:wavecrux/features/diagnostics/providers/memory_stats_provider.dart';
@@ -293,6 +294,10 @@ List<Override> wavecruxTabOverrides(crux.TabId tabId) {
     // Derived from this tab's decoder notifier: the session decoders this
     // build cannot load. Root-scoped it would read the empty root notifier.
     heldDecodersProvider.overrideWith(heldDecoders),
+    // Derived from this tab's decoders and signal rows: each decoder row's
+    // color. Root-scoped it would read the empty root lists and every row
+    // would show its palette color whatever its own or its signal's.
+    decoderRowColorsProvider.overrideWith(decoderRowColors),
     transactionTableFilterProvider.overrideWith(
       TransactionTableFilterNotifier.new,
     ),

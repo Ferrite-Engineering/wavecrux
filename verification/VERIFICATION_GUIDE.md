@@ -2098,7 +2098,35 @@ message on a second line for an error transaction.
 6. Open the transaction table. Verify the Label column shows the full label
    and no `short_label` field is listed.
 
-#### 5.11.7 Automation Assessment
+#### 5.11.7 Decoder row color (from 2.1)
+
+A decoder row has a color like a signal row. With no color of its own it
+takes the color of the signal row bound to its data input (the input named
+`data`; else the first bound input whose name ends in `data`; else its only
+bound input when it has one), and otherwise its palette color. The signal
+list's decoder row (swatch, label, tint) and the canvas transaction lane draw
+the same color.
+
+1. Load `uart_basic.vcd` from the protocol fixtures, add `tb.tx` and `tb.rx`
+   to the viewer, and give them two distinct colors (right-click > Change
+   Color…). Add a UART decoder bound only to `tx`, and a second bound only to
+   `rx` (tx left unbound).
+2. Verify each decoder row and its transaction lane are drawn in its
+   signal's color. Change the color of `tb.tx`; verify the first decoder row
+   and lane change at once.
+3. Right-click the first decoder row. Verify the menu has Change Color… with
+   a swatch of the row's color, and no Reset Color. Choose Change Color…;
+   verify the picker is titled Decoder Color. Pick a color and Apply; verify
+   the row and lane take it, and that changing `tb.tx` no longer moves it.
+4. Right-click the row again; choose Reset Color. Verify it takes `tb.tx`'s
+   color again.
+5. Save the session, close the tab, and open the session. Verify the colored
+   row keeps its color and the other row still follows `tb.rx`.
+6. Over WCP: `wavecrux-ctl color --decoder decoder_1 orange` colors the
+   second row; `wavecrux-ctl color --decoder decoder_1 inherit` gives it back
+   `tb.rx`'s color.
+
+#### 5.11.8 Automation Assessment
 
 | Test | Coverage |
 |---|---|
@@ -2116,6 +2144,11 @@ message on a second line for an error transaction.
 | Error styling | **WIDGET — pending** (canvas-side error-block painter coverage; queued — needs golden-image or color-assertion infra) |
 | Tap-to-jump cursor behavior | **INTEGRATION_TEST — pending** (canvas tap → cursor + viewport pan; gesture-arena interaction; queued in `integration_test/PENDING.md`) |
 | Label truncation | **MANUAL** — visual judgement |
+| Decoder row color: own, else the data signal row's (rule table and its mutation proof), else palette; follows the signal live; reset | **UNIT** (`test/features/decoders/providers/decoder_row_colors_provider_test.dart`) |
+| Decoder row color in the session: `color` written only when set, read back, absent in older sessions | **UNIT** (`test/services/session/session_decoder_color_test.dart`, `test/domain/models/persisted_decoder_test.dart`) |
+| Decoder row menu: Change Color… opens the Decoder Color picker and sets it; Reset Color clears it; the lane draws the row's color | **WIDGET** (`test/features/decoders/widgets/decoder_list_entry_test.dart`, `waveform_canvas_transaction_test.dart`) |
+| `set_item_color` with `instance`, `inherit`, errors 3 and 6, and a signal row inside a group | **UNIT** (`test/services/remote/wcp_decoder_row_color_test.dart`) |
+| Decoder row color on screen, live follow, picker look | **MANUAL** — §5.11.7 |
 
 ---
 

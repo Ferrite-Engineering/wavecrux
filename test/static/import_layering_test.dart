@@ -181,6 +181,11 @@ _lateralUiAllowlist = <String, Map<String, String>>{
         "Diagnostics reads the viewer's paint-stats collector widget "
         'to source render metrics.',
   },
+  'decoders': {
+    'package:wavecrux/features/viewer/widgets/signal_color_picker_dialog.dart':
+        "A decoder row's Change Color opens the signal row's color picker, "
+        'so both kinds of row pick from one palette and one dialog.',
+  },
 };
 
 /// One scanned import edge.

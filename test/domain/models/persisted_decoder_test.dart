@@ -112,5 +112,55 @@ void main() {
         expect(decoded.decoderId, '');
       },
     );
+
+    group('color', () {
+      final colored = persisted.copyWith(argbColor: 0xFFFF8800);
+
+      test('is written as "color", in the ARGB integer form, and read '
+          'back', () {
+        final json = colored.toJson();
+        expect(json['color'], 0xFFFF8800);
+        expect(PersistedDecoder.fromJson(json), colored);
+      });
+
+      test('is not written at all when the row has none, so the entry is '
+          'the one older builds wrote', () {
+        expect(persisted.toJson().containsKey('color'), isFalse);
+        expect(persisted.toJson().keys, [
+          'decoderId',
+          'instanceNumber',
+          'config',
+        ]);
+      });
+
+      test('an entry without it (an older session) reads as none', () {
+        final decoded = PersistedDecoder.fromJson(const <String, Object?>{
+          'decoderId': 'uart',
+          'instanceNumber': 1,
+          'config': <String, Object?>{
+            'bindings': <String, Object?>{'tx': 'top.tx'},
+          },
+        });
+        expect(decoded.argbColor, isNull);
+      });
+
+      test('a color that is not an integer reads as none', () {
+        for (final bad in <Object?>['#ff8800', 1.5, true, <int>[]]) {
+          final decoded = PersistedDecoder.fromJson(<String, Object?>{
+            ...persisted.toJson(),
+            'color': bad,
+          });
+          expect(decoded.argbColor, isNull, reason: '$bad');
+          expect(decoded.decoderId, 'spi');
+        }
+      });
+
+      test('is part of equality; copyWith keeps it unless given, and clears '
+          'it with null', () {
+        expect(colored, isNot(persisted));
+        expect(colored.copyWith(instanceNumber: 5).argbColor, 0xFFFF8800);
+        expect(colored.copyWith(argbColor: null), persisted);
+      });
+    });
   });
 }
