@@ -2145,6 +2145,7 @@ the same color.
 | Tap-to-jump cursor behavior | **INTEGRATION_TEST — pending** (canvas tap → cursor + viewport pan; gesture-arena interaction; queued in `integration_test/PENDING.md`) |
 | Label truncation | **MANUAL** — visual judgement |
 | Decoder row color: own, else the data signal row's (rule table and its mutation proof), else palette; follows the signal live; reset | **UNIT** (`test/features/decoders/providers/decoder_row_colors_provider_test.dart`) |
+| A color set or reset while a decode awaits a signal load is kept when the decode finishes | **UNIT** (`test/features/decoders/providers/active_decoders_provider_test.dart` — "row color during decodeAll" group) |
 | Decoder row color in the session: `color` written only when set, read back, absent in older sessions | **UNIT** (`test/services/session/session_decoder_color_test.dart`, `test/domain/models/persisted_decoder_test.dart`) |
 | Decoder row menu: Change Color… opens the Decoder Color picker and sets it; Reset Color clears it; the lane draws the row's color | **WIDGET** (`test/features/decoders/widgets/decoder_list_entry_test.dart`, `waveform_canvas_transaction_test.dart`) |
 | `set_item_color` with `instance`, `inherit`, errors 3 and 6, and a signal row inside a group | **UNIT** (`test/services/remote/wcp_decoder_row_color_test.dart`) |
