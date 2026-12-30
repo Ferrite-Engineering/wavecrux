@@ -329,7 +329,9 @@ void main() {
       final l10n = _l10n(tester);
 
       // Manually bind sclk to tb.foo_clk: the first picker is the sclk row.
-      await tester.tap(find.byType(CruxPopUpButton<String?>).first);
+      await tester.tap(
+        find.byKey(const ValueKey<String>('decoderSignalPicker-sclk')),
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.text('tb.foo_clk').last);
       await tester.pumpAndSettle();
@@ -394,8 +396,12 @@ void main() {
         await tester.pumpAndSettle();
 
         // The Inspector's pickers show the s_axi_ paths, one per binding.
-        final dropdowns = find.byType(CruxPopUpButton<String?>);
-        expect(dropdowns, findsNWidgets(_axiLite.requiredSignals.length));
+        for (final signal in _axiLite.requiredSignals) {
+          expect(
+            find.byKey(ValueKey<String>('decoderSignalPicker-${signal.name}')),
+            findsOneWidget,
+          );
+        }
         expect(find.text('tb.dut.s_axi_aclk'), findsOneWidget);
         expect(find.text('tb.dut.s_axi_awvalid'), findsOneWidget);
       },

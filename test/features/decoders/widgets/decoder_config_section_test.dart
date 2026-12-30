@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import 'package:crux_dock/crux_dock.dart';
-import 'package:crux_ide_layout/crux_ide_layout.dart' show CruxPopUpButton;
 import 'package:crux_material/crux_material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -16,6 +15,7 @@ import 'package:wavecrux/domain/models/signal_binding.dart';
 import 'package:wavecrux/domain/models/variable.dart';
 import 'package:wavecrux/features/decoders/providers/active_decoders_provider.dart';
 import 'package:wavecrux/features/decoders/widgets/decoder_config_section.dart';
+import 'package:wavecrux/features/decoders/widgets/decoder_signal_picker_dialog.dart';
 import 'package:wavecrux/features/viewer/inspector_openers.dart';
 import 'package:wavecrux/features/viewer/providers/inspector_providers.dart';
 import 'package:wavecrux/features/viewer/providers/panel_layout_provider.dart';
@@ -77,6 +77,9 @@ class _CountingDecoders extends ActiveDecodersNotifier {
   @override
   Future<void> decodeAll() async => runs++;
 }
+
+/// The field of the signal binding named [name].
+Key _picker(String name) => ValueKey<String>('decoderSignalPicker-$name');
 
 L10N _l10n(WidgetTester tester) =>
     L10N.of(tester.element(find.byType(DecoderConfigSection)));
@@ -283,8 +286,9 @@ void main() {
         ),
       );
       expect(find.text('tb.sclk'), findsOneWidget);
-      await tester.tap(find.byType(CruxPopUpButton<String?>).last);
+      await tester.tap(find.byKey(_picker('cs')));
       await tester.pumpAndSettle();
+      expect(find.byType(DecoderSignalPickerDialog), findsOneWidget);
       expect(find.text('tb.other'), findsNothing);
     });
 
@@ -309,22 +313,17 @@ void main() {
           inspectorTestVar('top.mmm', ref: '2'),
         ]),
       );
-      await tester.tap(find.byType(CruxPopUpButton<String?>).first);
+      await tester.tap(find.byKey(_picker('sclk')));
       await tester.pumpAndSettle();
       final items = tester
           .widgetList<Text>(
             find.descendant(
-              of: find.byWidgetPredicate((w) {
-                final key = w.key;
-                return key is ValueKey<String> &&
-                    key.value.startsWith('cruxPopUpItem-');
-              }),
+              of: find.byType(DecoderSignalPickerDialog),
               matching: find.byType(Text),
             ),
           )
           .map((t) => t.data ?? '')
           .where((s) => s.startsWith('top.'))
-          .toSet()
           .toList();
       expect(items, ['top.aaa', 'top.mmm', 'top.zzz']);
       expect(find.text('0'), findsNothing);
@@ -338,7 +337,7 @@ void main() {
         definition: _spiWidthDef,
         signals: _signals({'top.clk': 1, 'top.bus': 8}),
       );
-      await tester.tap(find.byType(CruxPopUpButton<String?>).first);
+      await tester.tap(find.byKey(_picker('sclk')));
       await tester.pumpAndSettle();
       expect(find.text('top.clk'), findsWidgets);
       expect(find.text('top.bus'), findsNothing);
@@ -372,7 +371,7 @@ void main() {
         definition: def,
         signals: _signals({'top.pipe16': 16, 'top.pipe64': 64}),
       );
-      await tester.tap(find.byType(CruxPopUpButton<String?>).first);
+      await tester.tap(find.byKey(_picker('data')));
       await tester.pumpAndSettle();
       expect(find.text('top.pipe16'), findsWidgets);
       expect(find.text('top.pipe64'), findsNothing);

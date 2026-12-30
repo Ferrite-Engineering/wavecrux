@@ -2316,6 +2316,27 @@
   "@decoderConfigSelectSignal": {
     "description": "Placeholder hint text in a signal binding dropdown in the decoder config dialog"
   },
+  "decoderConfigSignalPickerTitle": "{signalName} 신호 선택",
+  "@decoderConfigSignalPickerTitle": {
+    "description": "Title of the filterable signal list opened from a signal binding in the decoder configuration; signalName is the binding's name, e.g. rx",
+    "placeholders": {
+      "signalName": {
+        "type": "String"
+      }
+    }
+  },
+  "decoderConfigSignalFilterHint": "입력하여 신호 경로로 필터링",
+  "@decoderConfigSignalFilterHint": {
+    "description": "Hint in the filter field of the signal list opened from a decoder signal binding"
+  },
+  "decoderConfigSignalNoMatch": "이 필터와 일치하는 신호가 없습니다.",
+  "@decoderConfigSignalNoMatch": {
+    "description": "Shown in the decoder signal list when no signal path contains the typed text"
+  },
+  "decoderConfigSignalNone": "없음",
+  "@decoderConfigSignalNone": {
+    "description": "First row of the decoder signal list for an optional binding: leaves the binding empty"
+  },
   "decoderConfigValidationError": "모든 필수 신호 바인딩을 지정해야 합니다",
   "@decoderConfigValidationError": {
     "description": "Validation error shown when the user tries to add a decoder without assigning all required signal bindings"

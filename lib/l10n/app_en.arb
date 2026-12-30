@@ -2449,6 +2449,27 @@
   "@decoderConfigSelectSignal": {
     "description": "Placeholder hint text in a signal binding dropdown in the decoder config dialog"
   },
+  "decoderConfigSignalPickerTitle": "Select signal for {signalName}",
+  "@decoderConfigSignalPickerTitle": {
+    "description": "Title of the filterable signal list opened from a signal binding in the decoder configuration; signalName is the binding's name, e.g. rx",
+    "placeholders": {
+      "signalName": {
+        "type": "String"
+      }
+    }
+  },
+  "decoderConfigSignalFilterHint": "Type to filter by signal path",
+  "@decoderConfigSignalFilterHint": {
+    "description": "Hint in the filter field of the signal list opened from a decoder signal binding"
+  },
+  "decoderConfigSignalNoMatch": "No signals match this filter.",
+  "@decoderConfigSignalNoMatch": {
+    "description": "Shown in the decoder signal list when no signal path contains the typed text"
+  },
+  "decoderConfigSignalNone": "None",
+  "@decoderConfigSignalNone": {
+    "description": "First row of the decoder signal list for an optional binding: leaves the binding empty"
+  },
   "decoderConfigValidationError": "All required signal bindings must be assigned",
   "@decoderConfigValidationError": {
     "description": "Validation error shown when the user tries to add a decoder without assigning all required signal bindings"

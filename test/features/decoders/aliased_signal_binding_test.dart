@@ -6,7 +6,7 @@
 // lines). Every name must be offered and must be an auto-bind candidate; the
 // binding stores the shared signalRef.
 
-import 'package:crux_ide_layout/crux_ide_layout.dart';
+import 'package:crux_material/crux_material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wavecrux/domain/interfaces/waveform_data_source.dart';
@@ -23,6 +23,9 @@ import '../../helpers/inspector_test_host.dart';
 import '../../helpers/wellen_ffi_library_gate.dart';
 
 const _fixture = 'test/fixtures/vcd/aliased_signals.vcd';
+
+/// The only binding's field in the Inspector.
+const _picker = ValueKey<String>('decoderSignalPicker-TxData');
 const _aliases = ['tb.data', 'tb.u_view.TxData', 'tb.u_view.src_data'];
 
 /// A decoder whose only input is named after one alias of the signal.
@@ -96,7 +99,7 @@ void main() {
   testWidgets('the signal picker lists every alias name', (tester) async {
     await host(tester);
 
-    await tester.tap(find.byType(CruxPopUpButton<String?>));
+    await tester.tap(find.byKey(_picker));
     await tester.pumpAndSettle();
 
     for (final path in _aliases) {
@@ -107,10 +110,13 @@ void main() {
     // signalRef happens to resolve to first.
     await tester.tap(find.text('tb.u_view.src_data').last);
     await tester.pumpAndSettle();
-    final dropdown = tester.widget<CruxPopUpButton<String?>>(
-      find.byType(CruxPopUpButton<String?>),
+    expect(
+      find.descendant(
+        of: find.byKey(_picker),
+        matching: find.text('tb.u_view.src_data'),
+      ),
+      findsOneWidget,
     );
-    expect(dropdown.value, 'tb.u_view.src_data');
   });
 
   testWidgets('auto-bind on open selects the matching alias name', (
@@ -118,9 +124,12 @@ void main() {
   ) async {
     await host(tester, autoBind: true);
 
-    final dropdown = tester.widget<CruxPopUpButton<String?>>(
-      find.byType(CruxPopUpButton<String?>),
+    expect(
+      find.descendant(
+        of: find.byKey(_picker),
+        matching: find.text('tb.u_view.TxData'),
+      ),
+      findsOneWidget,
     );
-    expect(dropdown.value, 'tb.u_view.TxData');
   });
 }

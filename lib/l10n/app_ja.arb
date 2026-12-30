@@ -2316,6 +2316,27 @@
   "@decoderConfigSelectSignal": {
     "description": "Placeholder hint text in a signal binding dropdown in the decoder config dialog"
   },
+  "decoderConfigSignalPickerTitle": "{signalName} の信号を選択",
+  "@decoderConfigSignalPickerTitle": {
+    "description": "Title of the filterable signal list opened from a signal binding in the decoder configuration; signalName is the binding's name, e.g. rx",
+    "placeholders": {
+      "signalName": {
+        "type": "String"
+      }
+    }
+  },
+  "decoderConfigSignalFilterHint": "入力して信号パスで絞り込み",
+  "@decoderConfigSignalFilterHint": {
+    "description": "Hint in the filter field of the signal list opened from a decoder signal binding"
+  },
+  "decoderConfigSignalNoMatch": "この絞り込みに一致する信号はありません。",
+  "@decoderConfigSignalNoMatch": {
+    "description": "Shown in the decoder signal list when no signal path contains the typed text"
+  },
+  "decoderConfigSignalNone": "なし",
+  "@decoderConfigSignalNone": {
+    "description": "First row of the decoder signal list for an optional binding: leaves the binding empty"
+  },
   "decoderConfigValidationError": "すべての必須信号バインディングを割り当ててください",
   "@decoderConfigValidationError": {
     "description": "Validation error shown when the user tries to add a decoder without assigning all required signal bindings"

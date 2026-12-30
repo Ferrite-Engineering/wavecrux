@@ -3,6 +3,7 @@
 
 import 'dart:async';
 
+import 'package:crux_a11y/crux_a11y.dart' show CruxFocusRing, CruxPressable;
 import 'package:crux_dock/crux_dock.dart';
 import 'package:crux_ide_layout/crux_ide_layout.dart'
     show CruxPopUpButton, CruxPopUpItem, announceCrux;
@@ -24,6 +25,7 @@ import 'package:wavecrux/features/decoders/l10n/decoder_strings.dart';
 import 'package:wavecrux/features/decoders/providers/active_decoders_provider.dart';
 import 'package:wavecrux/features/decoders/providers/decoder_config_label_resolver_provider.dart';
 import 'package:wavecrux/features/decoders/widgets/decoder_auto_bind_preview_dialog.dart';
+import 'package:wavecrux/features/decoders/widgets/decoder_signal_picker_dialog.dart';
 import 'package:wavecrux/features/signal_tree/providers/signal_tree_providers.dart';
 import 'package:wavecrux/features/viewer/inspector_openers.dart';
 import 'package:wavecrux/features/viewer/providers/inspector_providers.dart';
@@ -446,7 +448,9 @@ class _SignalBindingRow extends StatelessWidget {
   /// resolve.
   final String? currentValue;
 
-  /// Width a signal must have to be offered, or `null` for any width.
+  /// Width a signal must have to be offered, or `null` for any width. A
+  /// binding of another width cannot decode, so such signals are not listed;
+  /// every signal listed fits, and the list is ordered by path.
   final int? expectedWidth;
 
   /// Available signals keyed by [Variable.fullPath].
@@ -455,27 +459,32 @@ class _SignalBindingRow extends StatelessWidget {
   /// Called with the picked [Variable.fullPath] (or `null` for none).
   final ValueChanged<String?> onChanged;
 
+  Future<void> _open(BuildContext context, L10N l10n) async {
+    final signals = <DecoderSignalChoice>[
+      for (final path in signalMap.keys.toList()..sort())
+        if (expectedWidth == null || signalMap[path]?.bitWidth == expectedWidth)
+          DecoderSignalChoice(path: path, bitWidth: signalMap[path]?.bitWidth),
+    ];
+    final pick = await DecoderSignalPickerDialog.show(
+      context,
+      title: l10n.decoderConfigSignalPickerTitle(signalBinding.name),
+      hintText: l10n.decoderConfigSignalFilterHint,
+      emptyLabel: l10n.decoderConfigSignalNoMatch,
+      noneLabel: l10n.decoderConfigSignalNone,
+      signals: signals,
+      // A reconfigured decoder can name a signal the width filter excludes,
+      // or one the trace no longer has: the picker lists the current binding
+      // first either way, so it stays visible and selectable.
+      current: currentValue,
+      allowNone: !isRequired,
+    );
+    if (pick == null || pick.path == currentValue) return;
+    onChanged(pick.path);
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = L10N.of(context);
-    final sortedPaths =
-        signalMap.keys
-            .where(
-              (path) =>
-                  expectedWidth == null ||
-                  signalMap[path]?.bitWidth == expectedWidth,
-            )
-            .toList()
-          ..sort();
-    // The current binding must be exactly one item, or the pop-up shows its
-    // placeholder instead of it. A reconfigured decoder can name a signal the width filter
-    // excludes, or one the trace no longer has: list it first so it stays
-    // visible and selectable.
-    final dropdownValues = [
-      if (currentValue != null && !sortedPaths.contains(currentValue))
-        currentValue!,
-      ...sortedPaths,
-    ];
     final description = DecoderStrings.signalDescription(
       l10n,
       decoderId,
@@ -487,26 +496,79 @@ class _SignalBindingRow extends StatelessWidget {
       help: isRequired
           ? '${l10n.decoderConfigRequiredLabel}. $description'
           : description,
-      // The row label names the pop-up, so it takes no label of its own.
-      child: CruxPopUpButton<String?>(
+      // The row label names the button, so it takes no label of its own.
+      child: _SignalPickerButton(
+        key: ValueKey<String>('decoderSignalPicker-${signalBinding.name}'),
         value: currentValue,
-        items: [
-          if (!isRequired)
-            CruxPopUpItem<String?>(
-              value: null,
-              label: l10n.decoderConfigSelectSignal,
-            ),
-          for (final value in dropdownValues)
-            CruxPopUpItem<String?>(value: value, label: value),
-        ],
         placeholder: l10n.decoderConfigSelectSignal,
-        expand: true,
-        valueStyle: const TextStyle(
-          fontFamily: kCruxMonoFontFamily,
-          fontFamilyFallback: kCruxMonoFontFamilyFallback,
-        ),
-        onChanged: onChanged,
+        onPressed: () => unawaited(_open(context, l10n)),
       ),
+    );
+  }
+}
+
+/// The field a signal binding shows: the bound path in the mono face, or the
+/// placeholder. Activating it opens the filterable picker.
+class _SignalPickerButton extends StatelessWidget {
+  const _SignalPickerButton({
+    super.key,
+    required this.value,
+    required this.placeholder,
+    required this.onPressed,
+  });
+
+  final String? value;
+  final String placeholder;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return CruxPressable(
+      onPressed: onPressed,
+      semanticValue: value ?? placeholder,
+      builder: (context, state) {
+        final hot = state.hovered || state.pressed;
+        return CruxFocusRing(
+          focused: state.focused,
+          color: scheme.primary,
+          radius: 4,
+          child: Container(
+            height: 32,
+            width: double.infinity,
+            padding: const EdgeInsetsDirectional.only(start: 10, end: 6),
+            decoration: BoxDecoration(
+              color: hot ? scheme.surfaceContainerHigh : scheme.surface,
+              borderRadius: BorderRadius.circular(4),
+              border: Border.all(
+                color: hot ? scheme.onSurfaceVariant : scheme.outlineVariant,
+              ),
+            ),
+            child: Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    value ?? placeholder,
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: kCruxMonoFontFamily,
+                      fontFamilyFallback: kCruxMonoFontFamilyFallback,
+                      color: value == null
+                          ? scheme.onSurfaceVariant
+                          : scheme.onSurface,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Icon(Icons.search, size: 16, color: scheme.onSurfaceVariant),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }
