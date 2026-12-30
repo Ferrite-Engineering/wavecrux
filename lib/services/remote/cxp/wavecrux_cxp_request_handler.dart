@@ -5,6 +5,7 @@ import 'package:crux_cxp/crux_cxp.dart';
 import 'package:crux_cxp_ui/crux_cxp_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:wavecrux/services/remote/cxp/cxp_inbound_handlers.dart';
+import 'package:wavecrux/services/remote/cxp/cxp_value_traces.dart';
 
 /// What WaveCrux does when a peer asks, behind the shared CXP runtime.
 ///
@@ -55,4 +56,12 @@ class WaveCruxCxpRequestHandler extends CruxCxpRequestHandler {
   @override
   void selection(NotifySelection message, PeerIdentity from) =>
       handleInboundSelection(_ref, message.elements, message.metadata);
+
+  /// Values at one instant of a trace already open (CXP §9.13), read as
+  /// `wavecrux values` reads them; see [dispatchCxpSignalValues].
+  @override
+  Future<CruxCxpSignalValuesResult> signalValues(
+    RequestSignalValues request,
+    PeerIdentity from,
+  ) => dispatchCxpSignalValues(_ref, request);
 }

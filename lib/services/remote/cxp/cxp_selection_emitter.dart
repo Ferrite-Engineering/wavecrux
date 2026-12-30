@@ -1,6 +1,9 @@
 // Copyright 2026 Ferrite Engineering LLC
 // SPDX-License-Identifier: Apache-2.0
 
+import 'dart:async';
+
+import 'package:clock/clock.dart';
 import 'package:crux_async/crux_async.dart';
 import 'package:crux_cxp/crux_cxp.dart';
 import 'package:crux_cxp_ui/crux_cxp_ui.dart' show cruxCxpSettingsProvider;
@@ -12,6 +15,8 @@ import 'package:wavecrux/features/cursors/providers/cursor_providers.dart';
 import 'package:wavecrux/features/tabs/providers/tab_providers.dart';
 import 'package:wavecrux/features/viewer/providers/waveform_source_provider.dart';
 import 'package:wavecrux/services/collaboration/signal_identity_resolver.dart';
+import 'package:wavecrux/services/remote/cxp/cxp_signal_values.dart'
+    show cxpTimeOfTick, cxpTraceIdFor;
 import 'package:wavecrux/services/remote/cxp/wavecrux_name_resolver.dart';
 import 'package:wavecrux/services/remote/remote_control_notifier.dart';
 import 'package:wavecrux/services/tabs/active_tab_container.dart';
@@ -64,20 +69,37 @@ typedef CxpSelectionSink = void Function(CxpMessage message, {String? summary});
 class CxpSelectionEmitter {
   /// Creates an emitter that sends to [sink]. The resolver
   /// defaults to [WaveCruxNameResolver]; injection is provided for tests.
+  ///
+  /// With [notifyCursor], the primary cursor also goes out as CXP
+  /// `notify_cursor` (§9.12), at most once per [cursorInterval]; see
+  /// [_queueNotifyCursor]. Off by default: the editor-host bridge drives this
+  /// emitter too, and its host relays `notify_selection` only.
   CxpSelectionEmitter({
     required Ref ref,
     required CxpSelectionSink sink,
     NameResolver? resolver,
     Duration cursorDebounce = kCxpCursorDebounce,
+    bool notifyCursor = false,
+    Duration cursorInterval = kCxpCursorMinInterval,
   }) : _ref = ref,
        _sink = sink,
        _resolver = resolver ?? const WaveCruxNameResolver(),
-       _cursorDebounce = Debouncer(duration: cursorDebounce);
+       _cursorDebounce = Debouncer(duration: cursorDebounce),
+       _notifyCursor = notifyCursor,
+       _cursorInterval = cursorInterval;
 
   final Ref _ref;
   final CxpSelectionSink _sink;
   final NameResolver _resolver;
   final Debouncer _cursorDebounce;
+  final bool _notifyCursor;
+  final Duration _cursorInterval;
+
+  /// When the last `notify_cursor` went out, for the rate limit.
+  DateTime? _lastNotifyCursorAt;
+
+  /// The trailing send of a coalesced drag, while one is due.
+  Timer? _notifyCursorTimer;
 
   ProviderSubscription<String?>? _selectionSub;
   ProviderSubscription<TabId>? _activeTabSub;
@@ -112,10 +134,12 @@ class CxpSelectionEmitter {
       selectedSignalProvider,
       _onSelectionChanged,
     );
-    _activeTabSub = _ref.container.listen<TabId>(
-      activeTabIdProvider,
-      (_, _) => _bindActiveTab(),
-    );
+    _activeTabSub = _ref.container.listen<TabId>(activeTabIdProvider, (_, _) {
+      _bindActiveTab();
+      // Another tab is another trace: its cursor (or none) is where the
+      // user now looks.
+      _queueNotifyCursor();
+    });
     _bindActiveTab();
   }
 
@@ -129,7 +153,7 @@ class CxpSelectionEmitter {
     if (container != null) {
       _cursorSub = container.listen<CursorState>(
         cursorStateProvider,
-        (_, next) => _onCursorChanged(next),
+        (previous, next) => _onCursorChanged(next, previous: previous),
       );
       _markerSub = container.listen<MarkerState>(
         markerStateProvider,
@@ -140,7 +164,7 @@ class CxpSelectionEmitter {
       // a flat test container still drives the emitter.
       _cursorSub = _ref.listen<CursorState>(
         cursorStateProvider,
-        (_, next) => _onCursorChanged(next),
+        (previous, next) => _onCursorChanged(next, previous: previous),
       );
       _markerSub = _ref.listen<MarkerState>(
         markerStateProvider,
@@ -191,6 +215,8 @@ class CxpSelectionEmitter {
     _markerSub?.close();
     _markerSub = null;
     _cursorDebounce.dispose();
+    _notifyCursorTimer?.cancel();
+    _notifyCursorTimer = null;
   }
 
   // ── Selection ──────────────────────────────────────────────────────────────
@@ -252,16 +278,95 @@ class CxpSelectionEmitter {
   /// stream coordinate) is not broadcast, for the same reason as a peer's
   /// selection; it also drops a pending broadcast of an earlier local move,
   /// which the peer's placement has replaced.
-  void _onCursorChanged(CursorState next) {
+  ///
+  /// Only a move of the primary cursor goes out as `notify_cursor`; the
+  /// secondary (measurement) cursor is not the instant the user reads.
+  void _onCursorChanged(CursorState next, {CursorState? previous}) {
     final container = _activeContainer;
     final notifier = container != null
         ? container.read(cursorStateProvider.notifier)
         : _ref.read(cursorStateProvider.notifier);
     if (notifier.appliedFromPeer) {
       _cursorDebounce.cancel();
+      // CXP §9.12: never a `notify_cursor` for a move made at a peer's
+      // request, so two peers that follow each other do not echo.
+      _notifyCursorTimer?.cancel();
+      _notifyCursorTimer = null;
       return;
     }
     _scheduleCursorBroadcast(next);
+    if (previous?.primaryCursorTime != next.primaryCursorTime) {
+      _queueNotifyCursor();
+    }
+  }
+
+  // ── Cursor as notify_cursor (rate-limited) ─────────────────────────────────
+
+  /// Sends the active tab's cursor as `notify_cursor` now, or, when one went
+  /// out less than [_cursorInterval] ago, once that interval has passed.
+  ///
+  /// The rate is at most one message per [_cursorInterval] (100 ms, CXP
+  /// §9.12's limit for one peer; a broadcast reaches each subscribed peer
+  /// once, so no peer gets more). A drag is coalesced: a move while a send is
+  /// due changes nothing but what that send reads, and the send reads the
+  /// cursor when it fires, so the position the cursor comes to rest at
+  /// always goes out.
+  void _queueNotifyCursor() {
+    if (!_notifyCursor || _disposed || _notifyCursorTimer != null) return;
+    final last = _lastNotifyCursorAt;
+    final wait = last == null
+        ? Duration.zero
+        : _cursorInterval - clock.now().difference(last);
+    if (wait <= Duration.zero) {
+      _sendNotifyCursor();
+      return;
+    }
+    _notifyCursorTimer = Timer(wait, () {
+      _notifyCursorTimer = null;
+      _sendNotifyCursor();
+    });
+  }
+
+  /// The active tab's cursor as a `notify_cursor` to every subscribed peer:
+  /// its time with the trace's unit (a tick count when it declares no
+  /// timescale), the design and the trace it is on, and `null` for no cursor
+  /// or no trace. Dropped while "Broadcast selection automatically" is off,
+  /// like every other automatic broadcast.
+  void _sendNotifyCursor() {
+    if (_disposed || !_autoBroadcastEnabled) return;
+    final container = _activeContainer;
+    final source =
+        (container != null
+                ? container.read(waveformSourceProvider)
+                : _ref.read(waveformSourceProvider))
+            .value;
+    final path = container != null
+        ? container.read(waveformSourceProvider.notifier).currentFilePath
+        : _ref.read(waveformSourceProvider.notifier).currentFilePath;
+    final tick = _readCursor().primaryCursorTime;
+    final String? traceId;
+    final CxpTime? time;
+    if (source == null) {
+      traceId = null;
+      time = null;
+    } else {
+      traceId = cxpTraceIdFor(
+        _ref.read(activeTabIdProvider).value,
+        path ?? '',
+      );
+      time = tick == null ? null : cxpTimeOfTick(tick, source.timescale);
+    }
+    _lastNotifyCursorAt = clock.now();
+    _sink(
+      NotifyCursor(
+        time: time,
+        designId: source == null || path == null
+            ? null
+            : cxpDesignIdForPath(path),
+        traceId: traceId,
+      ),
+      summary: 'cursor ${time?.toJson() ?? 'none'}',
+    );
   }
 
   void _scheduleCursorBroadcast(CursorState next) {

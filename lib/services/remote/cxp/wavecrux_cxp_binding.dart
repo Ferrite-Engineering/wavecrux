@@ -18,7 +18,14 @@ const CruxCxpProductBinding kWaveCruxCxpBinding = CruxCxpProductBinding(
   productName: 'wavecrux',
   defaultPort: 54322,
   prefsPrefix: 'settings.',
-  capabilities: <String>{'wavecrux.signal_value', 'wavecrux.cursor_time_fs'},
+  // `request_signal_values`: it answers value requests; `notify_cursor`: it
+  // sends cursor moves (CXP §9.12, §9.13).
+  capabilities: <String>{
+    'wavecrux.signal_value',
+    'wavecrux.cursor_time_fs',
+    CxpMessageKind.requestSignalValues,
+    CxpMessageKind.notifyCursor,
+  },
   acceptedKinds: <ElementKind>[
     ElementKind.signal,
     ElementKind.instance,

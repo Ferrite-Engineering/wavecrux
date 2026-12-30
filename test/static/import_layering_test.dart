@@ -92,6 +92,11 @@ const Map<String, String> _orchestrationTier = <String, String>{
   'lib/services/remote/cxp/cxp_active_document.dart':
       'CXP outbound: announces the file of the active tab (tab providers) '
       'to suite peers through the shared runtime.',
+  'lib/services/remote/cxp/cxp_value_traces.dart':
+      'CXP inbound request_signal_values: finds the open trace a peer names '
+      "among the tabs (tab providers, each tab's waveform source) and reads "
+      "the radix each signal has on that tab's canvas (signal groups). The "
+      'reading itself, cxp_signal_values.dart, imports no feature.',
   'lib/services/host_bridge/editor_host_bridge.dart':
       'Editor-host bridge — the third front door onto the same providers WCP '
       "and CXP already drive; applies an extension host's messages to feature "
