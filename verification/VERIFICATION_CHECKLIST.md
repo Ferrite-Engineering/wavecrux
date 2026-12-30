@@ -811,11 +811,11 @@ All five surfaces (toolbar, menu bar, overflow, command palette, **and the keybo
 
 ## 11. Performance
 
-- [ ] Desktop: 1000 signals @ 60 fps avg — `[Coverage: HYBRID]` (`test/benchmarks/` covers parser/render numerically; perceptual 60 fps `[Coverage: MANUAL]`)
+- [ ] Desktop: 1000 signals @ 60 fps avg — `[Coverage: HYBRID]` (`perf.yml` runs the paint and engine benchmarks weekly; perceptual 60 fps `[Coverage: MANUAL]`)
 - [ ] Tablet: 500 signals @ 60 fps avg — `[Coverage: MANUAL]`
 - [ ] Phone: 100 signals smooth — `[Coverage: MANUAL]`
-- [ ] Parser benchmark within 10 % of prior baseline — `[Coverage: WIDGET]` (`test/benchmarks/` parser benchmarks; threshold check is automatable)
-- [ ] Render benchmark within 10 % of prior baseline — `[Coverage: WIDGET]` (`test/services/render_benchmark/`)
+- [ ] Parser benchmark within the baseline gate — `[Coverage: HYBRID]` (`perf.yml` runs `test/perf/engine_bench.dart` weekly; `tool/perf/check_baseline.dart` fails a metric over its `tool/perf/baseline.json` multiplier: open_ms 2.0x, rss_peak_mb 1.25x, paint culled_p95_us 1.75x)
+- [ ] Render benchmark within the baseline gate — `[Coverage: HYBRID]` (`perf.yml` runs `test/benchmarks/waveform_paint_benchmark.dart` weekly; gated by `tool/perf/check_baseline.dart`)
 - [x] 5-minute scroll session: memory stable, not growing without bound — `[Coverage: INTEGRATION_TEST]` (`integration_test/canvas/scroll_memory_soak_test.dart` — sustained scroll + zoom + pan soak, ≈5m42s real run; deterministic loaded-signal-count bound + tolerant median-RSS growth canary via `MemoryStatsService`)
 - [ ] **Wide-file "Add All in Scope"** (§13.8) — on a generated `scale_2000sig.vcd` (`dart run tool/generate_scale_fixtures.dart`): names appear instantly, the first screenful paints within a beat (no multi-second freeze), the **status-bar progress indicator** advances then clears, lanes **fill incrementally**, scrolling all 2000 lanes stays **smooth**, and Memory stays **bounded** (LRU unloads off-screen). Cancel (×) stops promptly; scroll-during-load supersedes cleanly — `[Coverage: UNIT]` (`signal_load_planner_test.dart` viewport-gating + LRU, `signal_load_progress_provider_test.dart`) + `[Coverage: WIDGET]` (`signal_load_indicator_test.dart`); incremental-fill + 60 fps scroll perceptual `[Coverage: MANUAL]`
 - [ ] Live statistics strip toggle and gating (desktop only); session-persisted — `[Coverage: WIDGET]` (`test/features/statistics/widgets/live_statistics_strip_test.dart` + `session_service_test.dart`)

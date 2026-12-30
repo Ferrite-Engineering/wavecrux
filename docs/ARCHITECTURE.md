@@ -649,7 +649,7 @@ A set of signals loads together. `loadSignals` (an extension on `WaveformDataSou
 
 `cancelPendingLoads()` stops every unfinished load (queued refs never reach the worker; a running batch stops before its next native call) and completes each with `SignalLoadCancelledException`; `openFile` and `close` call it, so a load never lands in the wrong file. Refs outside the native `u32` range are refused rather than truncated into another signal's ref. `wellen_load_call_count` counts the native load calls, for tests (`debugNativeLoadCallCount`).
 
-Before 2.1 each signal took its own pass, and the change list was fetched with growing buffers: `wellen_signal_changes` built one heap `String` per change and the caller doubled its buffers from 1024 entries, re-walking the whole signal each time (14 walks for a pixel clock with 6 million changes), and the allocator kept the freed memory resident: that one signal took the process from about 1.4 to 3.8 GB on macOS. On that 114 MB capture the ten signals of a Stage session went from 16.7 s and a 5.0 GB peak to about 1.7 s and 1.9 GB (`test/perf/session_load_bench.dart`, which runs only when `PERF_SESSION` names a session file). What remains of the peak is mostly wellen's: the file held in memory (`FST_IN_MEMORY_MAX_BYTES` in `native/wellen_ffi/src/lib.rs`), two copies of its time table, and the per-load copy. The web provider still loads one signal per call.
+Before 2.1 each signal took its own pass, and the change list was fetched with growing buffers: `wellen_signal_changes` built one heap `String` per change and the caller doubled its buffers from 1024 entries, re-walking the whole signal each time (14 walks for a pixel clock with 6 million changes), and the allocator kept the freed memory resident: that one signal took the process from about 1.4 to 3.8 GB on macOS. On that 114 MB capture the ten signals of a Stage session went from 16.7 s and a 5.0 GB peak to about 1.7 s and 1.9 GB (`test/perf/session_load_bench.dart`, which runs only when `PERF_SESSION` names a session file; those figures are from a real capture on a developer Mac, and `perf.yml` runs the bench weekly, report only, on a generated 10-signal FST, so CI does not reproduce them). What remains of the peak is mostly wellen's: the file held in memory (`FST_IN_MEMORY_MAX_BYTES` in `native/wellen_ffi/src/lib.rs`), two copies of its time table, and the per-load copy. The web provider still loads one signal per call.
 
 ### 6.4 Riverpod Provider Hierarchy
 
@@ -1054,7 +1054,7 @@ Cross-cutting structural guards live in `test/static/` (import layering, locale 
 - Widget tests: screens and interactive widgets include a locale sweep that renders in `en` and at least one CJK locale and asserts no exceptions (`expect(tester.takeException(), isNull)`). `test/static/locale_sweep_guard_test.dart` fails a widget test that pumps localized UI without touching a CJK locale, unless it carries a `LOCALE_SWEEP_EXEMPT: <reason>` comment.
 - Every test file must be self-contained — no shared mutable state between tests.
 - **FFI / WASM bridge equivalence:** see §8.9, Layer 1.
-- **Benchmarks:** engine throughput (`test/perf/engine_bench.dart`, over large files from `native/torture_gen`) and the render benchmark (`test/benchmarks/waveform_paint_benchmark.dart`) run in the `perf.yml` workflow — weekly and on demand — gated against a baseline by `tool/perf/check_baseline.dart`; they do not run on every push.
+- **Benchmarks:** engine throughput (`test/perf/engine_bench.dart`, over large files from `native/torture_gen`), the render benchmark (`test/benchmarks/waveform_paint_benchmark.dart`), the session-load bench (`test/perf/session_load_bench.dart`, report only) and the UI-thread blocking benchmark (`test/benchmarks/ui_thread_blocking_benchmark.dart`, report only) run in the `perf.yml` workflow — weekly and on demand. The engine and paint metrics are gated against a baseline by `tool/perf/check_baseline.dart`; they do not run on every push.
 
 ### 8.5 Rust Conventions
 
@@ -1239,7 +1239,7 @@ Other fixture families live beside them: `analog/`, `cocotb/`, `decoder_plugins/
 
 **Layer 6 — Protocol decoder fixture tests.** Each decoder is tested against its generated and captured fixtures, verifying start/end times, decoded field values, and error detection. `test/static/all_decoders_have_fixtures_test.dart` fails if a built-in decoder has no fixture.
 
-**Layer 7 — Large-file performance benchmarks.** `perf.yml` builds `native/torture_gen`, generates large VCD/FST files, runs `test/perf/engine_bench.dart`, and compares the results with a stored baseline (`tool/perf/check_baseline.dart`). Weekly and on demand, never per push.
+**Layer 7 — Large-file performance benchmarks.** `perf.yml` builds `native/torture_gen`, generates large VCD/FST files, runs `test/perf/engine_bench.dart`, the paint, session-load and UI-thread blocking benchmarks, and compares the engine and paint results with a stored baseline (`tool/perf/check_baseline.dart`). Weekly and on demand, never per push.
 
 #### Fixture File Organization
 

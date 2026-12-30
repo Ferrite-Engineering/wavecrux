@@ -4740,7 +4740,7 @@ The RTL panel is hosted in the **right pane** (it replaces the value column). Lo
 ### 13.5 Steps — regression check
 
 1. Run the parser benchmark from Diagnostics → Benchmarks.
-2. Compare parse times against the saved baseline from prior releases. Investigate any regression > 10 %.
+2. Compare parse times against the saved baseline from prior releases. Investigate any regression over the in-app comparison threshold of 10 % (CI gates the same metrics through `tool/perf/check_baseline.dart`, with per-metric multipliers in `tool/perf/baseline.json`).
 3. Run the render benchmark. Compare frame times to baseline.
 
 ### 13.6 Memory leak check
@@ -4881,8 +4881,8 @@ protect this path (both landed after a beta report of an 18 MB / 142k-scope /
 
 1. **Linear hierarchy build.** The FFI hierarchy walk shares one pair of
    walk-wide index buffers instead of allocating worst-case scratch buffers
-   per scope (which was quadratic in design size: ~6.4 s of allocator traffic
-   for a file wellen parses in <200 ms; ~0.3 s after the fix).
+   per scope (which was quadratic in design size). No CI harness times this
+   path; the 142k-scope file is a manual check (see Steps).
 2. **Size-scaled open watchdog.** The open-call hang detector scales with
    file size — 30 s base + 1 s/MB, capped at 10 min (`scaledOpenTimeout`) —
    instead of a fixed 5 s, so large-but-valid files are never killed
@@ -4961,7 +4961,7 @@ process's memory.
 
 | Test | Coverage |
 |---|---|
-| Synthetic 1000/500/100 signal load and add | **WIDGET** (`test/benchmarks/` covers parser+render numerically); perceptual 60 fps **MANUAL** |
+| Synthetic 1000/500/100 signal load and add | **HYBRID** (`perf.yml` runs `test/perf/engine_bench.dart` and `test/benchmarks/waveform_paint_benchmark.dart` weekly); perceptual 60 fps **MANUAL** |
 | Size-scaled open watchdog arithmetic (base, per-MB, cap) | **UNIT** (`test/services/waveform/wellen_provider_failure_paths_test.dart` — "scaledOpenTimeout" group) |
 | Batched loading: signals asked for together take one native load call; a 1M-change clock, a 7-change signal and a counter equal their generator's definition; FST values equal the per-signal path; a bad ref fails alone; refs outside u32 are refused; cancel stops a batch between native calls; close cancels | **UNIT** (`test/services/waveform/wellen_provider_batch_load_test.dart`) |
 | Native batch load and compact change list on a synthetic FST (2M-change clock): one load call for three signals, values equal the generator's definition and `wellen_signal_changes`, short buffers refused untouched | **UNIT** (Rust, `native/wellen_ffi/src/lib.rs` — `batch_load` module, `cargo test`) |
@@ -4971,8 +4971,8 @@ process's memory.
 | Flat-tree row assembly: order/indent/pruning parity with `variablesInTreeOrder`, search filter, 64k flatten <500 ms | **UNIT** (`test/features/signal_tree/utils/signal_tree_rows_test.dart`) |
 | Search-filter complexity: scope visits stay linear in scope count on a 200-deep chain, empty query does not traverse, a shared index is not rebuilt | **UNIT** (`test/features/signal_tree/utils/variable_tree_order_test.dart` — "ScopeMatchIndex complexity" group) |
 | Flat-tree virtualization: 64k-var scope expansion builds <100 leaf widgets in one interactive frame; alias twins (shared ref / duplicated name) render without duplicate-key crashes | **WIDGET** (`test/features/signal_tree/widgets/signal_tree_panel_test.dart` — "flat lazy tree" group) |
-| Frame time targets | **HYBRID** — `test/benchmarks/` captures numbers; absolute thresholds remain MANUAL (CI hardware varies) |
-| Parser/render benchmark regression | **WIDGET** (`test/benchmarks/` parser benchmarks + `test/services/render_benchmark/`) |
+| Frame time targets | **HYBRID** — `perf.yml` captures numbers weekly (`test/benchmarks/waveform_paint_benchmark.dart`, `test/benchmarks/ui_thread_blocking_benchmark.dart`); absolute thresholds remain MANUAL (CI hardware varies) |
+| Parser/render benchmark regression | **HYBRID** (`perf.yml` + `tool/perf/check_baseline.dart`; `test/services/render_benchmark/`) |
 | Viewport-gated load selects only on-screen signals (+ overscan, dedup, initial-screen estimate) | **UNIT** (`test/features/viewer/rendering/signal_load_planner_test.dart`) |
 | LRU eviction keeps the decompressed set bounded, never evicts visible | **UNIT** (`test/features/viewer/rendering/signal_load_planner_test.dart`) |
 | Bulk-load progress state machine (begin/advance/clamp/cancel/finish, adding/loading phases, setLoaded) | **UNIT** (`test/features/viewer/providers/signal_load_progress_provider_test.dart`) |
@@ -5199,7 +5199,7 @@ Save a session with Stage active, FSM panel open, statistics strip expanded, mul
 | Stage + FSM + RTL on desktop | **INTEGRATION_TEST** (`integration_test/coexistence/stage_fsm_rtl_coexistence_test.dart` — Stage (bottom dock) + RTL (right slot) render simultaneously, FSM concurrently active and its panel renders in the shared dock slot, cursor scrub updates all) |
 | Tablet with Stage + FSM | **INTEGRATION_TEST** (`integration_test/coexistence/tablet_stage_fsm_test.dart` — 1024×768 tablet class, Stage docked + FSM active share the per-pane dock slot, no overflow, scrub updates both) |
 | Cross-feature panel layouts | **MANUAL** (visual judgement; golden infra not yet set up) |
-| Performance regression vs baseline | **WIDGET** (`test/benchmarks/` parser benchmarks); absolute thresholds **HYBRID** |
+| Performance regression vs baseline | **HYBRID** (`perf.yml` + `tool/perf/check_baseline.dart`); absolute thresholds **MANUAL** |
 | Session round-trip with full state (Stage + FSM + statistics strip + multiple decoders + custom panel sizes) | **INTEGRATION_TEST** (`integration_test/coexistence/composite_workspace_round_trip_test.dart` — a 2-tab / 2-pane workspace round-trip). **Passing** (verified green 2026-06-11). FSM annotations now serialize and restore through the session layer — `session_providers.dart` reads `fsmAnnotationProvider` into the snapshot (`fsmAnnotations:`) and calls `restoreFromSession(...)` on reopen — so the FSM-annotation assertion survives close → re-open. The earlier "currently failing / no `fsmAnnotation` wiring" note was stale; the wiring landed and the assertion holds. **Decoders added**: the scenario now also activates an I²C decoder on tab A and a UART decoder on tab B before save, and asserts both survive the round-trip with `decoderId` / `instanceNumber` / `config.signalBindings` intact — closing the "multiple decoders bound" gap in the scenario's own description, which previously had no decoder coverage at all (`decoder_restore_on_open_test.dart` covers decoder restore standalone, against a genuine multi-bus fixture, but not inside this composite multi-tab/multi-pane scenario). |
 
 ---
@@ -10738,8 +10738,8 @@ Use this as the gate before any release ships. Tick each box; record the build/v
 - [ ] Desktop 1000 signals at 60 fps
 - [ ] Tablet 500 signals at 60 fps
 - [ ] Phone 100 signals smooth
-- [ ] Parser benchmark within 10 % of baseline
-- [ ] Render benchmark within 10 % of baseline
+- [ ] Parser benchmark within the baseline gate (`perf.yml`, `tool/perf/check_baseline.dart`)
+- [ ] Render benchmark within the baseline gate (`perf.yml`, `tool/perf/check_baseline.dart`)
 - [ ] Memory stable over 5-minute scroll session (regression auto-guarded by `integration_test/canvas/scroll_memory_soak_test.dart`; manual pass still confirms the Memory-tab UI values — see §13.6)
 
 ### 23.5 Cross-feature
@@ -10805,7 +10805,7 @@ Use this when planning integration test work — focus on the **High Priority** 
 
 - Memory tab values increase/decrease with file load.
 - Frame time targets — automate the measurement, set thresholds with CI-hardware tolerance.
-- Parser benchmark vs. baseline — assert within ±10 %, not absolute number.
+- Parser benchmark vs. baseline — the gate exists (`perf.yml` runs `test/perf/engine_bench.dart` weekly and `tool/perf/check_baseline.dart` compares against per-metric multipliers in `tool/perf/baseline.json`); it asserts against a baseline, not an absolute number.
 
 ### 24.5 Recommended initial integration test suite
 

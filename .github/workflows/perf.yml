@@ -7,7 +7,7 @@ name: Performance
 #
 #   • baseline (Linux, weekly + manual): timed VCD + FST benches at matched
 #     transition counts (directly compares the two parse paths) + a larger VCD,
-#     the paint bench, and a random-seed fuzz parse (parse-without-crash, no
+#     the paint bench, the UI-thread blocking bench, and a random-seed fuzz parse (parse-without-crash, no
 #     timing gate). Gates timed metrics vs tool/perf/baseline.json at a generous
 #     1.5x multiplier. One OS so numbers are comparable.
 #   • scale (Linux/macOS/Windows, manual): generates a MULTI-GB VCD + a large
@@ -143,6 +143,16 @@ jobs:
         env:
           PERF_PAINT_OUT: build/perf/paint_results.jsonl
 
+      # Timed UI-isolate work (canvas per-pan refresh, signal-tree filter per
+      # keystroke, X-trace history walk). It prints its table rather than
+      # writing JSONL, so the output is tee'd to a file for the artifact. No
+      # baseline gate: it passes unless a test in it fails.
+      - name: UI-thread blocking benchmark
+        shell: bash
+        run: |
+          mkdir -p build/perf
+          flutter test --dart-define=RUN_BENCHMARKS=true test/benchmarks/ui_thread_blocking_benchmark.dart | tee build/perf/ui_thread_blocking.txt
+
       # Random-seed fuzz: a different structure each run. No timing gate — this
       # just asserts the parser opens an arbitrary capture without crashing.
       - name: Fuzz — random-seed parse (VCD + FST)
@@ -178,6 +188,7 @@ jobs:
             build/perf/results.jsonl
             build/perf/paint_results.jsonl
             build/perf/session_results.jsonl
+            build/perf/ui_thread_blocking.txt
           if-no-files-found: warn
 
   scale:
