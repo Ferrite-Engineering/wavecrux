@@ -99,6 +99,18 @@ The educational FPGA board widgets are free Open Core content. Each is a stylize
 - **Digilent Arty A7**
 - **Terasic DE10-Lite**
 
+### Seven-segment displays { #board-seven-segment }
+
+From 2.1 the seven-segment displays bind the way the boards' constraint files name them.
+
+- **Basys 3 and Nexys A7** multiplex their digits, as the real boards do: one shared cathode bus `seg[6:0]` (CA to CG, bit 0 = segment A), a shared decimal point `dp`, and one anode enable per digit, `an[3:0]` on the Basys 3 and `an[7:0]` on the Nexys A7. All are active low, and `an[0]` is the rightmost digit. Bind them to the board's **SEG**, **DP** (optional) and **AN** slots, next to the display; **Auto-bind** finds ports with those names.
+
+    A design scans the anodes, typically at about 1 kHz, so at any one instant only one digit is driven. The board keeps the others lit the way your eye does: each digit shows the pattern from the last time its anode alone was active, and goes dark one scan period after its anode stops, where the scan period is measured from your `an` signal. A digit never shows another digit's pattern. An X or Z on `seg` or `an` shows the digit as an amber X.
+
+    The per-digit slots **AN[0]** to **AN[7]** still take a 4-bit value each, shown as a hex digit. When **SEG** and **AN** are both bound, they take precedence over those values.
+
+- **DE10-Lite** drives each display from its own active-low cathode bus, `HEX0[7:0]` to `HEX5[7:0]` (bit 0 = segment A, bit 7 = decimal point), with no multiplexing. Bind each bus to its **HEX0** to **HEX5** slot; **Auto-bind** matches the names. A slot bound to a 4-bit value shows it as a hex digit instead.
+
 ## Layout and per-instance configuration { #layout-and-config }
 
 The layout editor is free. You arrange the Stage directly: drag widgets to move them, use the resize handles to size them, set z-order for overlapping widgets (**Bring to Front**, **Bring Forward**, **Send Backward**, **Send to Back**), and nudge with the arrow keys for precise placement. Every edit is undoable with ++cmd+z++ / ++ctrl+z++ and redoable with ++cmd+shift+z++ / ++ctrl+shift+z++ (**Tools → Undo Stage Edit** / **Redo Stage Edit**) while the Stage panel is open. Authoring and layout are never Pro-gated.
