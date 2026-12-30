@@ -104,14 +104,19 @@ extension _ViewerScreenReactions on _ViewerScreenState {
   /// Focus moved to [next]. The banner's Reload reloads the active tab, so a
   /// banner raised for the tab focus just left must not stay up. The tab now
   /// in front asks again if its file changed while it was in the background
-  /// (such a change is not prompted for until the tab is in front).
+  /// (such a change is not prompted for until the tab is in front). Only the
+  /// banner asks again: in Auto mode a reload here would race the one an Open
+  /// With or a dedupe open already started on the same activation (see
+  /// NEXT-wavecrux-146-4).
   void _onActiveTabChangedForReloadPrompt(TabId? previous, TabId next) {
     if (!mounted) return;
     final owner = _reloadPromptTabId;
     if (owner != null && owner != next) _hideReloadPromptFor(owner);
     if (!ref.read(tabListProvider).any((t) => t.id == next)) return;
     final watch = _tabContainer(next).read(fileWatcherProvider);
-    if (watch is FileWatchChanged) _handleFileChanged();
+    if (watch is! FileWatchChanged) return;
+    final settings = ref.read(appSettingsProvider).value ?? const AppSettings();
+    if (settings.autoReloadMode == AutoReloadMode.prompt) _handleFileChanged();
   }
 
   void _handleFileDeleted() {

@@ -11,10 +11,13 @@ import 'dart:async';
 
 import 'package:crux_ide_layout/crux_ide_layout.dart';
 import 'package:crux_material/crux_material.dart';
+import 'package:crux_settings/crux_settings.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:wavecrux/domain/models/app_settings.dart';
 import 'package:wavecrux/domain/models/workspace.dart';
+import 'package:wavecrux/features/settings/providers/settings_providers.dart';
 import 'package:wavecrux/features/tabs/providers/tab_providers.dart';
 import 'package:wavecrux/features/viewer/providers/file_watcher_provider.dart';
 import 'package:wavecrux/features/viewer/providers/session_providers.dart';
@@ -34,6 +37,23 @@ class _FakeWatcher extends FileWatcherNotifier {
   // A method, not a setter: a test reads it as an action on the watcher.
   // ignore: use_setters_to_change_properties
   void emit(FileWatchState next) => state = next;
+}
+
+/// Counts the reloads the screen asks the session for.
+int _reloads = 0;
+
+/// The auto-reload mode the test app's settings serve.
+AutoReloadMode _mode = AutoReloadMode.prompt;
+
+class _CountingSession extends SessionNotifier {
+  @override
+  Future<void> reloadCurrentFile() async => _reloads++;
+}
+
+class _ModeSettings extends AppSettingsNotifier {
+  @override
+  Future<AppSettings> build() async =>
+      const AppSettings().copyWith(autoReloadMode: _mode);
 }
 
 class _InertSessionAutoSaveNotifier extends SessionAutoSaveNotifier {
@@ -79,6 +99,7 @@ class _ScopeState extends State<_Scope> {
       extraTabOverrides: <Override>[
         fileWatcherProvider.overrideWith(_FakeWatcher.new),
         sessionAutoSaveProvider.overrideWith(_InertSessionAutoSaveNotifier.new),
+        sessionProvider.overrideWith(_CountingSession.new),
       ],
     );
     _pcm = PaneContainerManager();
@@ -88,6 +109,7 @@ class _ScopeState extends State<_Scope> {
         tabContainerManagerProvider.overrideWithValue(_tcm),
         paneContainerManagerProvider.overrideWithValue(_pcm),
         workspaceServiceProvider.overrideWithValue(_InMemoryWorkspaceService()),
+        appSettingsProvider.overrideWith(_ModeSettings.new),
       ],
     );
     _tcm.init(container);
@@ -150,6 +172,11 @@ Future<(TabId, TabId)> _twoTabs(WidgetTester tester) async {
 final Finder _banner = find.byKey(kCruxReloadPromptKey);
 
 void main() {
+  setUp(() {
+    _reloads = 0;
+    _mode = AutoReloadMode.prompt;
+  });
+
   group('the Reload banner locale sweep', () {
     for (final locale in _sweep) {
       testWidgets('reads its message from the l10n in $locale', (tester) async {
@@ -266,6 +293,29 @@ void main() {
       await tester.pumpAndSettle();
       // The second tab's file still changed on disk: it asks again.
       expect(_banner, findsOneWidget);
+    });
+
+    testWidgets('Auto mode: bringing a changed tab forward starts no reload', (
+      tester,
+    ) async {
+      // The open paths (Open With, a forwarded open, a share) activate a tab
+      // and then run their own reload of it. Re-asking on activation in Auto
+      // mode would start a second, concurrent reload whose snapshot was taken
+      // after the first cleared the signal rows. Only the banner asks again.
+      _mode = AutoReloadMode.auto;
+      await tester.pumpWidget(_app());
+      await tester.pumpAndSettle();
+      final (first, second) = await _twoTabs(tester);
+      _watcherOf(tester, first).emit(const FileWatchChanged());
+      await tester.pump();
+      _reloads = 0;
+
+      _root(tester).read(activeTabIdProvider.notifier).activate(first);
+      await tester.pumpAndSettle();
+
+      expect(_reloads, 0);
+      expect(_banner, findsNothing);
+      expect(second, isNot(first));
     });
   });
 }

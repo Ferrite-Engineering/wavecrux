@@ -100,7 +100,18 @@ class FileWatcherNotifier extends _$FileWatcherNotifier {
       ..listen<AsyncValue<WaveformDataSource?>>(
         waveformSourceProvider,
         (_, next) {
-          if (!next.isLoading) _restartWatch();
+          if (next.isLoading) {
+            // A (re)load of the file settles whatever change was pending
+            // against the old one, so settle it when the load starts, not
+            // when it ends: the old watch stays live through the load, and a
+            // change that lands during it is newer than the data being read
+            // and must survive to prompt again. Without this reset a
+            // `FileWatchChanged` survived a reload from the menu or a script,
+            // so the next real change (an equal state) raised no notice.
+            state = const FileWatchIdle();
+          } else {
+            _restartWatch();
+          }
         },
       );
 
@@ -122,12 +133,6 @@ class FileWatcherNotifier extends _$FileWatcherNotifier {
     _settleTimer = null;
     _settling = false;
     _service.stopWatching();
-    // A (re)load of the file settles whatever change was pending against the
-    // old one. Without this a `FileWatchChanged` survived a reload from the
-    // menu or a script, so the viewer never learned the change was handled and
-    // the next real change (equal state) raised no notification.
-    state = const FileWatchIdle();
-
     final path = ref.read(waveformSourceProvider.notifier).currentFilePath;
     if (path == null) {
       state = const FileWatchIdle();

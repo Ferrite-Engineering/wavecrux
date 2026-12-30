@@ -42,9 +42,13 @@ class _PathSource extends WaveformSourceNotifier {
   }
 
   void reload() {
-    state = const AsyncLoading<WaveformDataSource?>();
-    state = const AsyncData<WaveformDataSource?>(null);
+    startReload();
+    finishReload();
   }
+
+  void startReload() => state = const AsyncLoading<WaveformDataSource?>();
+
+  void finishReload() => state = const AsyncData<WaveformDataSource?>(null);
 }
 
 // ── State class tests ─────────────────────────────────────────────────────────
@@ -177,6 +181,41 @@ void main() {
 
       expect(container.read(fileWatcherProvider), isA<FileWatchIdle>());
     });
+
+    test(
+      'a change that lands while the reload is loading survives it',
+      () async {
+        // The old watch stays live through the load, so a change made while the
+        // file is being read (a simulator still writing) is newer than the data
+        // the load returns. It must prompt again, not be erased at load end.
+        final service = _ScriptedWatcher();
+        final previous = fileWatcherServiceFactory;
+        fileWatcherServiceFactory = () => service;
+        addTearDown(() => fileWatcherServiceFactory = previous);
+
+        final container = ProviderContainer(
+          overrides: [
+            waveformSourceProvider.overrideWith(
+              () => _PathSource('/tmp/dump.vcd'),
+            ),
+          ],
+        );
+        addTearDown(container.dispose);
+        container.listen(fileWatcherProvider, (_, _) {});
+
+        await Future<void>.delayed(const Duration(milliseconds: 2200));
+        final source =
+            container.read(waveformSourceProvider.notifier) as _PathSource
+              ..startReload();
+        await Future<void>.delayed(Duration.zero);
+        service.emit(FileWatchEvent.modified);
+        await Future<void>.delayed(Duration.zero);
+        source.finishReload();
+        await Future<void>.delayed(Duration.zero);
+
+        expect(container.read(fileWatcherProvider), isA<FileWatchChanged>());
+      },
+    );
 
     test('state is sealed — exhaustive switch compiles', () {
       const FileWatchState state = FileWatchIdle();
