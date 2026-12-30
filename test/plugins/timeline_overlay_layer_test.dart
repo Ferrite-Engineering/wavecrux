@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import 'package:crux_material/crux_material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wavecrux/plugins/timeline_overlay_layer.dart';
 
@@ -46,6 +47,23 @@ void main() {
       );
       final size = tester.getSize(find.byKey(const Key('layer-sva')));
       expect(size.height, 12);
+    });
+
+    testWidgets('isVisible defaults to true, so an existing layer keeps its '
+        'height and stays mounted', (tester) async {
+      const layer = _StubLayer(id: 'sva', priority: 200, height: 12);
+      bool? visible;
+      await tester.pumpWidget(
+        ProviderScope(
+          child: Consumer(
+            builder: (context, ref, _) {
+              visible = layer.isVisible(ref);
+              return const SizedBox.shrink();
+            },
+          ),
+        ),
+      );
+      expect(visible, isTrue);
     });
   });
 }

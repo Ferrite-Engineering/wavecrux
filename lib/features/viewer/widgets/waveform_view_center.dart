@@ -291,8 +291,10 @@ class _WaveformViewCenterState extends ConsumerState<WaveformViewCenter> {
     // Every timeline overlay layer — open-core (cocotb) and Pro-tier
     // (SVA, future coverage) — comes through the unified
     // `timelineOverlayLayersProvider`, sorted by ascending priority so
-    // larger-priority layers paint closer to the canvas.
-    final overlayLayers = ref.watch(timelineOverlayLayersProvider);
+    // larger-priority layers paint closer to the canvas. Only the layers
+    // that say they show now (`isVisible`) are mounted and budgeted; a
+    // hidden one reserves no height in either column.
+    final overlayLayers = watchVisibleTimelineOverlayLayers(ref);
 
     if (!hasSignals) {
       return Column(

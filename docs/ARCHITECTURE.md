@@ -1336,7 +1336,7 @@ Nothing in this repository depends on the overlay. The seams below exist so an o
 | `extraOverrides` / `extraTabOverrides` | `bootstrap()` in `lib/app.dart` | Root-scope and per-tab provider overrides |
 | `extraDecodersProvider`, `extraStageWidgetsProvider`, `customStageWidgetRegistryProvider` | `lib/plugins/` | Decoders and Stage widgets |
 | `extraTranslatorsProvider`, `extraTranslatorPresetsProvider` | `lib/plugins/` | Value translators and translate-filter presets |
-| `extraTimelineOverlaysProvider` | `lib/plugins/` | Canvas timeline overlay layers |
+| `extraTimelineOverlaysProvider` | `lib/plugins/` | Canvas timeline overlay layers. A `TimelineOverlayLayer` reserves its `height` and is mounted only while `isVisible(ref)` is true (default `true`); the canvas column, the signal-names column and the value column all take the visible set through `watchVisibleTimelineOverlayLayers`, read in the tab's scope, so the three keep one scroll extent |
 | `extraBottomDockTabsProvider` | `lib/plugins/` | Bottom-dock tabs (§6.5) |
 | `transactionTableExportersProvider` | `lib/plugins/` | Transaction-table export formats |
 | `extraLocalizationsDelegatesProvider` | `lib/plugins/` | Additional localization delegates |
