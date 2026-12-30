@@ -58,6 +58,18 @@
 // desktop, where `cross_probe_panel.dart` renders the shared panel over the
 // shared CXP runtime.
 //
+// ### Generate RTL Stems through the host
+//
+// The Generate RTL Stems dialog parses HDL sources and writes a stems file,
+// and a webview can do neither. [requestStemsSources] and [requestStemsSave]
+// are its file reads and its save under an editor host: each posts a request
+// carrying a `request_id` and no path, and completes when the host's answer
+// arrives on [handleFrame]. An answer whose `request_id` this bridge did not
+// issue is refused, never applied. [HostBridgeStemsOpenDialog] is the other
+// direction, the `EDACrux: Generate RTL Stems` command, and is only recorded
+// (`editorHostStemsDialogRequestsProvider`); the viewer screen opens the
+// dialog, because that needs a `BuildContext`.
+//
 // ### Two ways a waveform arrives
 //
 // The extension's `CustomEditorProvider` posts [kHostBridgeOpenWaveformKind]
@@ -80,6 +92,7 @@ import 'package:wavecrux/features/viewer/providers/waveform_source_provider.dart
 import 'package:wavecrux/features/workspace/providers/workspace_provider.dart';
 import 'package:wavecrux/services/host_bridge/editor_host_cross_probe_provider.dart';
 import 'package:wavecrux/services/host_bridge/editor_host_session_provider.dart';
+import 'package:wavecrux/services/host_bridge/editor_host_stems_provider.dart';
 import 'package:wavecrux/services/host_bridge/host_annotation_value_service.dart';
 import 'package:wavecrux/services/host_bridge/host_bridge_messages.dart';
 import 'package:wavecrux/services/host_bridge/host_bridge_transport.dart';
@@ -134,6 +147,12 @@ class EditorHostBridge {
   int _nextMessageId = 0;
   bool _disposed = false;
 
+  /// Stems requests posted to the host and not yet answered, by `request_id`.
+  /// Each records the answer kind it expects, so an answer of the other kind
+  /// carrying a live id is refused rather than completing the wrong request.
+  final Map<String, _PendingStemsRequest> _pendingStems =
+      <String, _PendingStemsRequest>{};
+
   /// The editor host on the other end, or [EditorHostKind.none].
   EditorHostKind get hostKind => _channel.hostKind;
 
@@ -163,6 +182,106 @@ class EditorHostBridge {
     // Constructing it here if no query ever arrived is a no-op allocation; the
     // service installs nothing until its first `accept`.
     _annotationValues.dispose();
+    // A dialog waiting on the host must not wait forever on a bridge that can
+    // no longer hear the answer.
+    final pending = _pendingStems.values.toList();
+    _pendingStems.clear();
+    for (final request in pending) {
+      request.refuse(kHostBridgeStemsReasonUnavailable);
+    }
+  }
+
+  // ── Generate RTL Stems ─────────────────────────────────────────────────────
+
+  /// Asks the host to show its open dialog (files, or a [folder] it walks for
+  /// HDL files) and to send back what the user picked.
+  ///
+  /// Never throws. Resolves to a refusal with
+  /// [kHostBridgeStemsReasonUnavailable] when there is no host to ask, and
+  /// otherwise when the host answers.
+  Future<HostBridgeStemsPickResult> requestStemsSources({
+    required bool folder,
+  }) async {
+    final requestId = _issueStemsRequestId();
+    if (requestId == null) {
+      return const HostBridgeStemsPickResult.refused(
+        '',
+        kHostBridgeStemsReasonUnavailable,
+      );
+    }
+    final pending = _PendingStemsRequest(
+      kHostBridgeStemsPickSourcesResultKind,
+      (reason) => HostBridgeStemsPickResult.refused(requestId, reason),
+    );
+    _pendingStems[requestId] = pending;
+    postCxp(
+      HostBridgeStemsPickSources(requestId: requestId, folder: folder),
+    );
+    return (await pending.completer.future) as HostBridgeStemsPickResult;
+  }
+
+  /// Asks the host to show its save dialog, pre-filled with [suggestedName],
+  /// and to write [text] where the user chooses.
+  ///
+  /// Never throws. Text over [kHostBridgeMaxStemsSaveBytes] is refused here,
+  /// before anything is posted.
+  Future<HostBridgeStemsSaveResult> requestStemsSave({
+    required String suggestedName,
+    required String text,
+  }) async {
+    if (text.length > kHostBridgeMaxStemsSaveBytes) {
+      return const HostBridgeStemsSaveResult.refused(
+        '',
+        kHostBridgeStemsReasonTooLarge,
+      );
+    }
+    final requestId = _issueStemsRequestId();
+    if (requestId == null) {
+      return const HostBridgeStemsSaveResult.refused(
+        '',
+        kHostBridgeStemsReasonUnavailable,
+      );
+    }
+    final pending = _PendingStemsRequest(
+      kHostBridgeStemsSaveResultKind,
+      (reason) => HostBridgeStemsSaveResult.refused(requestId, reason),
+    );
+    _pendingStems[requestId] = pending;
+    postCxp(
+      HostBridgeStemsSave(
+        requestId: requestId,
+        suggestedName: suggestedName,
+        text: text,
+      ),
+    );
+    return (await pending.completer.future) as HostBridgeStemsSaveResult;
+  }
+
+  /// A fresh `request_id`, or `null` when no frame can reach a host: a
+  /// request nobody can receive would leave its dialog waiting forever.
+  String? _issueStemsRequestId() {
+    if (_disposed || hostKind == EditorHostKind.none || !_channel.canPost) {
+      return null;
+    }
+    return 'stems-${_nextMessageId++}';
+  }
+
+  /// Completes the request [requestId] names with [answer], or refuses the
+  /// answer when no request of its kind is outstanding under that id.
+  void _answerStems(String requestId, CxpMessage answer, String inReplyTo) {
+    final pending = _pendingStems[requestId];
+    if (pending == null || pending.answerKind != answer.kind) {
+      postCxp(
+        ErrorResponse(
+          code: CxpErrorCode.malformedPayload,
+          message: 'no outstanding ${answer.kind} request "$requestId"',
+          inReplyTo: inReplyTo,
+        ),
+      );
+      return;
+    }
+    _pendingStems.remove(requestId);
+    pending.completer.complete(answer);
   }
 
   // ── Outbound ───────────────────────────────────────────────────────────────
@@ -390,6 +509,24 @@ class EditorHostBridge {
       return;
     }
 
+    if (message is HostBridgeStemsOpenDialog) {
+      // Unacknowledged, like the other pushes: the dialog opening is the
+      // answer. Recorded rather than acted on, because opening a dialog needs
+      // a BuildContext; the viewer screen listens and opens it.
+      _ref.read(editorHostStemsDialogRequestsProvider.notifier).request();
+      return;
+    }
+
+    if (message is HostBridgeStemsPickResult) {
+      _answerStems(message.requestId, message, inReplyTo);
+      return;
+    }
+
+    if (message is HostBridgeStemsSaveResult) {
+      _answerStems(message.requestId, message, inReplyTo);
+      return;
+    }
+
     if (message is HostBridgeOpenWaveform) {
       final result = await _openWaveform(message);
       // Acknowledged with CXP's own open-artifact ack rather than a fourth
@@ -485,5 +622,20 @@ class EditorHostBridge {
         );
       }
     }
+  }
+}
+
+/// One stems request awaiting the host's answer.
+class _PendingStemsRequest {
+  _PendingStemsRequest(this.answerKind, this._refusal);
+
+  /// The CXP kind the answer must carry.
+  final String answerKind;
+  final CxpMessage Function(String reason) _refusal;
+  final Completer<CxpMessage> completer = Completer<CxpMessage>();
+
+  /// Completes with a refusal for [reason], unless already answered.
+  void refuse(String reason) {
+    if (!completer.isCompleted) completer.complete(_refusal(reason));
   }
 }

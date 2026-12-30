@@ -201,18 +201,57 @@ extension _ViewerScreenTools on _ViewerScreenState {
   }
 
   /// Generates a stems file from an HDL (Verilog/VHDL) source tree — the in-app
-  /// replacement for GTKWave's xml2stems/vermin — then loads it. Desktop-only.
+  /// replacement for GTKWave's xml2stems/vermin — then loads it, and says how
+  /// many of its paths match the open waveform.
+  ///
+  /// Desktop, or an editor host. Hosted, the dialog's reads and its save go
+  /// through the host ([EditorHostStemsIo]), and the host's own stems index
+  /// loads the saved file for RTL annotation, so nothing is loaded here (the
+  /// RTL Source panel is a boundary under a host, and this build cannot read
+  /// the host's path back). The device-class gate is the desktop's only: a
+  /// VS Code panel narrow enough to read as a tablet is still a host with a
+  /// filesystem. Reached hosted from the `EDACrux: Generate RTL Stems`
+  /// command (`editorHostStemsDialogRequestsProvider`).
   Future<void> _generateRtlStems() async {
-    if (!_isDesktopDeviceClass()) return;
+    final hosted = isEditorHosted(ref);
+    if (!hosted && !_isDesktopDeviceClass()) return;
     final l10n = L10N.of(context);
-    final outcome = await GenerateStemsDialog.show(context);
-    if (outcome == null || !mounted) return;
-    await _loadStemsFromPath(outcome.stemsPath);
-    if (!mounted) return;
-    final message = outcome.warningCount > 0
-        ? l10n.rtlGenerateWarningsNotice(outcome.warningCount)
-        : l10n.rtlGenerateSuccess(outcome.mappingCount, outcome.topModule);
-    showCruxInfoSnack(context, message);
+    GenerateStemsOutcome? outcome;
+    // One dialog at a time: the host command can arrive while it is open.
+    await ModalGuard.run('generateRtlStems', () async {
+      outcome = await GenerateStemsDialog.show(
+        context,
+        hostIo: hosted
+            ? EditorHostStemsIo(ref.read(editorHostBridgeProvider))
+            : null,
+      );
+    });
+    final generated = outcome;
+    if (generated == null || !mounted) return;
+    if (!generated.savedByHost) {
+      await _loadStemsFromPath(generated.stemsPath);
+      if (!mounted) return;
+    }
+    final summary = generated.warningCount > 0
+        ? l10n.rtlGenerateWarningsNotice(generated.warningCount)
+        : l10n.rtlGenerateSuccess(generated.mappingCount, generated.topModule);
+    final match = _stemsMatchSentence(l10n, generated);
+    showCruxInfoSnack(context, match == null ? summary : '$summary $match');
+  }
+
+  /// "N of M stems paths match the open waveform", naming one that did not,
+  /// or null when the active tab has no waveform to check against.
+  ///
+  /// Read from the active tab's hierarchy: `hierarchyProvider` is per-tab,
+  /// and the root scope's is always empty.
+  String? _stemsMatchSentence(L10N l10n, GenerateStemsOutcome outcome) {
+    final roots = _activeTabContainer.read(hierarchyProvider).value;
+    if (roots == null || roots.isEmpty || outcome.stems.isEmpty) return null;
+    final match = matchStemsToHierarchy(outcome.stems, roots);
+    final example = match.firstUnmatched;
+    return example == null
+        ? l10n.rtlGenerateMatchAll(match.total)
+        : l10n.rtlGenerateMatchCount(match.matched, match.total, example);
   }
 
   /// Imports a Verilator `--json-only` AST dump as a stems file (elaborated

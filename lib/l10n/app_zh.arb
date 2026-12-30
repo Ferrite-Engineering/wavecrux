@@ -3894,6 +3894,66 @@
       }
     }
   },
+  "rtlGenerateMatchCount": "{total} 条 stems 路径中有 {matched} 条与打开的波形匹配。一个不匹配的例子：{example}",
+  "@rtlGenerateMatchCount": {
+    "description": "Sentence appended to the Generate RTL Stems result: how many of the generated stems paths are in the open waveform's hierarchy, with one path that is not",
+    "placeholders": {
+      "matched": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      },
+      "example": {
+        "type": "String"
+      }
+    }
+  },
+  "rtlGenerateMatchAll": "{count} 条 stems 路径中有 {count} 条与打开的波形匹配。",
+  "@rtlGenerateMatchAll": {
+    "description": "Sentence appended to the Generate RTL Stems result when every generated stems path is in the open waveform's hierarchy",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "rtlGenerateHostTooManyFiles": "所选内容包含超过 {max} 个 HDL 文件。请减少文件或选择更小的文件夹。",
+  "@rtlGenerateHostTooManyFiles": {
+    "description": "Error in the Generate RTL Stems dialog inside an editor host when the picked files or folder hold more HDL files than the limit",
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "rtlGenerateHostSourcesTooLarge": "所选源文件总计超过 {max} MB。请减少文件。",
+  "@rtlGenerateHostSourcesTooLarge": {
+    "description": "Error in the Generate RTL Stems dialog inside an editor host when the picked HDL sources are larger in total than the limit, in megabytes",
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "rtlGenerateHostStemsTooLarge": "stems 文件将超过 {max} MB，编辑器不会为其建立索引。请选择更小的顶层模块。",
+  "@rtlGenerateHostStemsTooLarge": {
+    "description": "Error in the Generate RTL Stems dialog inside an editor host when the generated stems file is larger than the editor's stems index reads, in megabytes",
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "rtlGenerateHostRefused": "编辑器拒绝了该请求（{reason}）。",
+  "@rtlGenerateHostRefused": {
+    "description": "Error in the Generate RTL Stems dialog inside an editor host when the editor refused to pick or save files; reason is a short code such as malformed",
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
   "shortcutActionImportVerilatorAst": "导入 Verilator AST（JSON）…",
   "@shortcutActionImportVerilatorAst": {
     "description": "Menu/palette label for importing a Verilator --json-only AST dump as an RTL stems source"

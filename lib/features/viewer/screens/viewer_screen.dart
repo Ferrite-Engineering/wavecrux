@@ -140,6 +140,8 @@ import 'package:wavecrux/features/workspace/widgets/wavecrux_empty_canvas.dart';
 import 'package:wavecrux/l10n/generated/l10n.dart';
 import 'package:wavecrux/plugins/extra_bottom_dock_tabs_provider.dart';
 import 'package:wavecrux/services/host_bridge/capability_nudge_provider.dart';
+import 'package:wavecrux/services/host_bridge/editor_host_stems_provider.dart';
+import 'package:wavecrux/services/host_bridge/host_bridge_provider.dart';
 import 'package:wavecrux/services/mobile/mobile_memory_guard_service.dart';
 import 'package:wavecrux/services/pack/wavecrux_pack_failure.dart';
 import 'package:wavecrux/services/pack/wavecrux_pack_reader.dart';
@@ -148,6 +150,7 @@ import 'package:wavecrux/services/panes/pane_container_manager.dart';
 import 'package:wavecrux/services/platform/desktop_file_drop_router.dart';
 import 'package:wavecrux/services/platform/security_scoped_bookmark_service.dart';
 import 'package:wavecrux/services/policy/org_theme_application.dart';
+import 'package:wavecrux/services/rtl_source/stems_hierarchy_match.dart';
 import 'package:wavecrux/services/samples/sample_waveform_service.dart';
 import 'package:wavecrux/services/session/crux_project_resolution.dart';
 import 'package:wavecrux/services/session/gtkw_parser.dart';
@@ -686,6 +689,13 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
       )
       // Tilt-to-zoom on a half-folded foldable. Never fires without a hinge.
       ..listen<FoldState>(foldStateProvider, _onFoldStateChanged)
+      // The editor host's `EDACrux: Generate RTL Stems` command. A counter,
+      // so every request is a change; the bridge records it because opening
+      // a dialog needs this screen's context. Never fires off a host.
+      ..listen<int>(
+        editorHostStemsDialogRequestsProvider,
+        (_, _) => unawaited(_generateRtlStems()),
+      )
       // Show the landscape-orientation hint snackbar once per session when
       // a file finishes loading in phone-portrait.
       ..listen<bool>(waveformIsLoadedProvider, (prev, next) {

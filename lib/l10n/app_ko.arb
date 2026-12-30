@@ -3894,6 +3894,66 @@
       }
     }
   },
+  "rtlGenerateMatchCount": "stems 경로 {total}개 중 {matched}개가 열린 파형과 일치합니다. 일치하지 않는 예: {example}",
+  "@rtlGenerateMatchCount": {
+    "description": "Sentence appended to the Generate RTL Stems result: how many of the generated stems paths are in the open waveform's hierarchy, with one path that is not",
+    "placeholders": {
+      "matched": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      },
+      "example": {
+        "type": "String"
+      }
+    }
+  },
+  "rtlGenerateMatchAll": "stems 경로 {count}개 중 {count}개가 열린 파형과 일치합니다.",
+  "@rtlGenerateMatchAll": {
+    "description": "Sentence appended to the Generate RTL Stems result when every generated stems path is in the open waveform's hierarchy",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "rtlGenerateHostTooManyFiles": "선택 항목에 HDL 파일이 {max}개를 넘습니다. 파일 수를 줄이거나 더 작은 폴더를 선택하세요.",
+  "@rtlGenerateHostTooManyFiles": {
+    "description": "Error in the Generate RTL Stems dialog inside an editor host when the picked files or folder hold more HDL files than the limit",
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "rtlGenerateHostSourcesTooLarge": "선택한 소스의 합계가 {max} MB를 넘습니다. 파일 수를 줄이세요.",
+  "@rtlGenerateHostSourcesTooLarge": {
+    "description": "Error in the Generate RTL Stems dialog inside an editor host when the picked HDL sources are larger in total than the limit, in megabytes",
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "rtlGenerateHostStemsTooLarge": "stems 파일이 {max} MB를 넘어 편집기가 인덱싱하지 않습니다. 더 작은 최상위 모듈을 선택하세요.",
+  "@rtlGenerateHostStemsTooLarge": {
+    "description": "Error in the Generate RTL Stems dialog inside an editor host when the generated stems file is larger than the editor's stems index reads, in megabytes",
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "rtlGenerateHostRefused": "편집기가 요청을 거부했습니다 ({reason}).",
+  "@rtlGenerateHostRefused": {
+    "description": "Error in the Generate RTL Stems dialog inside an editor host when the editor refused to pick or save files; reason is a short code such as malformed",
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
   "shortcutActionImportVerilatorAst": "Verilator AST 가져오기(JSON)…",
   "@shortcutActionImportVerilatorAst": {
     "description": "Menu/palette label for importing a Verilator --json-only AST dump as an RTL stems source"
