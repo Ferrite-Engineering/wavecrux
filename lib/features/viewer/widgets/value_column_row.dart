@@ -4,6 +4,7 @@
 import 'dart:async';
 
 import 'package:crux_ide_layout/crux_ide_layout.dart' show showCruxInfoSnack;
+import 'package:crux_license/crux_license.dart' show CruxWithheldNoticeLayout;
 import 'package:crux_material/crux_material.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
@@ -270,7 +271,7 @@ class ValueColumnRow extends ConsumerWidget {
               // The bind dialog's id: the same presets, reached through a
               // restore instead of the dialog.
               gateFeatureId: 'translator_preset',
-              layout: WithheldNoticeLayout.chip,
+              layout: CruxWithheldNoticeLayout.chip,
             ),
           if (expandable)
             _ExpandTranslatorAffordance(

@@ -149,7 +149,7 @@ class DecoderListEntry extends ConsumerWidget {
                       // The decoder picker's id: the same pack, reached
                       // through a restore instead of the picker.
                       gateFeatureId: 'decoder_pack',
-                      layout: WithheldNoticeLayout.row,
+                      layout: CruxWithheldNoticeLayout.row,
                     ),
             ),
             // ── Remove button (desktop only).

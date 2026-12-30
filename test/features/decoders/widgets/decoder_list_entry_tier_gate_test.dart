@@ -42,7 +42,9 @@ ActiveDecoder _decoder(String decoderId) => ActiveDecoder(
   instanceNumber: 1,
 );
 
-final Finder _proNotice = find.text('“Pro Stub #1” requires WaveCrux Pro.');
+const String _proSentence =
+    '“Pro Stub #1” requires WaveCrux Pro and was left out; the rest stands.';
+final Finder _proNotice = find.text(_proSentence);
 final Finder _proLabel = find.text('Pro Stub #1');
 
 /// A `licenseTierProvider` source a test can change after the scope is
@@ -119,7 +121,7 @@ void main() {
     expect(_proNotice, findsOneWidget);
     expect(_proLabel, findsNothing);
     expect(
-      find.bySemanticsLabel('“Pro Stub #1” requires WaveCrux Pro.'),
+      find.bySemanticsLabel(_proSentence),
       findsOneWidget,
     );
     expect(tester.takeException(), isNull);
@@ -160,7 +162,10 @@ void main() {
       decoderId: 'ent_stub',
     );
     expect(
-      find.text('“Ent Stub #1” requires WaveCrux Enterprise.'),
+      find.text(
+        '“Ent Stub #1” requires WaveCrux Enterprise and was left out; '
+        'the rest stands.',
+      ),
       findsOneWidget,
     );
   });

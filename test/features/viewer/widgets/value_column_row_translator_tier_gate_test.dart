@@ -67,7 +67,8 @@ SignalEntry _entry(String format) => SignalEntry.signal(
   },
 );
 
-const _alphaSentence = '“Fake Alpha” requires WaveCrux Pro.';
+const _alphaSentence =
+    '“Fake Alpha” requires WaveCrux Pro and was left out; the rest stands.';
 
 /// A `licenseTierProvider` source a test can change after the scope is
 /// built, the way a stored licence resolves after startup.
@@ -169,7 +170,9 @@ void main() {
   ) async {
     await _pump(tester, beta: false, tier: LicenseTier.openCore, format: 'b');
     expect(
-      find.bySemanticsLabel('“Fake Beta” requires WaveCrux Pro.'),
+      find.bySemanticsLabel(
+        '“Fake Beta” requires WaveCrux Pro and was left out; the rest stands.',
+      ),
       findsOneWidget,
     );
   });
