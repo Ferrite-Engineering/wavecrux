@@ -19,6 +19,7 @@ import 'package:wavecrux/core/utils/focus_opening_menu.dart';
 import 'package:wavecrux/domain/models/active_decoder.dart';
 import 'package:wavecrux/features/cursors/providers/cursor_providers.dart';
 import 'package:wavecrux/features/decoders/providers/active_decoders_provider.dart';
+import 'package:wavecrux/features/decoders/providers/transaction_column_layout_provider.dart';
 import 'package:wavecrux/features/decoders/providers/transaction_table_provider.dart';
 import 'package:wavecrux/features/decoders/widgets/transaction_table_body.dart';
 import 'package:wavecrux/features/viewer/inspector_openers.dart';
@@ -34,9 +35,10 @@ import 'package:wavecrux/shared/widgets/wavecrux_feature_tier_badge.dart';
 /// decoders.
 ///
 /// Columns: #, Decoder, Start, End, Label, plus one dynamic column per unique
-/// field key found across the current transaction set.  Every column is
-/// sortable by clicking its header.  A decoder-filter dropdown and a text
-/// search field appear above the table.
+/// field key found across the current transaction set, on the suite's shared
+/// table model (weights that fit the pane, resizable, widths kept per decoder
+/// set). Every column is sortable by clicking its header.  A decoder-filter
+/// dropdown and a text search field appear above the table.
 ///
 /// Clicking a row places the primary cursor at that transaction's start time
 /// and sets the selected transaction so the canvas overlay highlights it. The
@@ -296,7 +298,11 @@ class _TransactionTablePanelState extends ConsumerState<TransactionTablePanel> {
                   selectedRow: selected,
                   horizontalScrollController: _horizontalScrollController,
                   onSort: filterNotifier.setSortColumnAndDirection,
+                  onSortField: filterNotifier.setSortField,
                   onRowTap: _onRowTap,
+                  columnLayoutKey: transactionColumnLayoutKey(
+                    decoders.map((d) => d.decoderId),
+                  ),
                 ),
         ),
       ],

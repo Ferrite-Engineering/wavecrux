@@ -4,46 +4,55 @@
 import 'dart:math' as math;
 
 import 'package:crux_material/crux_material.dart';
+import 'package:crux_table/crux_table.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:wavecrux/core/utils/speakable_text.dart';
 import 'package:wavecrux/domain/models/decoded_transaction.dart';
+import 'package:wavecrux/features/decoders/providers/transaction_column_layout_provider.dart';
 import 'package:wavecrux/features/decoders/providers/transaction_table_provider.dart';
 import 'package:wavecrux/l10n/generated/l10n.dart';
 
-/// The transaction table's column headers and rows.
+/// The transaction table's column headers and rows, on the suite's shared
+/// table model (`crux_table`).
 ///
-/// **The rows are one keyboard control.** A `DataTable` puts a focusable ink
-/// well in every cell, so a keyboard walked a report cell by cell — eleven
-/// Tab stops per APB transaction, each read as a bare value with no row
-/// around it. Here the rows hold no focus nodes of their own. The whole body
-/// is one Tab stop, after the sortable column headers: Up and Down move
-/// between rows, Home and End go to the first and last, Page Up and Page Down
-/// move a screenful, Left and Right scroll the wide columns sideways, and
-/// Enter or Space does what a click does — select the transaction and move
-/// the primary cursor and the view to its start.
+/// **The columns fit the pane.** `#`, Decoder, Start, End, Label and one
+/// column per decoder field share the pane's width by weight, with a divider
+/// after every column but the last: drag it to trade width with the next
+/// column, double-click it to restore the defaults. The widths are kept per
+/// decoder set ([transactionColumnLayoutsProvider]). Every text cell shows its
+/// full value on hover, so a narrow column is still readable. Only a pane
+/// narrower than every column at its minimum width scrolls sideways, header
+/// and rows together.
+///
+/// **Every column sorts.** Click a header to sort by it, click again to
+/// reverse; the sorted header says which way as its spoken value.
+///
+/// **The rows are one keyboard control.** The rows hold no focus nodes of
+/// their own. The whole body is one Tab stop, after the sortable column
+/// headers: Up and Down move between rows, Home and End go to the first and
+/// last, Page Up and Page Down move a screenful, Left and Right scroll the
+/// columns sideways when the pane is narrower than the table, and Enter or
+/// Space does what a click does: select the transaction and move the primary
+/// cursor and the view to its start.
 ///
 /// **Each row is one sentence.** The row number cell carries the row's
-/// semantics — number, decoder, start to end, label, and the error when the
-/// decoder flagged one — and the other cells are excluded, so a screen reader
+/// semantics (number, decoder, start to end, label, and the error when the
+/// decoder flagged one) and the other cells are excluded, so a screen reader
 /// hears the row once instead of as loose values. The label is converted with
 /// [speakableText]: decoders write arrows into labels (`R 0x08 → 0xFF`), and
 /// those labels are pinned by fixture snapshots, so the arrow is turned into
 /// a word here, where it is spoken, rather than where it is produced.
 ///
 /// **Only the rows on screen are built.** Decoders run over the whole trace,
-/// so a UART capture alone can be tens of thousands of transactions, and a
-/// `DataTable` lays out every row and sizes its columns by walking all of
-/// them. The headers are still a `DataTable`, with no rows and fixed column
-/// widths, so they look, sort and read as they always did; the rows below
-/// are a fixed-height lazy list that uses the same widths. Widths come from
-/// measuring the few longest values in each column rather than every cell,
-/// and a row's position is its index times the row height, so moving the
-/// keyboard to any row, the last of twenty thousand included, scrolls
-/// straight to it.
+/// so a UART capture alone can be tens of thousands of transactions. The rows
+/// are a fixed-extent lazy list, and a row's position is its index times the
+/// row height, so moving the keyboard to any row, the last of twenty thousand
+/// included, scrolls straight to it.
 ///
 /// Each row is one gesture detector, so the whole row stays clickable
 /// without putting a focus node in every cell.
-class TransactionTableBody extends StatefulWidget {
+class TransactionTableBody extends ConsumerStatefulWidget {
   const TransactionTableBody({
     required this.rows,
     required this.fieldKeys,
@@ -52,6 +61,8 @@ class TransactionTableBody extends StatefulWidget {
     required this.horizontalScrollController,
     required this.onSort,
     required this.onRowTap,
+    this.onSortField,
+    this.columnLayoutKey = '',
     super.key,
   });
 
@@ -70,17 +81,26 @@ class TransactionTableBody extends StatefulWidget {
   /// Horizontal scroll of the table, owned by the panel.
   final ScrollController horizontalScrollController;
 
-  /// Called when a sortable header is activated.
+  /// Called when a fixed column's header is activated.
   final void Function(TransactionSortColumn, {required bool ascending}) onSort;
+
+  /// Called when a decoder field column's header is activated, with the
+  /// field key. Null leaves the field columns unsortable.
+  final void Function(String key, {required bool ascending})? onSortField;
 
   /// Called when a row is clicked or activated from the keyboard.
   final ValueChanged<TableTransaction> onRowTap;
 
+  /// Which decoder set's widths the columns use
+  /// ([transactionColumnLayoutKey]).
+  final String columnLayoutKey;
+
   @override
-  State<TransactionTableBody> createState() => _TransactionTableBodyState();
+  ConsumerState<TransactionTableBody> createState() =>
+      _TransactionTableBodyState();
 }
 
-class _TransactionTableBodyState extends State<TransactionTableBody> {
+class _TransactionTableBodyState extends ConsumerState<TransactionTableBody> {
   final _verticalScrollController = ScrollController();
   final FocusNode _rowsFocus = FocusNode(debugLabel: 'Transaction rows');
 
@@ -88,34 +108,29 @@ class _TransactionTableBodyState extends State<TransactionTableBody> {
   TableTransaction? _current;
   int _currentIndex = 0;
 
-  /// Column widths, and what they were measured for.
-  List<double> _widths = const [];
-  Object? _widthsKey;
+  late CruxTableColumns<String> _columns = transactionTableColumns(
+    widget.fieldKeys,
+  );
 
   static const double _horizontalStep = 48;
-  static const double _headingHeight = 32;
-  static const double _rowHeight = 28;
-  static const double _horizontalMargin = 12;
-  static const double _columnSpacing = 16;
-
-  /// The sort arrow and its gap beside a sortable header's label.
-  static const double _sortArrowWidth = 18;
-
-  /// The error icon and its gap before an error row's label.
-  static const double _errorIconWidth = 18;
-
-  /// How many of a column's longest values are measured for its width.
-  static const int _measuredPerColumn = 16;
+  static const double _rowHeight = kCruxTableRowHeight;
 
   @override
   void initState() {
     super.initState();
     _rowsFocus.addListener(_onFocusChanged);
+    _loadWidths();
   }
 
   @override
   void didUpdateWidget(TransactionTableBody oldWidget) {
     super.didUpdateWidget(oldWidget);
+    final columns = transactionTableColumns(widget.fieldKeys);
+    final columnsChanged = columns != _columns;
+    if (columnsChanged) _columns = columns;
+    if (columnsChanged || oldWidget.columnLayoutKey != widget.columnLayoutKey) {
+      _loadWidths();
+    }
     if (identical(oldWidget.rows, widget.rows)) return;
     final rows = widget.rows;
     if (rows.isEmpty) return;
@@ -125,6 +140,10 @@ class _TransactionTableBodyState extends State<TransactionTableBody> {
         : _currentIndex.clamp(0, rows.length - 1);
     _current = rows[_currentIndex];
   }
+
+  void _loadWidths() => ref
+      .read(transactionColumnLayoutsProvider.notifier)
+      .ensureLoaded(widget.columnLayoutKey, _columns);
 
   @override
   void dispose() {
@@ -142,26 +161,6 @@ class _TransactionTableBodyState extends State<TransactionTableBody> {
     setState(() {});
     if (_rowsFocused) _reveal(_currentIndex);
   }
-
-  int get _sortColumnIndex => switch (widget.filter.sortColumn) {
-    TransactionSortColumn.rowNumber => 0,
-    TransactionSortColumn.decoder => 1,
-    TransactionSortColumn.startTime => 2,
-    TransactionSortColumn.endTime => 3,
-    TransactionSortColumn.label => 4,
-  };
-
-  TransactionSortColumn? _columnFromIndex(int idx) => switch (idx) {
-    0 => TransactionSortColumn.rowNumber,
-    1 => TransactionSortColumn.decoder,
-    2 => TransactionSortColumn.startTime,
-    3 => TransactionSortColumn.endTime,
-    4 => TransactionSortColumn.label,
-    _ => null,
-  };
-
-  static bool _isNumeric(int column) =>
-      column == 0 || column == 2 || column == 3;
 
   // ── rows and keys ─────────────────────────────────────────────────────────
 
@@ -233,11 +232,10 @@ class _TransactionTableBodyState extends State<TransactionTableBody> {
     return KeyEventResult.handled;
   }
 
-  /// Height the rows have below the pinned headers.
+  /// Height the rows have below the header.
   double? get _rowsViewport {
     if (!_verticalScrollController.hasClients) return null;
-    return _verticalScrollController.position.viewportDimension -
-        _headingHeight;
+    return _verticalScrollController.position.viewportDimension;
   }
 
   int get _pageRows {
@@ -246,12 +244,7 @@ class _TransactionTableBodyState extends State<TransactionTableBody> {
     return math.max(1, (viewport / _rowHeight).floor() - 1);
   }
 
-  /// Scrolls the least distance that brings row [index] fully into view
-  /// below the headers.
-  ///
-  /// The headers are pinned above the rows, so row `index` is visible while
-  /// the scroll offset lies between its bottom less the rows' viewport and
-  /// its top.
+  /// Scrolls the least distance that brings row [index] fully into view.
   void _reveal(int index) {
     final viewport = _rowsViewport;
     if (viewport == null) return;
@@ -283,92 +276,64 @@ class _TransactionTableBodyState extends State<TransactionTableBody> {
     );
   }
 
-  // ── column widths ─────────────────────────────────────────────────────────
+  // ── header ────────────────────────────────────────────────────────────────
 
-  /// Each column's width, padding included: the wider of its header and
-  /// its longest value.
-  ///
-  /// Only the [_measuredPerColumn] longest values of a column, by character
-  /// count, are laid out as text; measuring every cell is the walk this
-  /// table exists to avoid. A shorter value that is wider in a proportional
-  /// font is ellipsized rather than overflowing its cell.
-  List<double> _columnWidths({
-    required List<String> headers,
-    required TextStyle headingStyle,
-    required TextStyle dataStyle,
-    required TextScaler textScaler,
-    required TextDirection textDirection,
-  }) {
-    final key = (
-      widget.rows,
-      Object.hashAll(widget.fieldKeys),
-      Object.hashAll(headers),
-      headingStyle,
-      dataStyle,
-      textScaler,
-      textDirection,
-    );
-    if (key == _widthsKey) return _widths;
+  String _headerLabel(L10N l10n, String column) =>
+      transactionFieldKeyOf(column) ??
+      switch (TransactionSortColumn.values.byName(column)) {
+        TransactionSortColumn.rowNumber => l10n.transactionTableColumnIndex,
+        TransactionSortColumn.decoder => l10n.transactionTableColumnDecoder,
+        TransactionSortColumn.startTime => l10n.transactionTableColumnStartTime,
+        TransactionSortColumn.endTime => l10n.transactionTableColumnEndTime,
+        TransactionSortColumn.label => l10n.transactionTableColumnLabel,
+        TransactionSortColumn.field => column,
+      };
 
-    final fieldKeys = widget.fieldKeys;
-    final columnCount = 5 + fieldKeys.length;
-    final longest = [
-      for (var c = 0; c < columnCount; c++) _Longest(_measuredPerColumn),
-    ];
-    final longestErrorLabels = _Longest(_measuredPerColumn);
-    for (final row in widget.rows) {
-      final tx = row.transaction;
-      longest[0].add('${row.rowIndex}');
-      longest[1].add(row.decoderDisplayName);
-      longest[2].add('${tx.startTime}');
-      longest[3].add('${tx.endTime}');
-      (tx.isError ? longestErrorLabels : longest[4]).add(tx.label);
-      for (var f = 0; f < fieldKeys.length; f++) {
-        longest[5 + f].add(tx.fields[fieldKeys[f]] ?? '');
-      }
+  bool _isSorted(String column) {
+    final filter = widget.filter;
+    final field = transactionFieldKeyOf(column);
+    if (field != null) {
+      return filter.sortColumn == TransactionSortColumn.field &&
+          filter.sortField == field;
     }
-
-    double measure(String text, TextStyle style) {
-      final painter = TextPainter(
-        text: TextSpan(text: text, style: style),
-        textDirection: textDirection,
-        textScaler: textScaler,
-        maxLines: 1,
-      )..layout();
-      final width = painter.width.ceilToDouble();
-      painter.dispose();
-      return width;
-    }
-
-    double widest(Iterable<String> texts) =>
-        texts.fold(0, (w, t) => math.max(w, measure(t, dataStyle)));
-
-    final widths = <double>[];
-    for (var c = 0; c < columnCount; c++) {
-      final header =
-          measure(headers[c], headingStyle) + (c < 5 ? _sortArrowWidth : 0);
-      var content = widest(longest[c].values);
-      if (c == 4) {
-        final errors = longestErrorLabels.values;
-        if (errors.isNotEmpty) {
-          content = math.max(content, widest(errors) + _errorIconWidth);
-        }
-      }
-      final start = c == 0 ? _horizontalMargin : _columnSpacing / 2;
-      final end = c == columnCount - 1 ? _horizontalMargin : _columnSpacing / 2;
-      // One pixel of slack: a text measured to the pixel can still round
-      // past it when laid out inside the cell.
-      widths.add(start + math.max(header, content) + 1 + end);
-    }
-    _widthsKey = key;
-    return _widths = widths;
+    return filter.sortColumn.name == column;
   }
 
-  EdgeInsetsDirectional _cellPadding(int column, int columnCount) =>
-      EdgeInsetsDirectional.only(
-        start: column == 0 ? _horizontalMargin : _columnSpacing / 2,
-        end: column == columnCount - 1 ? _horizontalMargin : _columnSpacing / 2,
+  void _sortBy(String column) {
+    final ascending = !_isSorted(column) || !widget.filter.sortAscending;
+    final field = transactionFieldKeyOf(column);
+    if (field != null) {
+      widget.onSortField?.call(field, ascending: ascending);
+    } else {
+      widget.onSort(
+        TransactionSortColumn.values.byName(column),
+        ascending: ascending,
       );
+    }
+  }
+
+  Widget _headerCell(BuildContext context, L10N l10n, String column) {
+    final sorted = _isSorted(column);
+    final ascending = widget.filter.sortAscending;
+    final label = _headerLabel(l10n, column);
+    final cell = CruxSortableHeaderCell(
+      key: cruxTableHeaderKey(kTransactionTableId, column),
+      label: label,
+      sorted: sorted,
+      ascending: ascending,
+      semanticsValue: !sorted
+          ? null
+          : ascending
+          ? l10n.transactionTableSortedAscending
+          : l10n.transactionTableSortedDescending,
+      onTap: () => _sortBy(column),
+    );
+    // A field column without a sort callback is a plain label.
+    if (transactionFieldKeyOf(column) != null && widget.onSortField == null) {
+      return ExcludeFocus(child: cell);
+    }
+    return cell;
+  }
 
   // ── build ─────────────────────────────────────────────────────────────────
 
@@ -386,108 +351,54 @@ class _TransactionTableBodyState extends State<TransactionTableBody> {
       TargetPlatform.fuchsia => false,
     };
 
-    final dataTableTheme = DataTableTheme.of(context);
-    final headingStyle = DefaultTextStyle.of(context).style.merge(
-      dataTableTheme.headingTextStyle ?? theme.textTheme.titleSmall,
-    );
-    final dataStyle =
-        dataTableTheme.dataTextStyle ?? theme.textTheme.bodyMedium!;
-
-    final headers = [
-      l10n.transactionTableColumnIndex,
-      l10n.transactionTableColumnDecoder,
-      l10n.transactionTableColumnStartTime,
-      l10n.transactionTableColumnEndTime,
-      l10n.transactionTableColumnLabel,
-      ...widget.fieldKeys,
-    ];
-    final widths = _columnWidths(
-      headers: headers,
-      headingStyle: headingStyle,
-      dataStyle: dataStyle,
-      textScaler: MediaQuery.textScalerOf(context),
-      textDirection: Directionality.of(context),
-    );
-    final tableWidth = widths.fold<double>(0, (sum, w) => sum + w);
-
-    DataColumn sortable(int index) {
-      final text = headers[index];
-      final sorted = index == _sortColumnIndex;
-      return DataColumn(
-        numeric: _isNumeric(index),
-        columnWidth: FixedColumnWidth(widths[index]),
-        label: Semantics(
-          button: true,
-          label: text,
-          value: !sorted
-              ? null
-              : widget.filter.sortAscending
-              ? l10n.transactionTableSortedAscending
-              : l10n.transactionTableSortedDescending,
-          child: ExcludeSemantics(child: Text(text)),
-        ),
-        onSort: (i, asc) {
-          final column = _columnFromIndex(i);
-          if (column != null) widget.onSort(column, ascending: asc);
-        },
-      );
-    }
-
-    // The column headers: a `DataTable` with no rows, so the headers keep
-    // their look, sort arrows and focus behaviour, at the rows' widths.
-    final headings = DataTable(
-      sortColumnIndex: _sortColumnIndex,
-      sortAscending: widget.filter.sortAscending,
-      showCheckboxColumn: false,
-      columns: [
-        for (var i = 0; i < 5; i++) sortable(i),
-        for (var f = 0; f < widget.fieldKeys.length; f++)
-          DataColumn(
-            columnWidth: FixedColumnWidth(widths[5 + f]),
-            label: Text(widget.fieldKeys[f]),
-          ),
-      ],
-      rows: const [],
-      headingRowHeight: _headingHeight,
-      horizontalMargin: _horizontalMargin,
-      columnSpacing: _columnSpacing,
+    ref.watch(transactionColumnLayoutsProvider);
+    final layouts = ref.read(transactionColumnLayoutsProvider.notifier);
+    final key = widget.columnLayoutKey;
+    final columns = _columns;
+    final layout = layouts.layoutFor(key, columns);
+    final controller = TransactionColumnResizeController(
+      layouts,
+      key,
+      columns,
     );
 
-    final divider = Divider.createBorderSide(context, width: 1);
+    final dataStyle = theme.textTheme.bodySmall!;
+    final divider = BorderSide(
+      color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
+    );
+
+    final header = CruxTableHeader<String>(
+      tableId: kTransactionTableId,
+      layout: layout,
+      controller: controller,
+      cellBuilder: (context, column) => _headerCell(context, l10n, column),
+    );
+
     final rows = MouseRegion(
       cursor: SystemMouseCursors.click,
-      child: CustomScrollView(
+      child: Scrollbar(
         controller: _verticalScrollController,
-        slivers: [
-          SliverPersistentHeader(
-            pinned: true,
-            delegate: _HeadingsDelegate(
-              height: _headingHeight,
-              // Rows scroll under the pinned headers.
-              child: ColoredBox(
-                color: theme.colorScheme.surface,
-                child: headings,
-              ),
-            ),
+        thumbVisibility: true,
+        child: ListView.builder(
+          controller: _verticalScrollController,
+          itemExtent: _rowHeight,
+          itemCount: widget.rows.length,
+          itemBuilder: (context, index) => _buildRow(
+            index,
+            theme,
+            l10n,
+            words,
+            layout: layout,
+            divider: divider,
+            dataStyle: dataStyle,
           ),
-          SliverFixedExtentList(
-            itemExtent: _rowHeight,
-            delegate: SliverChildBuilderDelegate(
-              (context, index) => _buildRow(
-                index,
-                theme,
-                l10n,
-                words,
-                widths: widths,
-                divider: divider,
-                dataStyle: dataStyle,
-              ),
-              childCount: widget.rows.length,
-            ),
-          ),
-        ],
+        ),
       ),
     );
+
+    // Below every column at its minimum the table keeps that width and the
+    // pane scrolls it, header and rows in the one scroll view.
+    final floor = columns.columns.length * columns.minColumnWidth;
 
     return FocusTraversalGroup(
       policy: _HeadersBeforeRows(_rowsFocus),
@@ -511,13 +422,14 @@ class _TransactionTableBodyState extends State<TransactionTableBody> {
                 scrollDirection: Axis.horizontal,
                 controller: widget.horizontalScrollController,
                 child: SizedBox(
-                  // At least the pane's width, so the vertical scrollbar
-                  // sits at the pane's edge when the columns are narrow.
-                  width: math.max(tableWidth, constraints.maxWidth),
-                  child: Scrollbar(
-                    controller: _verticalScrollController,
-                    thumbVisibility: true,
-                    child: rows,
+                  width: math.max(floor, constraints.maxWidth),
+                  height: constraints.maxHeight,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      header,
+                      Expanded(child: rows),
+                    ],
                   ),
                 ),
               ),
@@ -528,19 +440,15 @@ class _TransactionTableBodyState extends State<TransactionTableBody> {
     );
   }
 
-  /// Shows an error row's reason when the pointer rests on its label.
+  /// The label's hover text: the full label and, for an error row with a
+  /// reason, the decoder's reason on a second line.
   ///
   /// The reason is already in the row's spoken label, so the tooltip stays out
   /// of semantics.
-  Widget _withErrorReason(DecodedTransaction tx, Widget child) {
+  static String _labelTooltip(DecodedTransaction tx) {
     final message = tx.errorMessage;
-    if (!tx.isError || message == null || message.isEmpty) return child;
-    return Tooltip(
-      message: message,
-      excludeFromSemantics: true,
-      waitDuration: const Duration(milliseconds: 400),
-      child: child,
-    );
+    if (!tx.isError || message == null || message.isEmpty) return tx.label;
+    return '${tx.label}\n$message';
   }
 
   Widget _buildRow(
@@ -548,7 +456,7 @@ class _TransactionTableBodyState extends State<TransactionTableBody> {
     ThemeData theme,
     L10N l10n,
     SpeakableGlyphWords words, {
-    required List<double> widths,
+    required CruxColumnLayout<String> layout,
     required BorderSide divider,
     required TextStyle dataStyle,
   }) {
@@ -604,50 +512,98 @@ class _TransactionTableBodyState extends State<TransactionTableBody> {
             base ?? theme.colorScheme.surface,
           );
 
+    int flex(TransactionSortColumn column) => layout.flexOf(column.name);
+
+    Widget text(String value, {String? tooltip}) => Tooltip(
+      message: tooltip ?? value,
+      triggerMode: TooltipTriggerMode.manual,
+      child: Text(value, overflow: TextOverflow.ellipsis, style: dataStyle),
+    );
+
     final cells = <Widget>[
-      Semantics(
-        container: true,
-        button: true,
-        selected: isSelected,
-        label: spoken,
-        focusable: true,
-        focused: isCurrent,
-        onFocus: theme.platform == TargetPlatform.iOS
-            ? null
-            : () => _focusRow(index),
-        onTap: () {
-          _setCurrent(index);
-          widget.onRowTap(row);
-        },
-        child: ExcludeSemantics(child: Text('${row.rowIndex}')),
+      // The row's one semantics node and focus action.
+      Expanded(
+        flex: flex(TransactionSortColumn.rowNumber),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: kCruxTableCellPadding,
+          ),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: Semantics(
+              container: true,
+              button: true,
+              selected: isSelected,
+              label: spoken,
+              focusable: true,
+              focused: isCurrent,
+              onFocus: theme.platform == TargetPlatform.iOS
+                  ? null
+                  : () => _focusRow(index),
+              onTap: () {
+                _setCurrent(index);
+                widget.onRowTap(row);
+              },
+              child: ExcludeSemantics(child: text('${row.rowIndex}')),
+            ),
+          ),
+        ),
       ),
-      ExcludeSemantics(child: Text(row.decoderDisplayName)),
-      ExcludeSemantics(child: Text('${tx.startTime}')),
-      ExcludeSemantics(child: Text('${tx.endTime}')),
-      ExcludeSemantics(
-        child: _withErrorReason(
-          tx,
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (tx.isError)
-                Padding(
-                  padding: const EdgeInsets.only(right: 4),
-                  child: Icon(
-                    Icons.error_outline,
-                    size: 14,
-                    color: theme.colorScheme.error,
+      CruxTableCell(
+        text: row.decoderDisplayName,
+        flex: flex(TransactionSortColumn.decoder),
+        style: dataStyle,
+      ),
+      CruxTableCell(
+        text: '${tx.startTime}',
+        flex: flex(TransactionSortColumn.startTime),
+        style: dataStyle,
+      ),
+      CruxTableCell(
+        text: '${tx.endTime}',
+        flex: flex(TransactionSortColumn.endTime),
+        style: dataStyle,
+      ),
+      Expanded(
+        flex: flex(TransactionSortColumn.label),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: kCruxTableCellPadding,
+          ),
+          child: ExcludeSemantics(
+            child: Tooltip(
+              message: _labelTooltip(tx),
+              triggerMode: TooltipTriggerMode.manual,
+              child: Row(
+                children: [
+                  if (tx.isError)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 4),
+                      child: Icon(
+                        Icons.error_outline,
+                        size: 14,
+                        color: theme.colorScheme.error,
+                      ),
+                    ),
+                  Flexible(
+                    child: Text(
+                      tx.label,
+                      overflow: TextOverflow.ellipsis,
+                      style: dataStyle,
+                    ),
                   ),
-                ),
-              Flexible(
-                child: Text(tx.label, overflow: TextOverflow.ellipsis),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),
       for (final key in widget.fieldKeys)
-        ExcludeSemantics(child: Text(tx.fields[key] ?? '')),
+        CruxTableCell(
+          text: tx.fields[key] ?? '',
+          flex: layout.flexOf(transactionFieldColumnId(key)),
+          style: dataStyle,
+        ),
     ];
 
     return GestureDetector(
@@ -661,81 +617,18 @@ class _TransactionTableBodyState extends State<TransactionTableBody> {
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: color,
-          border: Border(top: divider),
+          border: Border(bottom: divider),
         ),
         child: DefaultTextStyle(
           style: dataStyle,
           softWrap: false,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          child: Row(
-            children: [
-              for (var c = 0; c < cells.length; c++)
-                SizedBox(
-                  width: widths[c],
-                  child: Padding(
-                    padding: _cellPadding(c, cells.length),
-                    child: Align(
-                      alignment: _isNumeric(c)
-                          ? AlignmentDirectional.centerEnd
-                          : AlignmentDirectional.centerStart,
-                      child: cells[c],
-                    ),
-                  ),
-                ),
-            ],
-          ),
+          child: Row(children: cells),
         ),
       ),
     );
   }
-}
-
-/// The few longest strings added, by character count.
-class _Longest {
-  _Longest(this.limit);
-
-  final int limit;
-  final List<String> values = [];
-  int _shortestKept = -1;
-
-  void add(String value) {
-    if (values.length == limit && value.length <= _shortestKept) return;
-    values.add(value);
-    if (values.length > limit) {
-      values
-        ..sort((a, b) => b.length.compareTo(a.length))
-        ..removeLast();
-    }
-    if (values.length == limit) {
-      _shortestKept = values.map((v) => v.length).reduce(math.min);
-    }
-  }
-}
-
-/// The column headers, pinned above the rows.
-class _HeadingsDelegate extends SliverPersistentHeaderDelegate {
-  _HeadingsDelegate({required this.height, required this.child});
-
-  final double height;
-  final Widget child;
-
-  @override
-  double get minExtent => height;
-
-  @override
-  double get maxExtent => height;
-
-  @override
-  Widget build(
-    BuildContext context,
-    double shrinkOffset,
-    bool overlapsContent,
-  ) => child;
-
-  // The headers carry the sort state, so they rebuild with the table.
-  @override
-  bool shouldRebuild(_HeadingsDelegate oldDelegate) => true;
 }
 
 /// Reading order for the table, with the rows' single Tab stop after every

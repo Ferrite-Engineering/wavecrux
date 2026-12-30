@@ -489,6 +489,118 @@ void main() {
       expect(rows.single.decoderInstanceId, 'dec_0');
     });
 
+    // ── field columns (Q-41: every column sorts) ────────────────────────────
+
+    List<String> fieldOrder(ProviderContainer c, String key) => [
+      for (final r in c.read(filteredTransactionsProvider))
+        r.transaction.fields[key] ?? '',
+    ];
+
+    test('a numeric field sorts numerically, hex and decimal alike', () {
+      // Expected orders by hand: as numbers 0x9 = 9 < 0x10 = 16 < 0x100 =
+      // 256, and 2 < 10 < 100; a string sort gives 0x10, 0x100, 0x9.
+      final c = _makeContainer([
+        _decoder('dec_0', 'apb', [
+          _tx(0, 1, 'a', fields: {'addr': '0x10', 'len': '10'}),
+          _tx(1, 2, 'b', fields: {'addr': '0x9', 'len': '100'}),
+          _tx(2, 3, 'c', fields: {'addr': '0x100', 'len': '2'}),
+        ]),
+      ]);
+      final notifier = c.read(transactionTableFilterProvider.notifier)
+        ..setSortField('addr', ascending: true);
+      expect(c.read(transactionTableFilterProvider).sortField, 'addr');
+      expect(
+        c.read(transactionTableFilterProvider).sortColumn,
+        TransactionSortColumn.field,
+      );
+      expect(fieldOrder(c, 'addr'), ['0x9', '0x10', '0x100']);
+
+      notifier.setSortField('len', ascending: true);
+      expect(fieldOrder(c, 'len'), ['2', '10', '100']);
+      notifier.setSortField('len', ascending: false);
+      expect(fieldOrder(c, 'len'), ['100', '10', '2']);
+    });
+
+    test('binary and negative values read as numbers too', () {
+      final c = _makeContainer([
+        _decoder('dec_0', 'x', [
+          _tx(0, 1, 'a', fields: {'v': '0b101'}),
+          _tx(1, 2, 'b', fields: {'v': '-3'}),
+          _tx(2, 3, 'c', fields: {'v': '4.5'}),
+        ]),
+      ]);
+      c
+          .read(transactionTableFilterProvider.notifier)
+          .setSortField('v', ascending: true);
+      // -3 < 4.5 < 0b101 = 5.
+      expect(fieldOrder(c, 'v'), ['-3', '4.5', '0b101']);
+    });
+
+    test('a number sorts before text; text compares as text', () {
+      final c = _makeContainer([
+        _decoder('dec_0', 'x', [
+          _tx(0, 1, 'a', fields: {'v': 'NACK'}),
+          _tx(1, 2, 'b', fields: {'v': '12'}),
+          _tx(2, 3, 'c', fields: {'v': 'ACK'}),
+          _tx(3, 4, 'd', fields: {'v': '0x3'}),
+          _tx(4, 5, 'e'),
+        ]),
+      ]);
+      c
+          .read(transactionTableFilterProvider.notifier)
+          .setSortField('v', ascending: true);
+      // A row without the field reads as empty text, first among text.
+      expect(fieldOrder(c, 'v'), ['0x3', '12', '', 'ACK', 'NACK']);
+    });
+
+    test('equal keys keep their # order in both directions', () {
+      final c = _makeContainer([
+        _decoder('dec_0', 'x', [
+          for (var i = 0; i < 60; i++)
+            _tx(i, i + 1, 'L${i % 3}', fields: {'v': '${i % 2}'}),
+        ]),
+      ]);
+      final notifier = c.read(transactionTableFilterProvider.notifier);
+      for (final ascending in [true, false]) {
+        notifier.setSortField('v', ascending: ascending);
+        final rows = c.read(filteredTransactionsProvider);
+        for (var i = 1; i < rows.length; i++) {
+          final a = rows[i - 1];
+          final b = rows[i];
+          if (a.transaction.fields['v'] == b.transaction.fields['v']) {
+            expect(a.rowIndex, lessThan(b.rowIndex), reason: 'v $ascending');
+          }
+        }
+        notifier.setSortColumnAndDirection(
+          TransactionSortColumn.label,
+          ascending: ascending,
+        );
+        final byLabel = c.read(filteredTransactionsProvider);
+        for (var i = 1; i < byLabel.length; i++) {
+          final a = byLabel[i - 1];
+          final b = byLabel[i];
+          if (a.transaction.label == b.transaction.label) {
+            expect(
+              a.rowIndex,
+              lessThan(b.rowIndex),
+              reason: 'label $ascending',
+            );
+          }
+        }
+      }
+    });
+
+    test('choosing a fixed column clears the field', () {
+      final c = _makeContainer([]);
+      c.read(transactionTableFilterProvider.notifier)
+        ..setSortField('addr', ascending: false)
+        ..setSortColumn(TransactionSortColumn.startTime);
+      final f = c.read(transactionTableFilterProvider);
+      expect(f.sortColumn, TransactionSortColumn.startTime);
+      expect(f.sortField, isNull);
+      expect(f.sortAscending, isTrue);
+    });
+
     test('decoder with no transactions contributes zero rows', () {
       final c = _makeContainer([
         _decoder('dec_0', 'spi', []),

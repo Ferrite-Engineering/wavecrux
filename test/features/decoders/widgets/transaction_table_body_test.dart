@@ -332,7 +332,9 @@ void main() {
           for (var i = 1; i <= 3; i++)
             _row(i, 'R ${'0xABCDEF01 ' * 12}', fields: {'address': 'x'}),
         ];
-      await _pump(tester, harness: h, size: const Size(500, 400));
+      // The columns fit any pane wider than all seven at their 56 px
+      // minimum (392 px); this one is narrower, so the table scrolls.
+      await _pump(tester, harness: h, size: const Size(250, 400));
       await _tabToRows(tester);
       // Tabbing through the wide Label header scrolled it into view.
       h.horizontal.jumpTo(0);
@@ -461,7 +463,13 @@ void main() {
         ];
       await _pump(tester, harness: h);
 
-      expect(find.byType(Tooltip), findsOneWidget);
+      // Every cell carries its full value on hover (the shared table
+      // model); only the error row's label adds the reason.
+      expect(
+        find.byTooltip('AXIS packet (3 beats)\ndiscontinuity'),
+        findsOneWidget,
+      );
+      expect(find.byTooltip('AXIS packet (1 beats)'), findsOneWidget);
 
       final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
       await mouse.addPointer(location: Offset.zero);
@@ -470,13 +478,21 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       await tester.pump();
 
-      expect(find.text('discontinuity'), findsOneWidget);
+      expect(find.textContaining('discontinuity'), findsOneWidget);
     });
 
-    testWidgets('an error without a reason has no tooltip', (tester) async {
+    testWidgets('an error without a reason shows only its label', (
+      tester,
+    ) async {
       final h = _Harness()..rows.value = [_row(1, 'Bad', isError: true)];
       await _pump(tester, harness: h);
-      expect(find.byType(Tooltip), findsNothing);
+      expect(find.byTooltip('Bad'), findsOneWidget);
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is Tooltip && (w.message ?? '').contains('\n'),
+        ),
+        findsNothing,
+      );
     });
   });
 

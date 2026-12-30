@@ -1021,7 +1021,7 @@ void main() {
         .element(find.byType(TransactionTablePanel))
         .let(L10N.of);
 
-    // Tap the Start column header — drives DataColumn.onSort → setSort.
+    // Tap the Start column header: the header cell's tap sets the sort.
     await tester.tap(find.text(l10n.transactionTableColumnStartTime));
     await tester.pumpAndSettle();
 
