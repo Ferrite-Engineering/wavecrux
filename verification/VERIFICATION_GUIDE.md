@@ -192,7 +192,7 @@ Before starting any verification cycle, open `protocol/spi/generated/spi_basic.v
 
 ### 3.1 What it does
 
-The diagnostics surfaces expose the engine internals — file metadata, parser performance, memory usage, render statistics, signal-health analysis, and a synthetic VCD generator. The legacy single tabbed dialog is split into three surfaces (Tab Diagnostics drawer, App Diagnostics dialog, Pane Render Stats popover) and moved the synthetic generator to `Tools → Generate Test VCD…`. In debug and profile builds the surfaces are always available; in release builds they are opt-in via Settings → Advanced.
+The diagnostics surfaces expose the engine internals — file metadata, parser performance, memory usage, render statistics, signal-health analysis, and a synthetic VCD generator. The legacy single tabbed dialog is split into three surfaces (Tab Diagnostics drawer, App Diagnostics dialog, Pane Render Stats popover) and moved the synthetic generator to `Tools → Generate Test VCD…`. In debug and profile builds the surfaces are always available; in release builds they are opt-in via Settings → General → Enable diagnostics (release builds only, off by default).
 
 ### 3.2 Setup
 

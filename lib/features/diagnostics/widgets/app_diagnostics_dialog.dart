@@ -196,8 +196,16 @@ class _AppDiagnosticsDialogState extends ConsumerState<AppDiagnosticsDialog> {
     if (!diagnosticsEnabled ||
         deviceClass == DeviceClass.phone ||
         deviceClass == DeviceClass.phoneLandscape) {
+      // Close only this dialog's own route: another dialog (Settings) may
+      // be on top when the toggle flips, and maybePop would pop that one.
+      final route = ModalRoute.of(context);
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) Navigator.of(context).maybePop();
+        if (!mounted || route == null || !route.isActive) return;
+        if (route.isCurrent) {
+          Navigator.of(context).maybePop();
+        } else {
+          Navigator.of(context).removeRoute(route);
+        }
       });
       return const SizedBox.shrink();
     }

@@ -409,15 +409,16 @@ void main() {
         expect(find.text('Enable diagnostics'), findsOneWidget);
         expect(tester.widget<CruxFormRow>(switchFinder).value, isFalse);
 
-        // Order: update check, restore tabs, diagnostics, log verbosity.
+        // Order, as LintCrux, SimCrux and NetCrux: restore tabs, update
+        // check, diagnostics, then WaveCrux's log verbosity.
         double top(Key k) => tester.getTopLeft(find.byKey(k)).dy;
         expect(
           top(const Key('settingsRestoreTabsSwitch')),
-          lessThan(top(const Key('settings.diagnosticsEnabled'))),
+          lessThan(top(const Key('settingsAutoCheckUpdatesSwitch'))),
         );
         expect(
           top(const Key('settingsAutoCheckUpdatesSwitch')),
-          lessThan(top(const Key('settingsRestoreTabsSwitch'))),
+          lessThan(top(const Key('settings.diagnosticsEnabled'))),
         );
         expect(
           top(const Key('settings.diagnosticsEnabled')),

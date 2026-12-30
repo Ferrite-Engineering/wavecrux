@@ -16,6 +16,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:wavecrux/core/help_urls.dart';
 import 'package:wavecrux/core/platform_utils.dart';
 import 'package:wavecrux/core/policy/org_server_policy.dart';
+import 'package:wavecrux/domain/enums/device_class.dart';
 import 'package:wavecrux/domain/enums/display_format.dart';
 import 'package:wavecrux/domain/enums/log_verbosity.dart';
 import 'package:wavecrux/domain/models/app_settings.dart';
@@ -33,6 +34,7 @@ import 'package:wavecrux/features/stage/settings/custom_widgets_panel.dart';
 import 'package:wavecrux/features/workspace/commands/reset_workspace_command.dart';
 import 'package:wavecrux/l10n/generated/l10n.dart';
 import 'package:wavecrux/services/remote/remote_control_notifier.dart';
+import 'package:wavecrux/shared/layouts/device_class_provider.dart';
 import 'package:wavecrux/shared/layouts/fold_state_provider.dart';
 import 'package:wavecrux/shared/widgets/help_link.dart';
 
@@ -304,16 +306,6 @@ class _GeneralSection extends ConsumerWidget {
         Padding(
           padding: _kSettingsRowPadding,
           child: CruxFormRow.toggle(
-            key: const Key('settingsAutoCheckUpdatesSwitch'),
-            label: l10n.settingsAutoCheckUpdatesLabel,
-            help: l10n.settingsAutoCheckUpdatesDescription,
-            value: settings.autoCheckForUpdates,
-            onChanged: (v) => notifier.setAutoCheckForUpdates(enabled: v),
-          ),
-        ),
-        Padding(
-          padding: _kSettingsRowPadding,
-          child: CruxFormRow.toggle(
             key: const Key('settingsRestoreTabsSwitch'),
             label: l10n.settingsRestoreTabsOnLaunchLabel,
             help: l10n.settingsRestoreTabsOnLaunchDescription,
@@ -322,12 +314,26 @@ class _GeneralSection extends ConsumerWidget {
                 unawaited(notifier.setRestoreTabsOnLaunch(enabled: v)),
           ),
         ),
+        Padding(
+          padding: _kSettingsRowPadding,
+          child: CruxFormRow.toggle(
+            key: const Key('settingsAutoCheckUpdatesSwitch'),
+            label: l10n.settingsAutoCheckUpdatesLabel,
+            help: l10n.settingsAutoCheckUpdatesDescription,
+            value: settings.autoCheckForUpdates,
+            onChanged: (v) => notifier.setAutoCheckForUpdates(enabled: v),
+          ),
+        ),
         // The release-build opt-in for Tab Diagnostics, App Diagnostics and
         // Pane Render Stats (`diagnosticsEnabledProvider`). Debug and profile
         // builds turn them on regardless, so the switch would be inert there
-        // and is shown only in release builds. Off by default, as in the
-        // other Crux apps.
-        if (!ref.watch(diagnosticsForcedByBuildModeProvider))
+        // and is shown only in release builds. Every surface it controls is
+        // also hidden on phone-class devices, so it is hidden there too.
+        // Off by default, as in the other Crux apps. Order: restore tabs,
+        // auto-check, diagnostics, as LintCrux, SimCrux and NetCrux, then
+        // WaveCrux's own log verbosity.
+        if (!ref.watch(diagnosticsForcedByBuildModeProvider) &&
+            !_isPhoneClass(ref.watch(deviceClassProvider)))
           Padding(
             padding: _kSettingsRowPadding,
             child: CruxFormRow.toggle(
@@ -360,6 +366,9 @@ class _GeneralSection extends ConsumerWidget {
       ],
     );
   }
+
+  static bool _isPhoneClass(DeviceClass c) =>
+      c == DeviceClass.phone || c == DeviceClass.phoneLandscape;
 
   String _verbosityLabel(LogVerbosity v, L10N l10n) => switch (v) {
     LogVerbosity.quiet => l10n.logVerbosityQuiet,

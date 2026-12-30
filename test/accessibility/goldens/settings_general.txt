@@ -1,0 +1,7 @@
+# Tab walk: 6 stops, cycles
+1. Restore tabs on launch switch on
+2. Automatically check for updates switch on
+3. Enable diagnostics switch off
+4. Log Verbosity button collapsed Normal
+5. Back button
+6. General button selected
