@@ -52,6 +52,12 @@ For a worked example from raw wires to a readable table, follow the cookbook rec
 
     Let auto-binding run first, then check the bindings it was unsure about. A fuzzy name match is the most common reason a decode looks wrong: point the decoder at the right signal in **Signal Bindings**.
 
+### Decoder row colors { #decoder-row-colors }
+
+From WaveCrux 2.1, a decoder row has a color like a signal row. Until you give it one, it takes the color of the signal row bound to the decoder's data input, so a decoder on an orange TX line is orange and one on a blue RX line is blue, and it changes when you recolor that signal. The data input is the one named `data`; failing that, the first bound input whose name ends in `data` (`tdata`, `tlp_data`, `hwdata`); failing that, the only bound input when there is just one (a UART bound only to `tx`, or only to `rx`). A decoder with none of these, such as an SPI decoder on its clock and data lines, keeps its own palette color, as every decoder row did before 2.1.
+
+To choose a color, right-click the decoder row in the signal list (long-press on touch) and choose **Change Color…**: the same picker a signal row uses, titled **Decoder Color**. **Reset Color**, in the same menu once the row has a color of its own, takes it back so the row follows its data signal again. The row, its transaction lane and its blocks all draw the same color, and the session saves it (the decoder entry's `color`). A script sets it over WCP with `set_item_color` (see [Automation & collaboration](automation-and-collaboration.md#wcp-base-commands)).
+
 ## Open Core decoders { #open-core-decoders }
 
 These decoders are part of the free Open Core viewer (no badge, no license) on every platform, including the browser. They cover the embedded serial buses and the common SoC interconnect fabrics.

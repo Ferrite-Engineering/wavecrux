@@ -61,7 +61,7 @@ These follow the shared Waveform Control Protocol vocabulary, so a client writte
 | `set_viewport_range` | `start`, `end` | Pans and zooms to show exactly that range. |
 | `set_viewport_to` | `timestamp` | Centers the viewport on a tick time. |
 | `zoom_to_fit` | – | Zooms to fit the whole trace. |
-| `set_item_color` | `id`, `color` (`#RRGGBB[AA]`) | Sets a signal's waveform color. From 1.1, `color` may also be `#RGB` or a common color name in any case (`green`, `Orange`, `grey`, and the other CSS basic colors). |
+| `set_item_color` | `id` or `instance`, `color` (`#RRGGBB[AA]`) | Sets a signal's waveform color. From 1.1, `color` may also be `#RGB` or a common color name in any case (`green`, `Orange`, `grey`, and the other CSS basic colors). From 2.1, `instance` in place of `id` (a decoder's `instance` id, from `wavecrux.listDecoders` or `wavecrux.addDecoder`) sets that decoder row's color, and the color `inherit` gives the row back the color of its data signal. A signal row inside a group is colored by its `id` too. |
 | `focus_item` | `id` | Selects a signal. |
 | `add_markers` | `markers[]` (`time`; `name`, optional) | Places named markers and returns their item IDs. Markers occupy the letters a–z: a single lowercase letter places that marker, and a missing name takes the first free letter. From 1.1, `name` may be any string, such as `enable_rises`; the marker takes the first free letter and WCP reports it under the given name, and placing the same name again moves it. |
 | `shutdown` | – | Ends the session of the client that sent it: the reply goes out, then that connection closes. From 1.2 the server keeps listening and other clients stay connected; in 1.1 and earlier it stopped the server and closed every connection. |
@@ -84,6 +84,15 @@ These are WaveCrux-specific, namespaced under `wavecrux.` They add read-back and
 | `wavecrux.setActiveTab` | `tab_id`; `pane_id` (opt) | Activates a workspace tab so later commands target it; optionally asserts the tab lives in a given pane. |
 
 A decoder command follows your edition as the app does: a Pro decoder below Pro is refused with error code 7 (in the spec envelope, `arguments` holds `licence.tier_required`), and nothing is added.
+
+Decoder rows are not WCP items: `get_item_list` lists the signals and markers you added, as Surfer's does, so a client written for Surfer is not handed rows it cannot use. A command that acts on one row takes either an item `id` or a decoder `instance`, never both. From 2.1 that is `set_item_color`:
+
+```json
+{"type":"command","command":"set_item_color","instance":"decoder_0","color":"#ff8800"}
+{"type":"command","command":"set_item_color","instance":"decoder_0","color":"inherit"}
+```
+
+An `instance` that is not in the active tab is error code 6; `id` and `instance` together, or neither, is error code 3, and so is `inherit` on a signal row. From the command line, `wavecrux-ctl color --decoder decoder_0 orange` colors a decoder row and `wavecrux-ctl color top.tx orange` a signal row.
 
 !!! note "A first round-trip"
 
