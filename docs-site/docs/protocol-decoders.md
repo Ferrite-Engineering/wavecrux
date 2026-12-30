@@ -285,6 +285,7 @@ From 1.2, a PCIe finding that matches a rule of the checker in the [openPCIE](ht
 | Header or data credits exceeded (PCIe Link tab) | `FC.EP-CREDITS` |
 | An InitFC sequence finding (PCIe Link tab) | `FC.INIT-ORDER` |
 | Credits exhausted with no UpdateFC (PCIe Link tab) | `FC.UPDATE-PERIOD` |
+| A TLP or DLLP sent during a training or Recovery, before L0 (PCIe Link tab, from 2.1) | `PL.L0-ONLY` |
 
 A truncated header, a reused tag, an unsuccessful completion status (UR, CRS, CA), a TLP Prefix and a replay without a retrain match no rule of that checker and carry no ID.
 
@@ -320,6 +321,24 @@ A port's LTSSM state is internal to it, so the analysis reads each side's states
 - The side that proposed the Link number first is labeled the Downstream Port, the other the Upstream Port.
 
 For each speed change, the summary shows the rates before and after, how long the line was in electrical idle, the time from EIOS to symbol lock at the new rate (serial decoders), and whether both sides advertised 5.0 GT/s and requested the change. A new rate that is not the highest rate both sides advertised is flagged.
+
+### Packets during training and Recovery { #pcie-link-l0-only }
+
+From WaveCrux 2.1, the analysis checks that a side sends no TLP and no DLLP from its first TS1 or TS2 of a training or a Recovery until it can be in L0 (sections 4.2.6.3 and 4.2.6.4 of the PCI Express Base Specification). A port enters L0 only from Configuration.Idle or Recovery.Idle, after it has sent 16 Idle data symbols following the first one it received. So a side can be in L0:
+
+- from its own L0, entered from Configuration.Idle or Recovery.Idle, or
+- 16 symbol times after the other side began Configuration.Idle or Recovery.Idle in the same training.
+
+A packet is judged at its first symbol. For a DLLP on an x1 link this is the same boundary as the openPCIE checker's "16 symbol times and a DLLP", which that checker measures at the packet's end.
+
+These are not judged:
+
+- A packet that began before the side's first TS1 or TS2: the transmitter finishes the packet it is sending.
+- Time with no training evidence: before a side's first TS1 or TS2, or a side whose decoders report none.
+- Hot Reset, Disabled, Loopback and the power states, until the side's next TS1 or TS2.
+- Without the trace's timescale, a packet that only the other side's Idle data could allow.
+
+Each training with such a packet gets one flagged row in the **States** table, right after the state the side sent the first packet in: **DLLP sent before L0** or **TLP sent before L0**, the packet, the state, when the training began, and how many packets the side sent before L0. The summary counts the trainings and Recoveries checked and the findings.
 
 ### Ack/Nak latency { #pcie-link-ack-nak }
 
@@ -368,9 +387,9 @@ The table has a summary row for each direction and a row for each finding, and t
 
 ### Exporting the analysis as JSON { #pcie-link-json }
 
-From 1.2, **More export options > Export PCIe link analysis for** *decoder* **as JSON…** saves the analysis with that decoder's side as **Side A**, under the **Max payload** and **Rate** set in the PCIe Link tab. The file holds the sides (their decoders, role, Link and Lane numbers, N_FTS and speed changes), the settings, the summary, and every row of the five tables. Times are in ticks, and the file states the timescale. Each finding has:
+From 1.2, **More export options > Export PCIe link analysis for** *decoder* **as JSON…** saves the analysis with that decoder's side as **Side A**, under the **Max payload** and **Rate** set in the PCIe Link tab. The file holds the sides (their decoders, role, Link and Lane numbers, N_FTS and speed changes), the settings, the summary, and every row of the five tables. From 2.1 it also holds `l0Only`: the trainings checked and each packet-before-L0 finding with its side, packet, state, training start and packet count. Times are in ticks, and the file states the timescale. Each finding has:
 
-- `kind` (or `outcome` for an Ack/Nak row): a fixed machine name such as `headerOverrun`, `starvation`, `timerIgnored` or `noAck`, so a script never matches translated text.
+- `kind` (or `outcome` for an Ack/Nak row): a fixed machine name such as `headerOverrun`, `starvation`, `timerIgnored`, `packetBeforeL0` or `noAck`, so a script never matches translated text.
 - Its times, and its side or direction (`A>B` for TLPs Side A sent).
 - `message`, and `detail` where the table has one, as the PCIe Link tab shows them, in the language WaveCrux runs in.
 - `section`: the PCI Express Base Specification 2.1 section.
