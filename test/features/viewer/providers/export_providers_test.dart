@@ -46,25 +46,6 @@ Variable _v(
   bitWidth: bitWidth,
 );
 
-ProviderContainer _makeContainer({
-  SignalGroup? signalGroup,
-  Map<String, Variable>? variableMap,
-}) {
-  final container = ProviderContainer(
-    overrides: [
-      productTelemetryConfig,
-      if (signalGroup != null)
-        signalGroupsProvider.overrideWith(
-          () => _FakeSignalGroupsNotifier(signalGroup),
-        ),
-      if (variableMap != null)
-        signalVariablesMapProvider.overrideWithValue(variableMap),
-    ],
-  );
-  addTearDown(container.dispose);
-  return container;
-}
-
 class _FakeSignalGroupsNotifier extends SignalGroupsNotifier {
   _FakeSignalGroupsNotifier(this._group);
   final SignalGroup _group;
@@ -77,24 +58,6 @@ class _FakeSignalGroupsNotifier extends SignalGroupsNotifier {
 
 void main() {
   if (!requireWellenFfiLibrary('export providers')) return;
-
-  group('exportSignalMapProvider', () {
-    test('re-exports signalVariablesMapProvider value', () {
-      final variables = {
-        'ref_clk': _v('clk', 'ref_clk'),
-        'ref_rst': _v('rst', 'ref_rst'),
-      };
-      final container = _makeContainer(variableMap: variables);
-
-      final result = container.read(exportSignalMapProvider);
-      expect(result, equals(variables));
-    });
-
-    test('returns empty map when no signals loaded', () {
-      final container = _makeContainer(variableMap: {});
-      expect(container.read(exportSignalMapProvider), isEmpty);
-    });
-  });
 
   group('ExportNotifier — build', () {
     test('builds without error', () {

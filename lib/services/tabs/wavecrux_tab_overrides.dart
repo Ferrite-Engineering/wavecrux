@@ -98,13 +98,6 @@ List<Override> wavecruxTabOverrides(crux.TabId tabId) {
     waveformIsLoadedProvider.overrideWith(waveformIsLoaded),
     currentTimescaleProvider.overrideWith(currentTimescale),
     visibleTimeRangeProvider.overrideWith(visibleTimeRange),
-    // Derived from `currentTimescaleProvider` + `timeMapperProvider` (both
-    // per-tab). Scoped here so the ruler reads the focused tab's timescale and
-    // visible window rather than the empty root scope. No production consumer
-    // reads it today, but scoping it keeps the per-tab-seed invariant intact
-    // and makes it correct the moment a widget binds to it. (Scope-leak class
-    // of issue #44.)
-    timeRulerDataProvider.overrideWith(timeRulerData),
     hierarchyProvider.overrideWith(hierarchy),
     signalVariablesMapProvider.overrideWith(signalVariablesMap),
     // Path-keyed sibling of the ref-keyed map above; same per-tab rationale
@@ -127,7 +120,6 @@ List<Override> wavecruxTabOverrides(crux.TabId tabId) {
     cocotbFilterProvider.overrideWith(CocotbFilter.new),
     cocotbFilteredEntriesProvider.overrideWith(cocotbFilteredEntries),
     cocotbVisibleMarkersProvider.overrideWith(cocotbVisibleMarkers),
-    exportSignalMapProvider.overrideWith(exportSignalMap),
     // Issue 17: the export notifier's internal `ref` reads
     // `waveformSourceProvider`, `signalGroupsProvider`,
     // `signalVariablesMapProvider`, and `timeMapperProvider` — all
@@ -338,7 +330,6 @@ List<Override> wavecruxTabOverrides(crux.TabId tabId) {
     fsmCurrentStateIdProvider.overrideWith(fsmCurrentStateId),
     fsmRecentTransitionProvider.overrideWith(fsmRecentTransition),
     diffSignalStatusProvider.overrideWith(diffSignalStatus),
-    diffXorTracesProvider.overrideWith(diffXorTraces),
 
     // RTL source annotation. The notifier holds the parsed stems file, the
     // currently-displayed source file, and the highlight line — all per-tab,

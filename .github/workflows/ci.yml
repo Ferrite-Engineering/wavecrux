@@ -336,7 +336,7 @@ jobs:
         env:
           TEST_REPORT: build/test-results.json
           # 0.5% under a Linux CI count.
-          MIN_TESTS: '12582'
+          MIN_TESTS: '12571'
           MAX_SKIPPED: '20'
         run: |
           python3 - "$TEST_REPORT" <<'PY'

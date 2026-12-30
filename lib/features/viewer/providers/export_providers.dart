@@ -661,14 +661,6 @@ class ExportNotifier extends _$ExportNotifier {
   }
 }
 
-/// Convenience provider that exposes the [SignalGroup] flattened to a
-/// [Map<String, Variable>] — re-exported here so export code has one import.
-///
-/// The canonical definition lives in [signalVariablesMapProvider] (signal_tree_providers).
-@riverpod
-Map<String, Variable> exportSignalMap(Ref ref) =>
-    ref.watch(signalVariablesMapProvider);
-
 /// Provides the [VcdWriterService] instance used by [ExportNotifier].
 /// Override in tests to avoid real dart:io file writes.
 final vcdWriterServiceProvider = Provider<VcdWriterService>(

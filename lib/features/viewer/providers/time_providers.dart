@@ -5,7 +5,6 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:wavecrux/domain/models/timescale.dart';
 import 'package:wavecrux/features/viewer/providers/waveform_source_provider.dart';
 import 'package:wavecrux/services/waveform_geom/time_mapper.dart';
-import 'package:wavecrux/services/waveform_geom/time_ruler_data.dart';
 
 part 'time_providers.g.dart';
 
@@ -264,19 +263,4 @@ class TimeMapperNotifier extends _$TimeMapperNotifier {
 Timescale? currentTimescale(Ref ref) {
   final source = ref.watch(waveformSourceProvider);
   return source.value?.timescale;
-}
-
-/// Pre-computed time ruler tick marks at the current zoom level.
-///
-/// Recomputed automatically whenever the viewport zoom/pan changes or a new
-/// file is loaded.
-@riverpod
-TimeRulerData timeRulerData(Ref ref) {
-  final mapper = ref.watch(timeMapperProvider);
-  final timescale = ref.watch(currentTimescaleProvider);
-  return TimeRulerData.compute(
-    mapper,
-    mapper.viewportWidth,
-    timescale: timescale,
-  );
 }

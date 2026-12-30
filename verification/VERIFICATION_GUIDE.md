@@ -7818,7 +7818,7 @@ The bug is invisible without behavior observation, but the structural guard make
 |---|---|---|
 | Whole bug class: no provider reads per-tab state without being scoped (override OR `dependencies:`) | `[Coverage: AUTOMATED]` | `test/static/per_tab_provider_scope_leak_test.dart` — source-driven static guard; auto-discovers new providers; allowlist self-checks against rename |
 | Issue #44 behavioral: `stageBoundSignal` resolves the focused tab source in a real parent/child container, `noFile` at root | `[Coverage: AUTOMATED]` | `test/services/tabs/per_tab_scope_behavior_test.dart` — exercises the real `TabContainerManager` (not a flat container) |
-| `stageBoundSignalProvider` / FSM providers / `timeRulerDataProvider` are in the per-tab override list | `[Coverage: AUTOMATED]` | `test/services/tabs/wavecrux_tab_overrides_test.dart` — issue #44 + FSM + timescale regression assertions (alongside the issue #17 / #20 pins) |
+| `stageBoundSignalProvider` / FSM providers are in the per-tab override list | `[Coverage: AUTOMATED]` | `test/services/tabs/wavecrux_tab_overrides_test.dart` — issue #44 + FSM regression assertions (alongside the issue #17 / #20 pins) |
 | Stage binding renders live value end-to-end in the running app | `[Coverage: MANUAL]` | steps 1–2 above — UX feel / drag-and-drop |
 | FSM diagram highlight + memory-guard unload selection | `[Coverage: MANUAL]` | steps 3–4 above — mobile memory pressure is OS-driven |
 
