@@ -150,7 +150,7 @@ The panel is driven by a **stems file**: a mapping from signal hierarchy paths t
 
 1. **Generate a stems file from your sources**
 
-    Open **Tools → Generate RTL Stems…**. **Add Files…** (`.v`, `.sv`, `.vhd`) or **Add Folder…** to scan a tree, optionally fill in **Top module** (leave it blank to auto-detect a unique top), and click **Generate & Load**. WaveCrux parses the module hierarchy, asks where to save the `.stems` file, and loads it automatically.
+    Open **Tools → Generate RTL Stems…**. **Add Files…** (`.v`, `.sv`, `.vhd`) or **Add Folder…** to scan a tree, optionally fill in **Top module** (leave it blank to auto-detect a unique top), and click **Generate & Load**. WaveCrux parses the module hierarchy, asks where to save the `.stems` file, and loads it automatically. It then says how many of the stems paths match the open waveform (for example *412 of 418 stems paths match the open waveform*) and names one that does not, so a scope your simulator added, such as a testbench prefix or Icarus Verilog's `$ivl_for_loop0`, shows up at once instead of as signals with no source.
 
 2. **…or import Verilator's elaborated AST**
 
@@ -168,9 +168,9 @@ The panel is driven by a **stems file**: a mapping from signal hierarchy paths t
 
     Select a signal to jump to its source line; click an identifier in the source to add that signal to the waveform.
 
-!!! note "Desktop only"
+!!! note "Desktop only, and in VS Code"
 
-    The in-app source panel and stems generation are desktop features; they are not offered on phones, tablets, or in the browser.
+    The in-app source panel and stems generation are desktop features; they are not offered on phones, tablets, or in the browser. In VS Code, run **EDACrux: Generate RTL Stems** with a waveform tab open: the same dialog opens in the tab, **Add Files…** and **Add Folder…** use VS Code's own file dialog, and the `.stems` file is saved where you choose, the workspace folder by default. It works on Remote WSL, SSH and containers, because VS Code reads and writes the files. The saved file is indexed for **EDACrux: Toggle RTL Value Annotation** straight away, and the match count appears as on the desktop.
 
 ## Debug Advisor <span class="tier tier-pro">Pro</span> { #debug-advisor }
 
