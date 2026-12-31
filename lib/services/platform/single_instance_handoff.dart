@@ -46,6 +46,7 @@ SingleInstanceFilePolicy waveCruxSingleInstanceFilePolicy() =>
 class WaveCruxHandOver {
   const WaveCruxHandOver._({
     required this.activateIfRunning,
+    required this.acceptActivation,
     this.link,
     this.files,
   });
@@ -61,10 +62,18 @@ class WaveCruxHandOver {
   /// instance, agrees to such requests from later ones.
   final bool activateIfRunning;
 
+  /// Whether this launch, when it becomes the running instance, agrees to a
+  /// later launch's request to come forward. Independent of what this launch
+  /// hands over: a launch with an option hands over nothing and asks for
+  /// nothing, yet as the running instance it must still take a later bare
+  /// launch's request, or that launch opens a second window.
+  final bool acceptActivation;
+
   @override
   String toString() =>
       'WaveCruxHandOver(link: $link, files: $files, '
-      'activateIfRunning: $activateIfRunning)';
+      'activateIfRunning: $activateIfRunning, '
+      'acceptActivation: $acceptActivation)';
 }
 
 /// Decides what a launch hands to the running instance.
@@ -91,6 +100,9 @@ class WaveCruxHandOver {
 /// Whenever nothing is handed over, the launch becomes the running instance
 /// if there is none, and runs on its own if there is.
 ///
+/// A release build always agrees to come forward when a later launch asks
+/// ([WaveCruxHandOver.acceptActivation]), whatever this launch handed over.
+///
 /// With [linksOnly] (a debug or profile build) only the link is handed over,
 /// and nothing asks or agrees to come forward: links-only is how every launch
 /// behaved before files and activation were handed over.
@@ -101,16 +113,24 @@ WaveCruxHandOver waveCruxHandOver({
   required SingleInstanceFilePolicy? filePolicy,
   bool linksOnly = false,
 }) {
-  const nothing = WaveCruxHandOver._(activateIfRunning: false);
+  final accept = !linksOnly;
+  final nothing = WaveCruxHandOver._(
+    activateIfRunning: false,
+    acceptActivation: accept,
+  );
   if (launchLinks.length == 1) {
     return WaveCruxHandOver._(
       link: launchLinks.single,
-      activateIfRunning: !linksOnly,
+      activateIfRunning: accept,
+      acceptActivation: accept,
     );
   }
   if (launchLinks.isNotEmpty || linksOnly) return nothing;
   if (launchArgs.isEmpty) {
-    return const WaveCruxHandOver._(activateIfRunning: true);
+    return WaveCruxHandOver._(
+      activateIfRunning: true,
+      acceptActivation: accept,
+    );
   }
   for (final arg in launchArgs) {
     if (arg.isEmpty || arg.startsWith('-')) return nothing;
@@ -121,7 +141,11 @@ WaveCruxHandOver waveCruxHandOver({
     for (final arg in launchArgs) p.join(workingDirectory, arg),
   ]);
   if (filePolicy == null || !filePolicy.accepts(files)) return nothing;
-  return WaveCruxHandOver._(files: files, activateIfRunning: true);
+  return WaveCruxHandOver._(
+    files: files,
+    activateIfRunning: true,
+    acceptActivation: accept,
+  );
 }
 
 /// Claims the single running instance, or hands this launch's link or files
@@ -177,6 +201,7 @@ Future<SingleInstanceClaim?> claimSingleInstance({
     link: handOver.link,
     files: handOver.files,
     activateIfRunning: handOver.activateIfRunning,
+    acceptActivation: handOver.acceptActivation,
   );
 }
 

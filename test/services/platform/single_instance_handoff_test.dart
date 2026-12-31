@@ -373,6 +373,31 @@ void main() {
       expect(received, [const SingleInstanceActivate()]);
     });
 
+    for (final (name, args, links) in [
+      ('an option', const ['--no-restore'], const <String>[]),
+      ('a port option', const ['--wcp-port', '0'], const <String>[]),
+      ('two links', const <String>[], const [_link, _link]),
+      ('a file of another kind', const ['notes.txt'], const <String>[]),
+    ]) {
+      test('a first launch with $name becomes the running instance and takes '
+          "a later bare launch's request to come forward", () async {
+        file('notes.txt');
+        final first = await launch(args, links: links);
+        expect(first, isA<SingleInstancePrimary>());
+        final running = first! as SingleInstancePrimary;
+        addTearDown(running.close);
+        final received = <SingleInstanceDelivery>[];
+        final sub = running.deliveries.listen(received.add);
+        addTearDown(sub.cancel);
+
+        final later = await launch(const []);
+
+        expect(later, isA<SingleInstanceDelivered>());
+        await _arrival(received);
+        expect(received, [const SingleInstanceActivate()]);
+      });
+    }
+
     test('a link is handed over as a link', () async {
       final (_, received) = await _running(dir);
 
@@ -511,6 +536,11 @@ void main() {
         expect(h.link, isNull);
         expect(h.files, isNull);
         expect(h.activateIfRunning, isFalse);
+        expect(
+          h.acceptActivation,
+          isTrue,
+          reason: 'a launch that asks for nothing still takes a request',
+        );
       }
 
       test('one link: the link, and the running instance comes forward', () {
@@ -585,8 +615,16 @@ void main() {
         final link = linksOnly(const [], const [_link]);
         expect(link.link, _link);
         expect(link.activateIfRunning, isFalse);
-        expectNothing(linksOnly(const []));
-        expectNothing(linksOnly(const ['a.vcd']));
+        expect(link.acceptActivation, isFalse);
+        for (final h in [
+          linksOnly(const []),
+          linksOnly(const ['a.vcd']),
+        ]) {
+          expect(h.link, isNull);
+          expect(h.files, isNull);
+          expect(h.activateIfRunning, isFalse);
+          expect(h.acceptActivation, isFalse);
+        }
       });
     });
 
