@@ -295,27 +295,88 @@ void main() {
       expect(_banner, findsOneWidget);
     });
 
-    testWidgets('Auto mode: bringing a changed tab forward starts no reload', (
-      tester,
-    ) async {
-      // The open paths (Open With, a forwarded open, a share) activate a tab
-      // and then run their own reload of it. Re-asking on activation in Auto
-      // mode would start a second, concurrent reload whose snapshot was taken
-      // after the first cleared the signal rows. Only the banner asks again.
+    testWidgets('Auto mode: bringing a changed tab forward reloads it once, '
+        'with no banner', (tester) async {
+      // A change in a background tab waits for the tab to come to the front.
+      // In Auto mode it is then reloaded, as a change in the front tab is. An
+      // open path that focuses the same tab and reloads it too joins this
+      // reload (SessionNotifier.reloadCurrentFile; see session_providers_test).
       _mode = AutoReloadMode.auto;
       await tester.pumpWidget(_app());
       await tester.pumpAndSettle();
       final (first, second) = await _twoTabs(tester);
       _watcherOf(tester, first).emit(const FileWatchChanged());
       await tester.pump();
-      _reloads = 0;
+      expect(_reloads, 0, reason: 'nothing while the tab is behind');
+
+      _root(tester).read(activeTabIdProvider.notifier).activate(first);
+      await tester.pumpAndSettle();
+
+      expect(_reloads, 1);
+      expect(_banner, findsNothing);
+
+      // Settled: going away and coming back does not reload it again.
+      _root(tester).read(activeTabIdProvider.notifier).activate(second);
+      await tester.pumpAndSettle();
+      _root(tester).read(activeTabIdProvider.notifier).activate(first);
+      await tester.pumpAndSettle();
+      expect(_reloads, 1);
+    });
+
+    testWidgets('Off mode: bringing a changed tab forward neither reloads nor '
+        'asks', (tester) async {
+      _mode = AutoReloadMode.off;
+      await tester.pumpWidget(_app());
+      await tester.pumpAndSettle();
+      final (first, _) = await _twoTabs(tester);
+      _watcherOf(tester, first).emit(const FileWatchChanged());
+      await tester.pump();
 
       _root(tester).read(activeTabIdProvider.notifier).activate(first);
       await tester.pumpAndSettle();
 
       expect(_reloads, 0);
       expect(_banner, findsNothing);
-      expect(second, isNot(first));
     });
+  });
+
+  group('a file deleted while its tab was in the background', () {
+    for (final mode in AutoReloadMode.values) {
+      testWidgets('is said once, when the tab comes to the front '
+          '(${mode.name} mode)', (tester) async {
+        _mode = mode;
+        await tester.pumpWidget(_app());
+        await tester.pumpAndSettle();
+        final (first, second) = await _twoTabs(tester);
+        final deleted = L10N
+            .of(
+              tester.element(find.byType(ViewerScreen)),
+            )
+            .fileWatcherFileDeleted;
+        _watcherOf(tester, first).emit(const FileWatchDeleted());
+        await tester.pumpAndSettle();
+        expect(
+          find.text(deleted),
+          findsNothing,
+          reason: 'nothing while the tab is behind',
+        );
+
+        _root(tester).read(activeTabIdProvider.notifier).activate(first);
+        await tester.pumpAndSettle();
+        expect(find.text(deleted), findsOneWidget);
+        expect(_reloads, 0);
+        expect(_banner, findsNothing);
+
+        // Let the notice go, then visit the tab again: it is not said twice.
+        await tester.pump(const Duration(seconds: 30));
+        await tester.pumpAndSettle();
+        expect(find.text(deleted), findsNothing);
+        _root(tester).read(activeTabIdProvider.notifier).activate(second);
+        await tester.pumpAndSettle();
+        _root(tester).read(activeTabIdProvider.notifier).activate(first);
+        await tester.pumpAndSettle();
+        expect(find.text(deleted), findsNothing);
+      });
+    }
   });
 }

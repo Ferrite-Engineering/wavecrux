@@ -185,7 +185,10 @@ extension _ViewerScreenFileIo on _ViewerScreenState {
   ///    open / drawer shows the earlier file's signals" defect). Detected
   ///    via the mtime+size stat captured at parse time; reloaded through
   ///    [SessionNotifier.reloadCurrentFile], the same path the file watcher's
-  ///    Reload action uses, so decoders and viewer state survive.
+  ///    Reload action uses, so decoders and viewer state survive. In Auto
+  ///    mode the activation above may already have started that reload (a
+  ///    background tab whose file changed reloads when it comes to the
+  ///    front); this call then joins it rather than reloading twice.
   ///  * **Never loaded** — the tab was restored deferred (phone single-tab
   ///    restore, or the crash-guard suppressed the auto-load) and activating
   ///    an ALREADY-ACTIVE tab emits no `activeTabIdProvider` change, so the

@@ -173,7 +173,34 @@ class SessionNotifier extends _$SessionNotifier {
   /// the auto-reload flow when the file changes on disk.
   ///
   /// No-op when no waveform file is loaded. Throws if [openFile] fails.
-  Future<void> reloadCurrentFile() async {
+  ///
+  /// A call made while a reload of this tab is still running joins that
+  /// reload instead of starting another. Two can start together: bringing a
+  /// tab whose file changed in the background to the front reloads it in Auto
+  /// mode, and an open path that focuses the same tab (Open With, a forwarded
+  /// command-line open, a share) reloads it too when it sees the file replaced
+  /// on disk. A second reload would take its snapshot after the first one's
+  /// open had already cleared the signal rows and cursors, and restore that
+  /// empty view over the first one's.
+  Future<void> reloadCurrentFile() {
+    final running = _reloading;
+    if (running != null) return running;
+    late final Future<void> reload;
+    reload = () async {
+      try {
+        await _reloadCurrentFile();
+      } finally {
+        if (identical(_reloading, reload)) _reloading = null;
+      }
+    }();
+    _reloading = reload;
+    return reload;
+  }
+
+  /// The reload [reloadCurrentFile] has running, if any.
+  Future<void>? _reloading;
+
+  Future<void> _reloadCurrentFile() async {
     final snapshot = _snapshot();
     if (snapshot.sourceFilePath == null) return;
 

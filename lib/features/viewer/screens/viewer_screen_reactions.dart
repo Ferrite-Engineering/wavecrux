@@ -102,21 +102,33 @@ extension _ViewerScreenReactions on _ViewerScreenState {
   }
 
   /// Focus moved to [next]. The banner's Reload reloads the active tab, so a
-  /// banner raised for the tab focus just left must not stay up. The tab now
-  /// in front asks again if its file changed while it was in the background
-  /// (such a change is not prompted for until the tab is in front). Only the
-  /// banner asks again: in Auto mode a reload here would race the one an Open
-  /// With or a dedupe open already started on the same activation (see
-  /// NEXT-wavecrux-146-4).
+  /// banner raised for the tab focus just left must not stay up.
+  ///
+  /// The tab now in front then hears what its file did while it was in the
+  /// background, which the watcher listener holds back until the tab is in
+  /// front: a change is handled as one in the front tab is (Prompt asks,
+  /// Auto reloads, Off lets it go), and a deletion says the file is gone.
+  /// Either one settles the watcher, so a later visit says nothing again.
+  ///
+  /// Auto mode's reload here can start in the same moment as the reload an
+  /// open path starts on the same tab (Open With, a forwarded command-line
+  /// open, a share: the dedupe focuses the tab, then reloads it when the file
+  /// was replaced on disk). [SessionNotifier.reloadCurrentFile] joins the
+  /// second call to the first, so the tab reloads once and keeps its rows and
+  /// cursors.
   void _onActiveTabChangedForReloadPrompt(TabId? previous, TabId next) {
     if (!mounted) return;
     final owner = _reloadPromptTabId;
     if (owner != null && owner != next) _hideReloadPromptFor(owner);
     if (!ref.read(tabListProvider).any((t) => t.id == next)) return;
-    final watch = _tabContainer(next).read(fileWatcherProvider);
-    if (watch is! FileWatchChanged) return;
-    final settings = ref.read(appSettingsProvider).value ?? const AppSettings();
-    if (settings.autoReloadMode == AutoReloadMode.prompt) _handleFileChanged();
+    switch (_tabContainer(next).read(fileWatcherProvider)) {
+      case FileWatchChanged():
+        _handleFileChanged();
+      case FileWatchDeleted():
+        _handleFileDeleted();
+      case FileWatchIdle():
+        break;
+    }
   }
 
   void _handleFileDeleted() {
