@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import 'package:crux_dock/crux_dock.dart';
-import 'package:crux_ide_layout/crux_ide_layout.dart' show CruxCheckbox;
+import 'package:crux_ide_layout/crux_ide_layout.dart'
+    show CruxButton, CruxButtonVariant, CruxCheckbox;
 import 'package:crux_material/crux_material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -59,7 +60,9 @@ Future<void> _inspect(
 
 Finder get _apply => find.descendant(
   of: find.byType(CruxInspectorApplyBar),
-  matching: find.byType(FilledButton),
+  matching: find.byWidgetPredicate(
+    (w) => w is CruxButton && w.variant == CruxButtonVariant.primary,
+  ),
 );
 
 L10N _l10n(WidgetTester tester) =>
@@ -86,7 +89,7 @@ void main() {
       expect(find.text('tb.q'), findsWidgets);
       expect(find.text(l10n.qFormatConfigTitle), findsOneWidget);
       expect(find.text(l10n.namedEnumEditorTitle), findsNothing);
-      expect(tester.widget<FilledButton>(_apply).onPressed, isNull);
+      expect(tester.widget<CruxButton>(_apply).onPressed, isNull);
 
       await tester.tap(find.byType(CruxCheckbox));
       await tester.pumpAndSettle();
@@ -155,7 +158,7 @@ void main() {
       );
       await tester.enterText(valueFields.last, 'x');
       await tester.pumpAndSettle();
-      expect(tester.widget<FilledButton>(_apply).onPressed, isNull);
+      expect(tester.widget<CruxButton>(_apply).onPressed, isNull);
 
       await tester.enterText(valueFields.last, '1');
       final labelFields = find.byWidgetPredicate(

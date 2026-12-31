@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import 'package:crux_dock/crux_dock.dart';
-import 'package:crux_ide_layout/crux_ide_layout.dart' show CruxTextFormField;
+import 'package:crux_ide_layout/crux_ide_layout.dart'
+    show CruxButton, CruxButtonVariant, CruxTextFormField;
 import 'package:crux_material/crux_material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -87,12 +88,16 @@ L10N _l10n(WidgetTester tester) =>
 
 Finder get _apply => find.descendant(
   of: find.byType(CruxInspectorApplyBar),
-  matching: find.byType(FilledButton),
+  matching: find.byWidgetPredicate(
+    (w) => w is CruxButton && w.variant == CruxButtonVariant.primary,
+  ),
 );
 
 Finder get _revert => find.descendant(
   of: find.byType(CruxInspectorApplyBar),
-  matching: find.byType(TextButton),
+  matching: find.byWidgetPredicate(
+    (w) => w is CruxButton && w.variant == CruxButtonVariant.normal,
+  ),
 );
 
 Future<ProviderContainer> _newDecoder(
@@ -426,7 +431,7 @@ void main() {
       );
       final l10n = _l10n(tester);
       // Clean: nothing to apply.
-      expect(tester.widget<FilledButton>(_apply).onPressed, isNull);
+      expect(tester.widget<CruxButton>(_apply).onPressed, isNull);
 
       await tester.enterText(find.byType(CruxTextFormField), '115200');
       await tester.pumpAndSettle();

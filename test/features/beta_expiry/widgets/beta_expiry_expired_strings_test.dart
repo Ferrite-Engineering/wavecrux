@@ -7,6 +7,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:wavecrux/features/beta_expiry/widgets/beta_expiry_strings.dart';
 import 'package:wavecrux/l10n/generated/l10n.dart';
 
+import '../../../helpers/crux_control_finders.dart';
+
 // The expired-beta modal is crux_license's CruxBetaExpiredOverlay (its own
 // tests cover the barrier, focus trap and actions). What WaveCrux owns is the
 // binding of its four ARB keys, checked here in every shipped locale.
@@ -45,7 +47,7 @@ void main() {
       final l10n = L10N.of(tester.element(find.byType(CruxBetaExpiredOverlay)));
       expect(find.text(l10n.betaExpiryExpiredTitle), findsOneWidget);
       expect(find.text(l10n.betaExpiryExpiredBody), findsOneWidget);
-      expect(find.text(l10n.betaExpiryExpiredAction), findsOneWidget);
+      expect(findCruxButton(l10n.betaExpiryExpiredAction), findsOneWidget);
       expect(find.text(l10n.betaExpiryExpiredQuit), findsOneWidget);
       expect(tester.takeException(), isNull);
     });

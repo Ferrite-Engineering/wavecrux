@@ -3,7 +3,7 @@
 
 import 'package:crux_dock/crux_dock.dart';
 import 'package:crux_ide_layout/crux_ide_layout.dart'
-    show CruxButton, CruxPopUpButton;
+    show CruxButton, CruxButtonVariant, CruxPopUpButton;
 import 'package:crux_material/crux_material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -75,7 +75,9 @@ L10N _l10n(WidgetTester tester) =>
 
 Finder get _add => find.descendant(
   of: find.byType(CruxInspectorApplyBar),
-  matching: find.byType(FilledButton),
+  matching: find.byWidgetPredicate(
+    (w) => w is CruxButton && w.variant == CruxButtonVariant.primary,
+  ),
 );
 
 void main() {

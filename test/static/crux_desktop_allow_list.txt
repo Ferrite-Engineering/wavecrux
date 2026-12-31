@@ -1,5 +1,15 @@
 # Crux Desktop guard allow-list: `file | pattern | exact count | reason`.
-# Empty, and it stays empty. A site moves onto the Crux Desktop layer, or is
-# marked `// crux-desktop: phone-only, <why>` where it renders only in the
-# phone layout. Nothing is added here; `crux_desktop_guard_test.dart` fails
-# if an entry appears.
+# A site moves onto the Crux Desktop layer, or is marked
+# `// crux-desktop: phone-only, <why>` where it renders only in the phone
+# layout. The dialogs, snack bars, switches, checkbox tiles, overflow icon,
+# segmented buttons and dropdowns have no entry and never get one
+# (`crux_desktop_guard_test.dart` fails if one appears). The stock leaf
+# controls below are kept on purpose, each until the owned control can carry
+# it; the list only shrinks.
+lib/features/settings/screens/settings_screen.dart | ListTile | 3 | Remote Control rows of the settings screen, which is also the phone settings; CruxListRow has no touch height yet
+lib/features/settings/widgets/ai_settings_section.dart | ListTile | 1 | AI provider row of the settings screen, which is also the phone settings; CruxListRow has no touch height yet
+lib/features/settings/widgets/custom_translators_panel.dart | ListTile | 1 | custom translator rows of the settings screen, which is also the phone settings; CruxListRow has no touch height yet
+lib/features/settings/widgets/shortcuts/shortcuts_settings_section.dart | ListTile | 1 | shortcuts preset row of the settings screen, which is also the phone settings; CruxListRow has no touch height yet
+lib/features/stage/settings/custom_widgets_panel.dart | ListTile | 3 | custom Stage widget rows of the settings screen, which is also the phone settings; CruxListRow has no touch height yet
+lib/features/workspace/widgets/recovery_banner.dart | IconButton | 1 | the recovery strip sits above the Navigator's Overlay and CruxIconButton always hosts a Tooltip
+lib/features/viewer/widgets/signal_separator.dart | TextField | 1 | borderless inline comment editor in a fixed-height virtualised row; CruxTextField is always framed

@@ -683,24 +683,24 @@ class _DecoderMenuItem extends StatelessWidget {
           // Configure icon. Named for its decoder: with several decoders a
           // screen reader otherwise hears a row of identical "Configure"s.
           //
-          // Both icons stay Material IconButtons: this row is 40 px high and
-          // as wide as the menu, and CruxIconButton is a 48 px touch target
-          // under a phone or tablet theme, which squeezes the name area to
-          // nothing and takes it out of the keyboard walk.
-          IconButton(
+          // Both icons are 28 px squares on every theme: this row is 40 px
+          // high and as wide as the menu, and CruxIconButton's default 48 px
+          // touch target under a phone or tablet theme would squeeze the name
+          // area to nothing and take it out of the keyboard walk.
+          CruxIconButton(
+            size: 28,
+            iconSize: 15,
             tooltip: l10n.transactionTableConfigureDecoder(label),
-            icon: const Icon(Icons.settings_outlined, size: 15),
+            icon: const Icon(Icons.settings_outlined),
             onPressed: onConfigure,
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
           ),
           // Remove icon.
-          IconButton(
+          CruxIconButton(
+            size: 28,
+            iconSize: 15,
             tooltip: l10n.transactionTableRemoveDecoder(label),
-            icon: const Icon(Icons.close, size: 15),
+            icon: const Icon(Icons.close),
             onPressed: onRemove,
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
           ),
           const SizedBox(width: 4),
         ],

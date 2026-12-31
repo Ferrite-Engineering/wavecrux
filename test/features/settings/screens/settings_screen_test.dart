@@ -23,6 +23,7 @@ import 'package:wavecrux/features/settings/widgets/color_theme_section.dart';
 import 'package:wavecrux/l10n/generated/l10n.dart';
 import 'package:wavecrux/services/settings/settings_service.dart';
 
+import '../../../helpers/crux_control_finders.dart';
 import '../../../helpers/cxp_test_overrides.dart';
 
 // ── Mock ─────────────────────────────────────────────────────────────────────
@@ -297,9 +298,9 @@ void main() {
       await tester.pumpAndSettle();
       await _selectCategory(tester, 'Keyboard Shortcuts');
       // The editable section exposes import/export/reset-all controls.
-      expect(find.text('Import…'), findsOneWidget);
-      expect(find.text('Export…'), findsOneWidget);
-      expect(find.text('Reset all'), findsOneWidget);
+      expect(findCruxButton('Import…'), findsOneWidget);
+      expect(findCruxButton('Export…'), findsOneWidget);
+      expect(findCruxButton('Reset all'), findsOneWidget);
     });
 
     testWidgets('selecting Remote Control (enabled) shows port + status rows', (

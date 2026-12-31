@@ -6,7 +6,8 @@
 // the preselection of the one row that fits.
 
 import 'package:crux_dock/crux_dock.dart';
-import 'package:crux_ide_layout/crux_ide_layout.dart' show CruxPopUpButton;
+import 'package:crux_ide_layout/crux_ide_layout.dart'
+    show CruxButton, CruxButtonVariant, CruxPopUpButton;
 import 'package:crux_material/crux_material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wavecrux/domain/models/active_decoder.dart';
@@ -113,7 +114,9 @@ List<String> _labels(WidgetTester tester, String name) => [
 
 Finder get _apply => find.descendant(
   of: find.byType(CruxInspectorApplyBar),
-  matching: find.byType(FilledButton),
+  matching: find.byWidgetPredicate(
+    (w) => w is CruxButton && w.variant == CruxButtonVariant.primary,
+  ),
 );
 
 void _registerAll() => const [_producer, _other, _relay, _reader].forEach(

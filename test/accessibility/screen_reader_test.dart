@@ -20,6 +20,7 @@ import 'dart:ui' as ui;
 
 import 'package:crux_a11y/crux_a11y_testing.dart';
 import 'package:crux_eula/crux_eula.dart' show CruxEulaGate;
+import 'package:crux_ide_layout/crux_ide_layout.dart' show CruxButton;
 import 'package:crux_material/crux_material.dart';
 import 'package:crux_telemetry/crux_telemetry.dart' show TelemetryConsentGate;
 import 'package:crux_workspace/crux_workspace.dart' show CruxGlowingAppIcon;
@@ -943,7 +944,7 @@ void main() {
       find.text('I have read and accept the End User License Agreement.'),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'Accept'));
+    await tester.tap(find.widgetWithText(CruxButton, 'Accept'));
     await tester.pumpAndSettle();
 
     expect(find.text('End User License Agreement'), findsNothing);

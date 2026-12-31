@@ -16,6 +16,8 @@ import 'package:wavecrux/core/shortcuts/shortcut_bindings_provider.dart';
 import 'package:wavecrux/features/settings/widgets/shortcuts/shortcuts_settings_section.dart';
 import 'package:wavecrux/l10n/generated/l10n.dart';
 
+import '../../../../helpers/crux_control_finders.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -66,9 +68,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(KeyBindingRow), findsWidgets);
-    expect(find.text('Import…'), findsOneWidget);
-    expect(find.text('Export…'), findsOneWidget);
-    expect(find.text('Reset all'), findsOneWidget);
+    expect(findCruxButton('Import…'), findsOneWidget);
+    expect(findCruxButton('Export…'), findsOneWidget);
+    expect(findCruxButton('Reset all'), findsOneWidget);
     // A known action label renders.
     expect(find.text('Zoom In'), findsOneWidget);
   });
@@ -181,7 +183,7 @@ void main() {
       );
     await tester.pump();
 
-    await tester.tap(find.widgetWithText(TextButton, 'Reset all'));
+    await tester.tap(findCruxButton('Reset all'));
     await tester.pumpAndSettle();
     expect(find.text('Reset all shortcuts?'), findsOneWidget);
 
@@ -226,7 +228,7 @@ void main() {
     await tester.pump();
 
     await tester.runAsync(() async {
-      await tester.tap(find.text('Export…'));
+      await tester.tap(findCruxButton('Export…'));
       await Future<void>.delayed(const Duration(milliseconds: 200));
     });
     await tester.pump();
@@ -270,7 +272,7 @@ void main() {
     await tester.pump();
 
     await tester.runAsync(() async {
-      await tester.tap(find.text('Import…'));
+      await tester.tap(findCruxButton('Import…'));
       await Future<void>.delayed(const Duration(milliseconds: 200));
     });
     await tester.pump();
@@ -313,7 +315,7 @@ void main() {
       await tester.pump();
 
       await tester.runAsync(() async {
-        await tester.tap(find.text('Import…'));
+        await tester.tap(findCruxButton('Import…'));
         await Future<void>.delayed(const Duration(milliseconds: 200));
       });
       await tester.pump();

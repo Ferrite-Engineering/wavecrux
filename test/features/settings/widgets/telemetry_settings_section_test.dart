@@ -12,6 +12,8 @@ import 'package:wavecrux/core/telemetry/wavecrux_telemetry_storage.dart';
 import 'package:wavecrux/core/telemetry/wavecrux_telemetry_strings.dart';
 import 'package:wavecrux/l10n/generated/l10n.dart';
 
+import '../../../helpers/crux_control_finders.dart';
+
 // ── Harness ──────────────────────────────────────────────────────────────────
 //
 // Settings → Privacy is `crux_telemetry`'s `TelemetrySettingsSection`, and its
@@ -104,7 +106,7 @@ void main() {
       expect(find.text(l10n.settingsTelemetryDescription), findsOneWidget);
       expect(find.text(l10n.settingsTelemetryDocsLabel), findsOneWidget);
       expect(find.text(l10n.settingsTelemetryDocsDescription), findsOneWidget);
-      expect(find.text(l10n.telemetryConsentLearnMore), findsOneWidget);
+      expect(findCruxButton(l10n.telemetryConsentLearnMore), findsOneWidget);
     });
 
     testWidgets('an unanswered installation reads as off', (tester) async {

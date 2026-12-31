@@ -575,11 +575,7 @@ class _PatternSearchDialogState extends ConsumerState<PatternSearchDialog> {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Radio<_TimeRangeMode>(
-            value: mode,
-            visualDensity: VisualDensity.compact,
-            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          ),
+          CruxRadio<_TimeRangeMode>(value: mode),
           Text(label, style: const TextStyle(fontSize: 13)),
         ],
       ),

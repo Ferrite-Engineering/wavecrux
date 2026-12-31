@@ -3,6 +3,7 @@
 
 import 'package:crux_about_dialog/crux_about_dialog.dart'
     show kCruxFerriteSquareLogoAsset;
+import 'package:crux_ide_layout/crux_ide_layout.dart' show CruxButton;
 import 'package:crux_license/crux_license.dart';
 import 'package:crux_material/crux_material.dart';
 import 'package:crux_updates/crux_updates.dart';
@@ -17,6 +18,8 @@ import 'package:wavecrux/core/app_info/application_build_info_provider.dart';
 import 'package:wavecrux/core/updates/wavecrux_update_config.dart';
 import 'package:wavecrux/features/about/widgets/wavecrux_about_dialog.dart';
 import 'package:wavecrux/l10n/generated/l10n.dart';
+
+import '../../../helpers/crux_control_finders.dart';
 
 /// Spy notifier: records manual checks and returns a fixed "current" state
 /// without the real launch-check / timer side effects.
@@ -262,13 +265,8 @@ void main() {
       await tester.pumpWidget(_buildApp());
       await _openDialog(tester);
       final labels = tester
-          .widgetList<Text>(
-            find.descendant(
-              of: find.byType(OutlinedButton),
-              matching: find.byType(Text),
-            ),
-          )
-          .map((t) => t.data)
+          .widgetList<CruxButton>(find.byType(CruxButton))
+          .map((b) => b.label)
           .toList();
       // Acknowledgments sits after Terms of Service and before Copy Version
       // Info, as in NetCrux, LintCrux and SimCrux.
@@ -281,19 +279,19 @@ void main() {
     testWidgets('shows "Copy Version Info" button', (tester) async {
       await tester.pumpWidget(_buildApp());
       await _openDialog(tester);
-      expect(find.text('Copy Version Info'), findsOneWidget);
+      expect(findCruxButton('Copy Version Info'), findsOneWidget);
     });
 
     testWidgets('shows "Acknowledgments" button', (tester) async {
       await tester.pumpWidget(_buildApp());
       await _openDialog(tester);
-      expect(find.text('Acknowledgments'), findsOneWidget);
+      expect(findCruxButton('Acknowledgments'), findsOneWidget);
     });
 
     testWidgets('shows "Visit Website" button', (tester) async {
       await tester.pumpWidget(_buildApp());
       await _openDialog(tester);
-      expect(find.text('Visit Website'), findsOneWidget);
+      expect(findCruxButton('Visit Website'), findsOneWidget);
     });
 
     testWidgets('shows "Submit Issue…" button, as the Help menu words it', (
@@ -301,14 +299,14 @@ void main() {
     ) async {
       await tester.pumpWidget(_buildApp());
       await _openDialog(tester);
-      expect(find.text('Submit Issue…'), findsOneWidget);
+      expect(findCruxButton('Submit Issue…'), findsOneWidget);
       expect(find.text('Report Issue'), findsNothing);
     });
 
     testWidgets('shows "Check for Updates" button', (tester) async {
       await tester.pumpWidget(_buildApp());
       await _openDialog(tester);
-      expect(find.text('Check for Updates'), findsOneWidget);
+      expect(findCruxButton('Check for Updates'), findsOneWidget);
     });
 
     testWidgets('tapping "Check for Updates" invokes checkNow()', (
@@ -340,10 +338,7 @@ void main() {
       );
       await _openDialog(tester);
 
-      final button = find.ancestor(
-        of: find.text('Check for Updates'),
-        matching: find.byType(OutlinedButton),
-      );
+      final button = findCruxButton('Check for Updates');
       await tester.ensureVisible(button);
       await tester.pump();
       await tester.tap(button);
@@ -358,11 +353,8 @@ void main() {
       await tester.pumpWidget(_buildApp());
       await _openDialog(tester);
 
-      final button = tester.widget<OutlinedButton>(
-        find.ancestor(
-          of: find.text('Copy Version Info'),
-          matching: find.byType(OutlinedButton),
-        ),
+      final button = tester.widget<CruxButton>(
+        findCruxButton('Copy Version Info'),
       );
       expect(button.onPressed, isNotNull);
     });
@@ -399,10 +391,7 @@ void main() {
 
         // The action buttons sit below the fold in the default 800×600 test
         // viewport — scroll the button into view before tapping it.
-        final copyButton = find.ancestor(
-          of: find.text('Copy Version Info'),
-          matching: find.byType(OutlinedButton),
-        );
+        final copyButton = findCruxButton('Copy Version Info');
         await tester.ensureVisible(copyButton);
         await tester.pump();
         await tester.tap(copyButton);

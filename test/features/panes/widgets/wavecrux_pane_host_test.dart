@@ -325,10 +325,10 @@ void main() {
     );
 
     // Close-button tooltip carries the tab name (re-uses tabChipCloseTooltip).
-    final closeButton = tester.widget<IconButton>(
+    final closeButton = tester.widget<CruxIconButton>(
       find.ancestor(
         of: find.byIcon(Icons.close),
-        matching: find.byType(IconButton),
+        matching: find.byType(CruxIconButton),
       ),
     );
     expect(closeButton.tooltip, 'Close cpu.vcd');

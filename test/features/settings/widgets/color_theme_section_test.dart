@@ -3,6 +3,7 @@
 
 import 'dart:io';
 
+import 'package:crux_ide_layout/crux_ide_layout.dart' show CruxButton;
 import 'package:crux_material/crux_material.dart';
 import 'package:crux_policy/crux_policy.dart' show PolicySource;
 import 'package:crux_settings_ui/crux_settings_ui.dart'
@@ -298,7 +299,9 @@ void main() {
 
       final importButton = find.descendant(
         of: find.byType(ThemePackBrowser),
-        matching: find.byType(FilledButton),
+        matching: find.byWidgetPredicate(
+          (w) => w is CruxButton && w.icon == Icons.file_open,
+        ),
       );
       expect(importButton, findsOneWidget);
       await tester.tap(importButton, warnIfMissed: false);
@@ -328,7 +331,9 @@ void main() {
 
       final exportButton = find.descendant(
         of: find.byType(ThemePackBrowser),
-        matching: find.byType(OutlinedButton),
+        matching: find.byWidgetPredicate(
+          (w) => w is CruxButton && w.icon == Icons.save_alt,
+        ),
       );
       expect(exportButton, findsOneWidget);
       await tester.tap(exportButton, warnIfMissed: false);
@@ -362,7 +367,9 @@ void main() {
 
       final exportButton = find.descendant(
         of: find.byType(ThemePackBrowser),
-        matching: find.byType(OutlinedButton),
+        matching: find.byWidgetPredicate(
+          (w) => w is CruxButton && w.icon == Icons.save_alt,
+        ),
       );
       await tester.tap(exportButton, warnIfMissed: false);
       await tester.pump();

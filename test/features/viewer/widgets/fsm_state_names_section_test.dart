@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import 'package:crux_dock/crux_dock.dart';
+import 'package:crux_ide_layout/crux_ide_layout.dart'
+    show CruxButton, CruxButtonVariant;
 import 'package:crux_material/crux_material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -89,12 +91,16 @@ Finder get _fields => find.descendant(
 // The Apply bar is pinned to the Inspector's bottom edge, outside the section.
 Finder get _apply => find.descendant(
   of: find.byType(CruxInspectorApplyBar),
-  matching: find.byType(FilledButton),
+  matching: find.byWidgetPredicate(
+    (w) => w is CruxButton && w.variant == CruxButtonVariant.primary,
+  ),
 );
 
 Finder get _revert => find.descendant(
   of: find.byType(CruxInspectorApplyBar),
-  matching: find.byType(TextButton),
+  matching: find.byWidgetPredicate(
+    (w) => w is CruxButton && w.variant == CruxButtonVariant.normal,
+  ),
 );
 
 void main() {
@@ -128,7 +134,7 @@ void main() {
     final l10n = L10N.of(tester.element(find.byType(FsmStateNamesSection)));
     expect(find.text(l10n.inspectorFsmStateNamesSection), findsOneWidget);
     expect(find.text(l10n.fsmAnnotateStateLabel('2')), findsOneWidget);
-    expect(tester.widget<FilledButton>(_apply).onPressed, isNull);
+    expect(tester.widget<CruxButton>(_apply).onPressed, isNull);
 
     await tester.enterText(_fields.at(0), 'IDLE');
     await tester.enterText(_fields.at(2), ' DONE ');
@@ -147,7 +153,7 @@ void main() {
       (container.read(fsmProvider.notifier) as _ShowingFsm).refreshes,
       1,
     );
-    expect(tester.widget<FilledButton>(_apply).onPressed, isNull);
+    expect(tester.widget<CruxButton>(_apply).onPressed, isNull);
   });
 
   testWidgets('shows the names in use; Revert puts them back', (tester) async {
