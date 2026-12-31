@@ -191,7 +191,7 @@ Turned on with `suite.audit.path`, suite-wide. The full envelope, the format, ro
 
 | Kind | When | Payload |
 |---|---|---|
-| `session.saved` | After a session write succeeds: never before, because a line for a save that did not happen is the one an investigation would trust. | `file`, `trigger`: **`file` is the base name, never the directory** |
+| `session.saved` | After a session write succeeds: never before, because a line for a save that did not happen is the one an investigation would trust. | `file`, `trigger`: **`file` is the base name, never the directory**; `trigger` is `user` (**Save Session**), `autosave`, or from 2.1 `wcp` (a remote control client's `wavecrux.saveSession`) |
 | `decoder.activated` | A decoder is activated on a signal. | `decoder`, `userSupplied` |
 | `stage.widget.loaded` | A user-supplied Stage widget bundle loads. | `widget`, `userSupplied` |
 | `plugin.load.attempted` | Every candidate decoder plugin. | `plugin`, `sha256`, `refused` |
