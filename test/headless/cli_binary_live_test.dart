@@ -49,10 +49,13 @@ void main() {
     final list = await client.request('tools/list');
     final tools =
         (list['result']! as Map<String, Object?>)['tools']! as List<Object?>;
-    expect(
-      tools.map((t) => (t! as Map<String, Object?>)['name']),
-      <String>['info', 'search', 'values', 'transitions'],
-    );
+    expect(tools.map((t) => (t! as Map<String, Object?>)['name']), <String>[
+      'info',
+      'search',
+      'values',
+      'transitions',
+      'unknowns',
+    ]);
 
     final call = await client.request('tools/call', <String, Object?>{
       'name': 'info',
