@@ -452,6 +452,41 @@ class WellenFfi {
   late final _wellen_var_length = _wellen_var_lengthPtr
       .asFunction<int Function(ffi.Pointer<WellenHandle>, int)>();
 
+  /// Write the declared index range of variable `var_idx` to `out_msb` and
+  /// `out_lsb`: the left (most significant) and right index as declared, so
+  /// `[15:8]` gives 15 and 8 and an ascending `[0:7]` gives 0 and 7. Returns 1
+  /// when the reader knows the range, 0 when the declaration gives none
+  /// (nothing is written), and -1 on error.
+  int wellen_var_index(
+    ffi.Pointer<WellenHandle> handle,
+    int var_idx,
+    ffi.Pointer<ffi.Int64> out_msb,
+    ffi.Pointer<ffi.Int64> out_lsb,
+  ) {
+    return _wellen_var_index(handle, var_idx, out_msb, out_lsb);
+  }
+
+  late final _wellen_var_indexPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Int32 Function(
+            ffi.Pointer<WellenHandle>,
+            ffi.Uint64,
+            ffi.Pointer<ffi.Int64>,
+            ffi.Pointer<ffi.Int64>,
+          )
+        >
+      >('wellen_var_index');
+  late final _wellen_var_index = _wellen_var_indexPtr
+      .asFunction<
+        int Function(
+          ffi.Pointer<WellenHandle>,
+          int,
+          ffi.Pointer<ffi.Int64>,
+          ffi.Pointer<ffi.Int64>,
+        )
+      >();
+
   /// Return the signal reference (opaque u32) for variable `var_idx`.
   /// Pass this value to wellen_load_signal / wellen_value_at / wellen_signal_changes.
   /// Returns UINT32_MAX on error.

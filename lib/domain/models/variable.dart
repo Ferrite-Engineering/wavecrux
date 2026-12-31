@@ -4,6 +4,7 @@
 import 'package:meta/meta.dart';
 import 'package:wavecrux/domain/enums/var_direction.dart';
 import 'package:wavecrux/domain/enums/var_type.dart';
+import 'package:wavecrux/domain/models/var_index_range.dart';
 
 /// A variable (signal) in the design hierarchy.
 ///
@@ -20,6 +21,7 @@ class Variable {
     required this.signalRef,
     required this.scopePath,
     this.bitWidth,
+    this.indexRange,
   });
 
   /// Local (unqualified) signal name, e.g. `"clk"`.
@@ -41,6 +43,15 @@ class Variable {
 
   /// Bit-width of the variable, or `null` for real-valued / string signals.
   final int? bitWidth;
+
+  /// The index range the variable is declared with (`[15:8]`, `[0:7]`, the
+  /// `[3]` of a bit declared on its own), or `null` when the reader gives
+  /// none: the declaration has no range, or the reader keeps none.
+  ///
+  /// [name] never carries it: wellen takes the range off the declared name,
+  /// so a gate-level dump's `q [3]` and `q [1]` are both named `q` and only
+  /// this tells them apart.
+  final VarIndexRange? indexRange;
 
   // ── computed ───────────────────────────────────────────────────────────────
 
@@ -68,6 +79,8 @@ class Variable {
     String? scopePath,
     int? bitWidth,
     bool clearBitWidth = false,
+    VarIndexRange? indexRange,
+    bool clearIndexRange = false,
   }) => Variable(
     name: name ?? this.name,
     varType: varType ?? this.varType,
@@ -75,6 +88,7 @@ class Variable {
     signalRef: signalRef ?? this.signalRef,
     scopePath: scopePath ?? this.scopePath,
     bitWidth: clearBitWidth ? null : (bitWidth ?? this.bitWidth),
+    indexRange: clearIndexRange ? null : (indexRange ?? this.indexRange),
   );
 
   // ── equality ───────────────────────────────────────────────────────────────
@@ -89,7 +103,8 @@ class Variable {
           direction == other.direction &&
           signalRef == other.signalRef &&
           scopePath == other.scopePath &&
-          bitWidth == other.bitWidth;
+          bitWidth == other.bitWidth &&
+          indexRange == other.indexRange;
 
   /// Hash on the fields that uniquely identify a variable within a waveform.
   @override
@@ -97,5 +112,6 @@ class Variable {
 
   @override
   String toString() =>
-      'Variable(fullPath: $fullPath, varType: $varType, bitWidth: $bitWidth)';
+      'Variable(fullPath: $fullPath, varType: $varType, bitWidth: $bitWidth'
+      '${indexRange == null ? '' : ', indexRange: ${indexRange!.label}'})';
 }

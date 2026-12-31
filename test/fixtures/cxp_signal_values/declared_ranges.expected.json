@@ -1,0 +1,55 @@
+{
+  "_comment": "Hand-derived from declared_ranges.vcd by the rules of PROVENANCE.md (CXP 9.13.2 for selects, 9.14.1 for the encoding). Read by the FFI test (test/services/remote/cxp/cxp_signal_values_test.dart) and the web test (integration_test/web/web_declared_ranges_test.dart); never written from either reader's output.",
+  "index_ranges": {
+    "tb.dut.hi": [15, 8],
+    "tb.dut.asc": [0, 7],
+    "tb.dut.plain": null
+  },
+  "requests": [
+    {
+      "time": "0ns",
+      "root": "tb.dut",
+      "values": [
+        {"path": "top.hi", "state": "known", "value": "c5", "radix": "hex", "width": 8},
+        {"path": "top.hi[15]", "state": "known", "value": "1", "radix": "hex", "width": 1},
+        {"path": "top.hi[9]", "state": "known", "value": "0", "radix": "hex", "width": 1},
+        {"path": "top.hi[8]", "state": "known", "value": "1", "radix": "hex", "width": 1},
+        {"path": "top.hi[15:12]", "state": "known", "value": "c", "radix": "hex", "width": 4},
+        {"path": "top.hi[12:8]", "state": "known", "value": "05", "radix": "hex", "width": 5},
+        {"path": "top.hi[7]", "state": "unknown_path"},
+        {"path": "top.hi[3]", "state": "unknown_path"},
+        {"path": "top.hi[16]", "state": "unknown_path"},
+        {"path": "top.hi[11:4]", "state": "unknown_path"},
+        {"path": "top.asc", "state": "known", "value": "82", "radix": "hex", "width": 8},
+        {"path": "top.asc[0]", "state": "known", "value": "1", "radix": "hex", "width": 1},
+        {"path": "top.asc[6]", "state": "known", "value": "1", "radix": "hex", "width": 1},
+        {"path": "top.asc[7]", "state": "known", "value": "0", "radix": "hex", "width": 1},
+        {"path": "top.asc[0:3]", "state": "known", "value": "8", "radix": "hex", "width": 4},
+        {"path": "top.asc[4:7]", "state": "known", "value": "2", "radix": "hex", "width": 4},
+        {"path": "top.asc[7:4]", "state": "known", "value": "4", "radix": "hex", "width": 4},
+        {"path": "top.asc[8]", "state": "unknown_path"},
+        {"path": "top.plain", "state": "known", "value": "6", "radix": "hex", "width": 4},
+        {"path": "top.plain[0]", "state": "known", "value": "0", "radix": "hex", "width": 1},
+        {"path": "top.plain[1]", "state": "known", "value": "1", "radix": "hex", "width": 1},
+        {"path": "top.plain[3:1]", "state": "known", "value": "3", "radix": "hex", "width": 3},
+        {"path": "top.plain[4]", "state": "unknown_path"}
+      ]
+    },
+    {
+      "time": "10ns",
+      "root": "tb.dut",
+      "values": [
+        {"path": "top.hi", "state": "x", "value": "5x", "radix": "hex", "width": 8},
+        {"path": "top.hi[11]", "state": "x", "value": "x", "radix": "hex", "width": 1},
+        {"path": "top.hi[10:8]", "state": "known", "value": "3", "radix": "hex", "width": 3},
+        {"path": "top.hi[11:8]", "state": "x", "value": "x", "radix": "hex", "width": 4},
+        {"path": "top.asc[2]", "state": "z", "value": "z", "radix": "hex", "width": 1},
+        {"path": "top.asc[0:3]", "state": "x", "value": "x", "radix": "hex", "width": 4},
+        {"path": "top.asc[7]", "state": "known", "value": "1", "radix": "hex", "width": 1},
+        {"path": "top.plain[3]", "state": "known", "value": "1", "radix": "hex", "width": 1},
+        {"path": "top.plain[0]", "state": "known", "value": "1", "radix": "hex", "width": 1},
+        {"path": "top.plain[2:1]", "state": "known", "value": "0", "radix": "hex", "width": 2}
+      ]
+    }
+  ]
+}

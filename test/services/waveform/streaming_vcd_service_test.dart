@@ -71,6 +71,42 @@ void main() {
         expect(vars.map((v) => v.name), containsAll(['clk', 'data']));
       });
 
+      test('keeps the range a vector is declared with, and none for a '
+          'variable that declares none', () async {
+        final svc = _service();
+        addTearDown(svc.close);
+        // The ranges as the `$var` lines below write them.
+        await svc.startAndWaitForHeader(
+          _toStream(r'''
+$timescale 1 ns $end
+$scope module top $end
+$var wire 8 ! hi [15:8] $end
+$var wire 8 " asc [0:7] $end
+$var wire 1 # q [3] $end
+$var wire 4 $ plain $end
+$upscope $end
+$enddefinitions $end
+#0
+b0 !
+b0 "
+0#
+b0 $
+'''),
+        );
+        final ranges = {
+          for (final v in svc.rootScopes.first.variables)
+            v.name: v.indexRange == null
+                ? null
+                : (v.indexRange!.msb, v.indexRange!.lsb),
+        };
+        expect(ranges, <String, (int, int)?>{
+          'hi': (15, 8),
+          'asc': (0, 7),
+          'q': (3, 3),
+          'plain': null,
+        });
+      });
+
       test('reads timescale factor', () async {
         final svc = _service();
         addTearDown(svc.close);

@@ -27,6 +27,7 @@ import 'package:wavecrux/domain/models/scope.dart';
 import 'package:wavecrux/domain/models/signal_change.dart';
 import 'package:wavecrux/domain/models/signal_filter.dart';
 import 'package:wavecrux/domain/models/timescale.dart';
+import 'package:wavecrux/domain/models/var_index_range.dart';
 import 'package:wavecrux/domain/models/variable.dart';
 import 'package:wavecrux/native/bindings/wellen_ffi_bindings.dart';
 import 'package:wavecrux/native/wellen_ffi_library_io.dart';

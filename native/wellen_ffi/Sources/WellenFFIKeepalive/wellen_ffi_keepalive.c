@@ -83,6 +83,7 @@ extern void wellen_var_name(void);
 extern void wellen_var_type(void);
 extern void wellen_var_direction(void);
 extern void wellen_var_length(void);
+extern void wellen_var_index(void);
 extern void wellen_var_signal_ref(void);
 extern void wellen_load_signal(void);
 extern void wellen_load_signals(void);
@@ -129,6 +130,7 @@ static const void* const volatile _wellen_ffi_keepalive[] = {
     (const void*)&wellen_var_type,
     (const void*)&wellen_var_direction,
     (const void*)&wellen_var_length,
+    (const void*)&wellen_var_index,
     (const void*)&wellen_var_signal_ref,
     (const void*)&wellen_load_signal,
     (const void*)&wellen_load_signals,

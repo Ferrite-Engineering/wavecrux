@@ -693,6 +693,43 @@ pub extern "C" fn wellen_var_length(handle: *const WellenHandle, var_idx: u64) -
     })
 }
 
+/// Write the declared index range of a variable to `out_msb` and `out_lsb`:
+/// the left (most significant) and right index as declared, so `[15:8]`
+/// gives 15 and 8 and an ascending `[0:7]` gives 0 and 7. A bit declared on
+/// its own (`q [3]`) gives 3 and 3. Returns 1 when the reader knows the
+/// range, 0 when the declaration gives none (nothing is written), and -1 on
+/// error (a null pointer or an index out of range).
+#[unsafe(no_mangle)]
+pub extern "C" fn wellen_var_index(
+    handle: *const WellenHandle,
+    var_idx: u64,
+    out_msb: *mut i64,
+    out_lsb: *mut i64,
+) -> i32 {
+    if out_msb.is_null() || out_lsb.is_null() {
+        return -1;
+    }
+    ffi_guard!(handle, -1, {
+        let h = unsafe { &*handle };
+        if var_idx >= h.var_names.len() as u64 {
+            return -1;
+        }
+        match h.var_ref(var_idx) {
+            Some(vr) => match h.hier()[vr].index() {
+                Some(index) => {
+                    unsafe {
+                        *out_msb = index.msb();
+                        *out_lsb = index.lsb();
+                    }
+                    1
+                }
+                None => 0,
+            },
+            _ => -1,
+        }
+    })
+}
+
 /// Return the signal reference (opaque u32) used for loading / querying
 /// this variable's signal data. Returns `u32::MAX` on error.
 #[unsafe(no_mangle)]
@@ -1264,6 +1301,65 @@ mod tests {
 
         assert_eq!(wellen_var_length(h, child_vars[0]), 1);
         assert_eq!(wellen_var_length(h, child_vars[1]), 8);
+        wellen_close(h);
+    }
+
+    /// The declared range of each vector, as `declared_ranges.vcd` writes it
+    /// (`hi [15:8]`, `asc [0:7]`, and `plain` with no range): read from the
+    /// fixture's `$var` lines, not from this library.
+    #[test]
+    fn var_index_gives_the_declared_range() {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../test/fixtures/cxp_signal_values/declared_ranges.vcd"
+        );
+        let cpath = CString::new(path).unwrap();
+        let h = wellen_open(cpath.as_ptr());
+        assert!(!h.is_null());
+
+        let mut roots = [0u64; 4];
+        assert_eq!(wellen_root_scopes(h, roots.as_mut_ptr(), 4), 1);
+        let mut scopes = [0u64; 4];
+        assert_eq!(
+            wellen_scope_child_scopes(h, roots[0], scopes.as_mut_ptr(), 4),
+            1
+        );
+        let mut vars = [0u64; 8];
+        assert_eq!(
+            wellen_scope_child_vars(h, scopes[0], vars.as_mut_ptr(), 8),
+            3
+        );
+
+        let mut got = Vec::new();
+        for &v in &vars[..3] {
+            let name = unsafe { CStr::from_ptr(wellen_var_name(h, v)) }
+                .to_str()
+                .unwrap()
+                .to_string();
+            let (mut msb, mut lsb) = (i64::MIN, i64::MIN);
+            let known = wellen_var_index(h, v, &mut msb, &mut lsb);
+            got.push((name, known, msb, lsb));
+        }
+        assert_eq!(
+            got,
+            vec![
+                ("hi".to_string(), 1, 15, 8),
+                ("asc".to_string(), 1, 0, 7),
+                // No range declared: nothing is written.
+                ("plain".to_string(), 0, i64::MIN, i64::MIN),
+            ]
+        );
+
+        let (mut msb, mut lsb) = (0i64, 0i64);
+        assert_eq!(wellen_var_index(h, 999, &mut msb, &mut lsb), -1);
+        assert_eq!(
+            wellen_var_index(h, vars[0], std::ptr::null_mut(), &mut lsb),
+            -1
+        );
+        assert_eq!(
+            wellen_var_index(std::ptr::null(), vars[0], &mut msb, &mut lsb),
+            -1
+        );
         wellen_close(h);
     }
 

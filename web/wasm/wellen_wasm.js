@@ -331,6 +331,28 @@ export class WellenWasm {
         return ret;
     }
     /**
+     * Return the declared index range of the variable as `[msb, lsb]`: the
+     * left (most significant) and right index as declared, so `[15:8]`
+     * gives `[15, 8]` and an ascending `[0:7]` gives `[0, 7]`. Empty when
+     * the declaration gives no range or `var_idx` is out of range (the
+     * FFI's `wellen_var_index` returns 0 and -1 for those).
+     * @param {number} var_idx
+     * @returns {Float64Array}
+     */
+    varIndex(var_idx) {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            wasm.wellenwasm_varIndex(retptr, this.__wbg_ptr, var_idx);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            var v1 = getArrayF64FromWasm0(r0, r1).slice();
+            wasm.__wbindgen_export(r0, r1 * 8, 8);
+            return v1;
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+    /**
      * Return the bit-width of the variable (0 if unavailable / not a bit vec).
      * @param {number} var_idx
      * @returns {number}
@@ -404,6 +426,9 @@ if (Symbol.dispose) WellenWasm.prototype[Symbol.dispose] = WellenWasm.prototype.
 
 /**
  * The wellen_wasm ABI version. JS callers should reject mismatches.
+ *
+ * 2: `varIndex` added. A Dart build that reads each variable's declared
+ * range must not run against a module without it.
  * @returns {number}
  */
 export function abiVersion() {

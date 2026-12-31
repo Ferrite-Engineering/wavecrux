@@ -24,19 +24,26 @@ import 'package:wavecrux/services/signal_query/signal_search_service.dart';
 
 /// Every variable of a hierarchy, by full path and by signal reference.
 ///
-/// A signal argument may name either. The path wins: paths are unique per
-/// hierarchy row, whereas FST aliasing can map one signal reference onto many
-/// rows.
+/// A signal argument may name either. The path wins: FST aliasing can map
+/// one signal reference onto many rows. A path is not always one row,
+/// though: wellen takes the index off a bit declared on its own, so a
+/// gate-level dump's `q [3]` and `q [1]` are both `top.q`. Such a path is in
+/// [ambiguous], not [byPath], and names no variable: reading one of its
+/// holders for it would state another wire's value as its own.
 @immutable
 class WaveSignalIndex {
   /// Indexes every variable under [rootScopes].
   factory WaveSignalIndex(List<Scope> rootScopes) {
-    final byPath = <String, Variable>{};
+    final holders = <String, List<Variable>>{};
     final byRef = <String, Variable>{};
     void collect(List<Scope> scopes) {
       for (final scope in scopes) {
         for (final variable in scope.variables) {
-          byPath[variable.fullPath] = variable;
+          holders
+              .putIfAbsent(variable.fullPath, () => <Variable>[])
+              .add(
+                variable,
+              );
           byRef[variable.signalRef] = variable;
         }
         collect(scope.childScopes);
@@ -44,20 +51,60 @@ class WaveSignalIndex {
     }
 
     collect(rootScopes);
-    return WaveSignalIndex._(byPath, byRef);
+    final byPath = <String, Variable>{};
+    final ambiguous = <String, List<Variable>>{};
+    for (final MapEntry(key: path, value: list) in holders.entries) {
+      if (list.length == 1) {
+        byPath[path] = list.single;
+      } else {
+        ambiguous[path] = List<Variable>.unmodifiable(list);
+      }
+    }
+    return WaveSignalIndex._(byPath, byRef, ambiguous);
   }
 
-  const WaveSignalIndex._(this.byPath, this.byRef);
+  const WaveSignalIndex._(this.byPath, this.byRef, this.ambiguous);
 
-  /// Variables by [Variable.fullPath].
+  /// Variables by [Variable.fullPath], for every path exactly one variable
+  /// holds.
   final Map<String, Variable> byPath;
 
   /// Variables by [Variable.signalRef].
   final Map<String, Variable> byRef;
 
+  /// The paths more than one variable holds, each with its holders in
+  /// hierarchy order.
+  final Map<String, List<Variable>> ambiguous;
+
   /// The variable [signal] names, as a full path or a signal reference, or
-  /// null when it names none.
-  Variable? resolve(String signal) => resolveSignal(byPath, byRef, signal);
+  /// null when it names none or is a path more than one variable holds.
+  Variable? resolve(String signal) => ambiguous.containsKey(signal)
+      ? null
+      : resolveSignal(byPath, byRef, signal);
+
+  /// The `signal.not_found` message for [signal], which [resolve] found no
+  /// variable for, in [file]: that it is ambiguous when more than one
+  /// variable holds it, else that [file] has no such [noun].
+  String notFoundMessage(String signal, String file, {String noun = 'signal'}) {
+    final holders = ambiguous[signal];
+    if (holders == null) return 'no $noun `$signal` in `$file`';
+    final named = holders.map(
+      (v) =>
+          '`${v.fullPath}${v.indexRange?.label ?? ''}` '
+          '(signal reference `${v.signalRef}`)',
+    );
+    return 'the $noun `$signal` is ambiguous in `$file`: ${holders.length} '
+        'signals have that path, ${named.join(', ')}';
+  }
+
+  /// The fix for [notFoundMessage]: for an ambiguous [signal], to name one
+  /// of its holders by signal reference; else [otherwise].
+  String notFoundFix(String signal, {required String otherwise}) {
+    final holders = ambiguous[signal];
+    if (holders == null) return otherwise;
+    return 'name one of them by its signal reference, such as '
+        '`${holders.first.signalRef}`';
+  }
 }
 
 /// The variable [signal] names in either map, the path-keyed one first.

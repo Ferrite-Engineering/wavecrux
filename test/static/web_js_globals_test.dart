@@ -121,4 +121,47 @@ void main() {
       expect(loader, contains(RegExp('\\b$member\\b')));
     }
   });
+
+  test('every method the web provider calls on a WellenWasm handle is one '
+      'the committed wasm-bindgen glue defines', () {
+    // A method the Rust crate gained but the committed artefact lacks (not
+    // rebuilt with tool/build_web_wasm.dart) fails only in a browser, on
+    // the first file opened.
+    final provider = File(
+      'lib/services/waveform/wellen_wasm_provider_web.dart',
+    ).readAsStringSync();
+    final handle = RegExp(
+      r'extension type _WellenHandle\._\(JSObject _\) implements JSObject \{'
+      r'([^}]*)\}',
+    ).firstMatch(provider);
+    expect(handle, isNotNull, reason: 'the _WellenHandle binding moved');
+    final bound = {
+      for (final m in RegExp(
+        r'external [\w<>?]+ (\w+)\(',
+      ).allMatches(handle!.group(1)!))
+        m.group(1)!,
+    };
+    expect(bound, containsAll(<String>['varName', 'varIndex', 'valueAt']));
+
+    final glue = File('web/wasm/wellen_wasm.js').readAsStringSync();
+    final start = glue.indexOf('export class WellenWasm {');
+    expect(start, isNonNegative);
+    final defined = {
+      for (final m in RegExp(
+        r'^    (\w+)\([^)]*\) \{$',
+        multiLine: true,
+      ).allMatches(glue.substring(start)))
+        m.group(1)!,
+    };
+    for (final name in bound) {
+      expect(
+        defined,
+        contains(name),
+        reason:
+            'wellen_wasm_provider_web.dart calls $name, which the '
+            'committed web/wasm/wellen_wasm.js does not define; rebuild '
+            'with tool/build_web_wasm.dart',
+      );
+    }
+  });
 }

@@ -1,0 +1,25 @@
+$date
+  2026-12-31
+$end
+$version
+  Written by hand for the CXP signal-value tests
+$end
+$timescale 1ns $end
+$scope module tb $end
+$scope module dut $end
+$var wire 8 ! hi [15:8] $end
+$var wire 8 " asc [0:7] $end
+$var wire 4 # plain $end
+$upscope $end
+$upscope $end
+$enddefinitions $end
+#0
+$dumpvars
+b11000101 !
+b10000010 "
+b0110 #
+$end
+#10
+b0101x011 !
+b01z00001 "
+b1001 #

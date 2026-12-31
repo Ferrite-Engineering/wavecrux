@@ -225,6 +225,13 @@ int32_t wellen_var_direction(const WellenHandle* handle, uint64_t var_idx);
 /// Return the bit width of variable `var_idx` (0 if not a bit-vector or unavailable).
 uint32_t wellen_var_length(const WellenHandle* handle, uint64_t var_idx);
 
+/// Write the declared index range of variable `var_idx` to `out_msb` and
+/// `out_lsb`: the left (most significant) and right index as declared, so
+/// `[15:8]` gives 15 and 8 and an ascending `[0:7]` gives 0 and 7. Returns 1
+/// when the reader knows the range, 0 when the declaration gives none
+/// (nothing is written), and -1 on error.
+int32_t wellen_var_index(const WellenHandle* handle, uint64_t var_idx, int64_t* out_msb, int64_t* out_lsb);
+
 /// Return the signal reference (opaque u32) for variable `var_idx`.
 /// Pass this value to wellen_load_signal / wellen_value_at / wellen_signal_changes.
 /// Returns UINT32_MAX on error.

@@ -271,7 +271,11 @@ says what went wrong and `fix`, when present, what to do. The tool result's
 
 **Warnings qualify an answer.** A signal name that is not in the file is a
 `signal.not_found` warning, and the other signals are still answered. Do not
-treat a missing signal as a value.
+treat a missing signal as a value. A path more than one signal holds (a dump
+that declares each bit of a register on its own, `q [3]` and `q [1]`, names
+both `q`) is the same warning, saying the path is ambiguous and naming each
+signal's declared index and signal reference; ask again with the signal
+reference of the one you mean.
 
 **Truncated lists say so.** Each list that can grow carries `returned`,
 `truncated` and a way on: `transitions` gives `next_from` per signal and

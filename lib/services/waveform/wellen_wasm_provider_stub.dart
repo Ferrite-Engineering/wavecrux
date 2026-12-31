@@ -120,7 +120,7 @@ class WellenWasmProvider implements WaveformDataSource {
   /// ABI version the wrapper was built against. Mirrors the web constant so
   /// tests referencing it analyze cleanly off the web.
   @visibleForTesting
-  static const int expectedAbiVersion = 1;
+  static const int expectedAbiVersion = 2;
 
   /// Force-resets the static init state. No-op on the stub — there is no
   /// module to reload. Mirrors the web helper so the WASM-load-failure web

@@ -145,6 +145,20 @@ const _legacyEntries = <(String, String, String, String)>[
   ),
 ];
 
+/// Traces whose companion is a hand-derived gold for one question rather
+/// than the cross-bridge sweep's per-signal probes, embedded as a third list
+/// so the sweep over [_entries] never reads them: declared index ranges and
+/// the CXP bit and part selects read against them
+/// (`web_declared_ranges_test.dart`, the same gold the FFI test reads).
+const _rangeEntries = <(String, String, String, String)>[
+  (
+    'declared_ranges',
+    'test/fixtures/cxp_signal_values/declared_ranges.vcd',
+    'test/fixtures/cxp_signal_values/declared_ranges.expected.json',
+    'VCD',
+  ),
+];
+
 const _output = 'integration_test/web/web_fixture_bundle.g.dart';
 
 void main() {
@@ -215,12 +229,21 @@ void main() {
     ..writeln('/// companions are the source VCD ground truth.')
     ..writeln('const List<WebFixture> kWebLegacyFixtures = [');
   _writeEntries(buf, _legacyEntries);
+  buf
+    ..writeln('];')
+    ..writeln()
+    ..writeln(
+      '/// Declared index ranges, with a hand-derived gold for the CXP',
+    )
+    ..writeln('/// selects read against them.')
+    ..writeln('const List<WebFixture> kWebRangeFixtures = [');
+  _writeEntries(buf, _rangeEntries);
   buf.writeln('];');
 
   File(_output).writeAsStringSync(buf.toString());
   stdout.writeln(
     'Wrote $_output (${_entries.length} fixtures, '
-    '${_legacyEntries.length} legacy).',
+    '${_legacyEntries.length} legacy, ${_rangeEntries.length} ranges).',
   );
 }
 

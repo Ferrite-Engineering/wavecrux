@@ -30,6 +30,7 @@ import 'package:wavecrux/domain/models/scope.dart';
 import 'package:wavecrux/domain/models/signal_change.dart';
 import 'package:wavecrux/domain/models/signal_filter.dart';
 import 'package:wavecrux/domain/models/timescale.dart';
+import 'package:wavecrux/domain/models/var_index_range.dart';
 import 'package:wavecrux/domain/models/variable.dart';
 import 'package:wavecrux/services/waveform/array_element_names.dart';
 import 'package:wavecrux/services/waveform/compact_changes.dart';
@@ -103,6 +104,9 @@ extension type _WellenHandle._(JSObject _) implements JSObject {
   external int varType(int varIdx);
   external int varDirection(int varIdx);
   external int varLength(int varIdx);
+
+  /// `[msb, lsb]` as declared, or empty when the declaration gives no range.
+  external JSFloat64Array varIndex(int varIdx);
   external int varSignalRef(int varIdx);
   external double loadSignal(int signalRef);
   external void unloadSignal(int signalRef);
@@ -150,7 +154,7 @@ class WellenWasmProvider implements WaveformDataSource, CompactChangesSource {
   /// ABI version we built against. Bumping in the Rust crate must accompany a
   /// bump here; the assertion in [openBytes] catches mismatches loudly.
   @visibleForTesting
-  static const int expectedAbiVersion = 1;
+  static const int expectedAbiVersion = 2;
 
   static Future<void>? _initFuture;
   static Object? _loadError;
@@ -526,6 +530,7 @@ class WellenWasmProvider implements WaveformDataSource, CompactChangesSource {
     final typeInt = h.varType(idx);
     final dirInt = h.varDirection(idx);
     final length = h.varLength(idx);
+    final index = h.varIndex(idx).toDart;
     final signalRef = h.varSignalRef(idx);
     return Variable(
       name: displayName,
@@ -534,6 +539,7 @@ class WellenWasmProvider implements WaveformDataSource, CompactChangesSource {
       signalRef: signalRef.toString(),
       scopePath: scopePath,
       bitWidth: length > 0 ? length : null,
+      indexRange: varIndexRangeFromWasm(index),
     );
   }
 

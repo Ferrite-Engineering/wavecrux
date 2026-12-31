@@ -446,6 +446,22 @@ impl WellenWasm {
         }
     }
 
+    /// Return the declared index range of the variable as `[msb, lsb]`: the
+    /// left (most significant) and right index as declared, so `[15:8]`
+    /// gives `[15, 8]` and an ascending `[0:7]` gives `[0, 7]`. Empty when
+    /// the declaration gives no range or `var_idx` is out of range (the
+    /// FFI's `wellen_var_index` returns 0 and -1 for those).
+    #[wasm_bindgen(js_name = varIndex)]
+    pub fn var_index(&self, var_idx: u32) -> Vec<f64> {
+        if var_idx as usize >= self.var_names.len() {
+            return Vec::new();
+        }
+        match VarRef::from_index(var_idx as usize).and_then(|vr| hier(self)[vr].index()) {
+            Some(index) => vec![index.msb() as f64, index.lsb() as f64],
+            None => Vec::new(),
+        }
+    }
+
     /// Return the signal-ref (opaque u32) used for load_signal and value queries.
     /// Returns u32::MAX on error.
     #[wasm_bindgen(js_name = varSignalRef)]
@@ -673,9 +689,12 @@ impl WellenWasm {
 // breaking change in the JS shape.
 
 /// The wellen_wasm ABI version. JS callers should reject mismatches.
+///
+/// 2: `varIndex` added. A Dart build that reads each variable's declared
+/// range must not run against a module without it.
 #[wasm_bindgen(js_name = abiVersion)]
 pub fn abi_version() -> u32 {
-    1
+    2
 }
 
 // ── tests ─────────────────────────────────────────────────────────────────────
@@ -749,6 +768,38 @@ mod tests {
     fn abi_version_constant() {
         // The Dart-side expectedAbiVersion must match this — bumping one
         // without bumping the other is a code-review-blocking error.
-        assert_eq!(abi_version(), 1);
+        assert_eq!(abi_version(), 2);
+    }
+
+    const RANGES_VCD: &[u8] =
+        include_bytes!("../../../test/fixtures/cxp_signal_values/declared_ranges.vcd");
+
+    /// The declared range of each vector, as `declared_ranges.vcd` writes it
+    /// (`hi [15:8]`, `asc [0:7]`, and `plain` with no range): read from the
+    /// fixture's `$var` lines, not from this crate.
+    #[test]
+    fn var_index_gives_the_declared_range() {
+        let w = match WellenWasm::new("declared_ranges.vcd", RANGES_VCD) {
+            Ok(w) => w,
+            Err(_) => panic!("the fixture did not open"),
+        };
+        let roots = w.root_scopes();
+        assert_eq!(roots.len(), 1);
+        let scopes = w.scope_child_scopes(roots[0]);
+        assert_eq!(scopes.len(), 1);
+        let vars = w.scope_child_vars(scopes[0]);
+        let got: Vec<(String, Vec<f64>)> = vars
+            .iter()
+            .map(|&v| (w.var_name(v), w.var_index(v)))
+            .collect();
+        assert_eq!(
+            got,
+            vec![
+                ("hi".to_string(), vec![15.0, 8.0]),
+                ("asc".to_string(), vec![0.0, 7.0]),
+                ("plain".to_string(), Vec::new()),
+            ]
+        );
+        assert!(w.var_index(999).is_empty());
     }
 }
