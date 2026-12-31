@@ -318,12 +318,7 @@ dependencies:
   markdown: ^7.3.1  # element types for the Annotations panel's link builder
   meta: ^1.18.0  # pinned to 1.18.0 by flutter_test (1.18.2 latest blocked by SDK)
   package_info_plus: ^10.1.0
-  # Held below 1.6.0: its resizer hit-testing (PaneFlex, a wider default hit
-  # area) takes a right-click near the Values dock's edge, so the row's
-  # context menu never opens
-  # (test/features/viewer/widgets/context_menu_opens_at_click_test.dart).
-  # Lift the cap once that test passes on the new version.
-  panes: '>=1.3.0 <1.6.0'
+  panes: ^1.3.0
   path: ^1.9.0
   path_provider: ^2.1.0
   # Stage widget animation runtime — Rive is the sole supported animation
