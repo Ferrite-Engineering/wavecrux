@@ -3318,7 +3318,12 @@ socket on Linux, loopback TCP with a per-user token on Windows) and exits, and
 the running window comes to the front. With no WaveCrux running, the launch
 becomes the running instance and opens the link itself. If the running
 instance does not take the link within three seconds the new process opens it
-in a second window, so a link is never lost. A launch with no link never waits.
+in a second window, so a link is never lost. From 2.1 files take the same
+route: a launch whose arguments are all files of the kinds File > Open offers
+hands them to the running WaveCrux, which opens each in a new tab (or focuses
+the tab that has it) and comes to the front, and a launch with no arguments
+brings the running window to the front. A launch with an option (`--reset`,
+`--no-restore`, `--session`, ...) still starts its own window.
 The scheme is registered by the macOS bundle itself, by the Windows installer
 and MSI, by the Linux `.deb` and `.rpm` packages, and, from 1.2, by the
 AppImage, which installs a hidden URL-handler `.desktop` entry beside its file
@@ -3404,12 +3409,28 @@ register it.
      to a running WaveCrux; both open in the one window. Quit WaveCrux and
      send a link: one window starts and opens it, and a link sent after that
      goes to it.
+   - **Windows and Linux, files (2.1).** Start WaveCrux, then from a terminal
+     in the `linktest` folder run `wavecrux_pro.exe scalar_basics.vcd` on
+     Windows (`wavecrux_pro scalar_basics.vcd` on Linux; the free build's
+     binary is `wavecrux`), then the same with a saved `.wavecrux` session:
+     one window, one new tab each, the window comes to the front and no
+     workspace tab is restored a second time. Run the first command again:
+     no new tab, the `scalar_basics.vcd` tab comes to the front.
+     Double-click a `.vcd`, `.fst` or `.ghw` in Explorer or the file manager:
+     the same. With the window minimised or behind another, run the binary
+     with no arguments: the running window comes to the front and nothing
+     else starts. Run it with `--no-restore`: a second window starts, as
+     before. Use installed release builds: a debug or profile build hands
+     over links only.
    - These per-OS link checks are **MANUAL** and are Martin's, at a Windows
      machine and a Linux machine (the hand-off crosses real processes and the
      desktop's URL handler, which an automated test does not exercise). The
      automated coverage is the hand-off and bootstrap tests
-     (`test/services/platform/single_instance_handoff_test.dart`) and the
-     package's own multi-process tests.
+     (`test/services/platform/single_instance_handoff_test.dart`,
+     `test/services/platform/file_handoff_test.dart`), the viewer's open of
+     handed-over files
+     (`test/features/viewer/screens/viewer_screen_handed_over_files_test.dart`)
+     and the package's own multi-process tests.
 
 #### 8.9.4 Diagnostics-assisted verification
 

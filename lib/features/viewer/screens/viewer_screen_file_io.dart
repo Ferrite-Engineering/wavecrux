@@ -254,26 +254,10 @@ extension _ViewerScreenFileIo on _ViewerScreenState {
     try {
       result = await ref.read(openFilePickerProvider)(
         type: FileType.custom,
-        // .wavecrux session files are accepted alongside waveform
-        // formats — the post-pick dispatch below routes them to the
-        // session loader instead of the waveform loader. Without
-        // this users couldn't pick a previously-saved session file
-        // from File→Open.
-        allowedExtensions: const [
-          'vcd',
-          'fst',
-          'ghw',
-          'fsdb',
-          'lxt',
-          'lxt2',
-          'wavecrux',
-          // A share bundle arrives from someone else, so File▸Open is the
-          // path most recipients will actually take to it — the file
-          // association only helps once they know what the icon is.
-          'wavecruxpack',
-          // A design manifest opens the waveform it names.
-          kCruxProjectExtension,
-        ],
+        // Sessions, packs and manifests are offered alongside the waveform
+        // formats; the post-pick dispatch below routes each to its loader.
+        // A second launch on Windows and Linux hands over the same kinds.
+        allowedExtensions: kOpenFileExtensions,
       );
     } finally {
       inFlight.end();
@@ -363,16 +347,51 @@ extension _ViewerScreenFileIo on _ViewerScreenState {
     }
   }
 
-  /// Makes this screen the destination of files dropped on the desktop
-  /// window (see [DesktopFileDropRouter]); returns the call that undoes it.
-  void Function() _attachFileDrop() => ref
-      .read(desktopFileDropRouterProvider)
-      .attach(
-        DesktopFileDropHandler(
-          canAccept: _canAcceptFileDrop,
-          onDrop: _openDroppedPaths,
-        ),
-      );
+  /// Makes this screen the destination of files dropped on the window
+  /// ([DesktopFileDropRouter]) and of files later launches hand over
+  /// ([HandedOverFiles], a batch at a time); returns what undoes both.
+  void Function() _attachFileArrivals() {
+    final detachDrop = ref
+        .read(desktopFileDropRouterProvider)
+        .attach(
+          DesktopFileDropHandler(
+            canAccept: _canAcceptFileDrop,
+            onDrop: _openDroppedPaths,
+          ),
+        );
+    var queue = Future<void>.value();
+    final handedOver = HandedOverFiles.batches.listen((paths) {
+      queue = queue
+          .then((_) => _openHandedOverPaths(paths))
+          .onError<Object>((_, _) {});
+    });
+    return () {
+      detachDrop();
+      unawaited(handedOver.cancel());
+    };
+  }
+
+  /// Opens files a later launch handed over (Windows and Linux) once the
+  /// cold-start restore has settled, as File > Open does: a session or share
+  /// bundle through [_openChosenPath], a waveform or manifest through
+  /// [_openOrFocusFile] (a tab that has it comes forward; a new tab is offered
+  /// the organization's template). A bad file shows its error as File > Open.
+  Future<void> _openHandedOverPaths(List<String> paths) async {
+    await ref.read(startupReconcileProvider).future;
+    if (!mounted) return;
+    await openHandedOverFiles<TabId>(
+      paths,
+      openSavedView: (path) async {
+        if (mounted) await _openChosenPath(path);
+        return mounted ? _activeTabId : null;
+      },
+      openWaveform: (path) async =>
+          mounted ? await _openOrFocusFile(path) : null,
+      activate: (id) {
+        if (mounted) ref.read(activeTabIdProvider.notifier).activate(id);
+      },
+    );
+  }
 
   /// Whether a window drop may land now: the viewer is the current route, no
   /// native file dialog is up, and no modal gate (the licence agreement, the

@@ -14,6 +14,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:wavecrux/app.dart';
 import 'package:wavecrux/core/platform/linux_desktop_identity.dart';
 import 'package:wavecrux/services/links/wavecrux_link.dart';
+import 'package:wavecrux/services/platform/file_handoff.dart';
 import 'package:wavecrux/services/platform/incoming_link_service.dart';
 import 'package:wavecrux/services/platform/single_instance_handoff.dart';
 
@@ -29,6 +30,46 @@ SingleInstance _instance(String directory) => SingleInstance(
       ? SingleInstanceTransport.loopbackTcp
       : SingleInstanceTransport.unixSocket,
 );
+
+/// The claim as `bootstrap` makes it: links, files of the kinds File > Open
+/// offers, and, given [files], files of those kinds only.
+SingleInstance _appInstance(String directory, {List<String>? files}) =>
+    SingleInstance(
+      appId: 'wc.test',
+      policy: waveCruxSingleInstancePolicy(),
+      filePolicy: files == null
+          ? waveCruxSingleInstanceFilePolicy()
+          : SingleInstanceFilePolicy(extensions: files),
+      directory: directory,
+      transport: Platform.isWindows
+          ? SingleInstanceTransport.loopbackTcp
+          : SingleInstanceTransport.unixSocket,
+    );
+
+/// A running instance that takes everything a launch hands over, and what it
+/// has been handed so far.
+Future<(SingleInstancePrimary, List<SingleInstanceDelivery>)> _running(
+  String dir, {
+  List<String>? files,
+}) async {
+  final claim = await _appInstance(
+    dir,
+    files: files,
+  ).claim(activateIfRunning: true);
+  final primary = claim as SingleInstancePrimary;
+  addTearDown(primary.close);
+  final received = <SingleInstanceDelivery>[];
+  final sub = primary.deliveries.listen(received.add);
+  addTearDown(sub.cancel);
+  return (primary, received);
+}
+
+/// Waits until [received] holds something, or a few seconds pass.
+Future<void> _arrival(List<Object?> received) async {
+  for (var i = 0; i < 100 && received.isEmpty; i++) {
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+  }
+}
 
 void main() {
   late Directory tmp;
@@ -279,5 +320,304 @@ void main() {
 
     expect(calls, contains('listen'));
     expect(seen, isEmpty);
+  });
+
+  group('what a launch hands to the running instance', () {
+    late String work;
+
+    setUp(() {
+      work = '${tmp.path}${Platform.pathSeparator}work';
+      Directory(work).createSync();
+    });
+
+    String file(String name) {
+      final path = '$work${Platform.pathSeparator}$name';
+      File(path).writeAsStringSync('x');
+      return path;
+    }
+
+    Future<SingleInstanceClaim?> launch(
+      List<String> args, {
+      List<String> links = const [],
+    }) => claimSingleInstance(
+      desktopApp: kWaveCruxLinuxDesktopApp,
+      launchLinks: links,
+      launchArgs: args,
+      workingDirectory: work,
+      singleInstance: _appInstance(dir),
+    );
+
+    test('files on the command line are handed over as files, a relative '
+        "one made absolute against the launch's working directory", () async {
+      final (_, received) = await _running(dir);
+      final a = file('a.vcd');
+      final b = file('b.wavecrux');
+
+      final claim = await launch(['a.vcd', b]);
+
+      expect(claim, isA<SingleInstanceDelivered>());
+      await _arrival(received);
+      expect(received, [
+        SingleInstanceFiles([a, b]),
+      ]);
+    });
+
+    test('a launch with nothing on its command line asks the running '
+        'instance to come forward', () async {
+      final (_, received) = await _running(dir);
+
+      final claim = await launch(const []);
+
+      expect(claim, isA<SingleInstanceDelivered>());
+      await _arrival(received);
+      expect(received, [const SingleInstanceActivate()]);
+    });
+
+    test('a link is handed over as a link', () async {
+      final (_, received) = await _running(dir);
+
+      final claim = await launch(const [], links: const [_link]);
+
+      expect(claim, isA<SingleInstanceDelivered>());
+      await _arrival(received);
+      expect(received, [const SingleInstanceLink(_link)]);
+    });
+
+    test('two links are neither handed over nor swallowed as a request to '
+        'come forward: the launch reports them itself', () async {
+      final (_, received) = await _running(dir);
+
+      final claim = await launch(const [], links: const [_link, _link]);
+
+      expect(claim, isA<SingleInstanceStandalone>());
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(received, isEmpty);
+    });
+
+    for (final args in [
+      ['--no-restore'],
+      ['--reset'],
+      ['a.vcd', '--reset'],
+      ['--session', 'b.wavecrux'],
+      ['--wcp-port', '0'],
+      ['--', 'a.vcd'],
+    ]) {
+      test('a command line with an option, $args, runs as its own instance, '
+          'as it always has', () async {
+        final (_, received) = await _running(dir);
+        file('a.vcd');
+        file('b.wavecrux');
+
+        final claim = await launch(args);
+
+        expect(claim, isA<SingleInstanceStandalone>());
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        expect(received, isEmpty, reason: 'not files, and not come forward');
+      });
+    }
+
+    test('a file of a kind File > Open does not offer runs as its own '
+        'instance, which opens it and says what is wrong', () async {
+      final (_, received) = await _running(dir);
+      file('team.wavecrux-workspace');
+
+      final claim = await launch(['team.wavecrux-workspace']);
+
+      expect(claim, isA<SingleInstanceStandalone>());
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(received, isEmpty);
+    });
+
+    test('a file that is not there runs as its own instance, which reports '
+        'it', () async {
+      final (_, received) = await _running(dir);
+
+      final claim = await launch(['missing.vcd']);
+
+      expect(claim, isA<SingleInstanceStandalone>());
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(received, isEmpty);
+    });
+
+    test('a file the running instance refuses is opened by the launch '
+        'itself', () async {
+      // A running instance that takes FST only, as an older or narrower one
+      // would: its answer decides, and the launch carries on with the file.
+      final (_, received) = await _running(dir, files: const ['fst']);
+      file('a.vcd');
+
+      final claim = await launch(['a.vcd']);
+
+      expect(claim, isA<SingleInstanceStandalone>());
+      expect(
+        (claim! as SingleInstanceStandalone).reason,
+        SingleInstanceStandaloneReason.refused,
+      );
+      expect(received, isEmpty);
+    });
+
+    test('a launch with files that finds no running instance becomes it, and '
+        'takes requests to come forward', () async {
+      file('a.vcd');
+      final claim = await launch(['a.vcd']);
+      expect(claim, isA<SingleInstancePrimary>());
+      final primary = claim! as SingleInstancePrimary;
+      addTearDown(primary.close);
+      final received = <SingleInstanceDelivery>[];
+      final sub = primary.deliveries.listen(received.add);
+      addTearDown(sub.cancel);
+
+      expect(await launch(const []), isA<SingleInstanceDelivered>());
+      await _arrival(received);
+      expect(received, [const SingleInstanceActivate()]);
+    });
+
+    test('bootstrap ends a launch whose files were handed over', () async {
+      final (_, received) = await _running(dir);
+      final a = file('a.vcd');
+
+      final ended = await bootstrap(
+        args: [a],
+        singleInstance: _appInstance(dir),
+      );
+
+      expect(
+        ended,
+        isTrue,
+        reason: 'runWaveCrux exits on true, before a window',
+      );
+      await _arrival(received);
+      expect(received, [
+        SingleInstanceFiles([a]),
+      ]);
+    });
+
+    // The decision alone, case by case: the expected answers are the rules
+    // in waveCruxHandOver's documentation and issue #118's Direction, not the
+    // code's output.
+    group('waveCruxHandOver', () {
+      WaveCruxHandOver decide(
+        List<String> args, {
+        List<String> links = const [],
+        bool withPolicy = true,
+      }) => waveCruxHandOver(
+        launchLinks: links,
+        launchArgs: args,
+        workingDirectory: work,
+        filePolicy: withPolicy ? waveCruxSingleInstanceFilePolicy() : null,
+      );
+
+      void expectNothing(WaveCruxHandOver h) {
+        expect(h.link, isNull);
+        expect(h.files, isNull);
+        expect(h.activateIfRunning, isFalse);
+      }
+
+      test('one link: the link, and the running instance comes forward', () {
+        final h = decide(const [], links: const [_link]);
+        expect(h.link, _link);
+        expect(h.files, isNull);
+        expect(h.activateIfRunning, isTrue);
+      });
+
+      test('two links: nothing', () {
+        expectNothing(decide(const [], links: const [_link, _link]));
+      });
+
+      test('no arguments: come forward, nothing else', () {
+        final h = decide(const []);
+        expect(h.link, isNull);
+        expect(h.files, isNull);
+        expect(h.activateIfRunning, isTrue);
+      });
+
+      test('files: each made absolute, in order', () {
+        final a = file('a.vcd');
+        final b = file('b.fst');
+        final h = decide(['a.vcd', b]);
+        expect(h.link, isNull);
+        expect(h.files, [a, b]);
+        expect(h.activateIfRunning, isTrue);
+      });
+
+      test('an option anywhere: nothing', () {
+        file('a.vcd');
+        expectNothing(decide(['a.vcd', '--no-restore']));
+        expectNothing(decide(['--no-restore', 'a.vcd']));
+        expectNothing(decide(['-x']));
+      });
+
+      test('an argument that reads as an option is one, even when a file of '
+          'that name exists: the command line ignores it, so the running '
+          'instance must not open it', () {
+        file('--odd.vcd');
+        expectNothing(decide(['--odd.vcd']));
+      });
+
+      test('an empty argument: nothing', () {
+        file('a.vcd');
+        expectNothing(decide(['a.vcd', '']));
+      });
+
+      test('a file of another kind, or one not there: nothing', () {
+        file('a.vcd');
+        file('notes.txt');
+        expectNothing(decide(['a.vcd', 'notes.txt']));
+        expectNothing(decide(['a.vcd', 'gone.vcd']));
+      });
+
+      test('no file policy: nothing', () {
+        file('a.vcd');
+        expectNothing(decide(['a.vcd'], withPolicy: false));
+      });
+
+      test('links only (a debug build): the link and nothing else, and no '
+          'coming forward either way', () {
+        WaveCruxHandOver linksOnly(List<String> args, [List<String>? l]) =>
+            waveCruxHandOver(
+              launchLinks: l ?? const [],
+              launchArgs: args,
+              workingDirectory: work,
+              filePolicy: waveCruxSingleInstanceFilePolicy(),
+              linksOnly: true,
+            );
+        file('a.vcd');
+        final link = linksOnly(const [], const [_link]);
+        expect(link.link, _link);
+        expect(link.activateIfRunning, isFalse);
+        expectNothing(linksOnly(const []));
+        expectNothing(linksOnly(const ['a.vcd']));
+      });
+    });
+
+    test('bootstrap hands the claim its command line, and the running '
+        'instance passes links to the link inbox and files to the viewer', () {
+      final app = File('lib/app.dart').readAsStringSync();
+      expect(app, contains('launchArgs: argv,'));
+      expect(
+        app,
+        contains('linksOnly: !kReleaseMode && singleInstance == null,'),
+        reason: 'a development build must not vanish into an installed one',
+      );
+      expect(app, contains('ForwardedDeliveries('));
+      expect(app, contains('IncomingLinkService.attachForwardedLinks('));
+      expect(app, contains('HandedOverFiles.attach(forwarded.files)'));
+      final io = File(
+        'lib/features/viewer/screens/viewer_screen_file_io.dart',
+      ).readAsStringSync();
+      expect(io, contains('HandedOverFiles.batches.listen('));
+      expect(io, contains('mounted ? await _openOrFocusFile(path) : null'));
+    });
+
+    test('the running instance takes the kinds File > Open offers', () {
+      expect(
+        waveCruxSingleInstanceFilePolicy().extensions,
+        kOpenFileExtensions.toSet(),
+      );
+      final io = File(
+        'lib/features/viewer/screens/viewer_screen_file_io.dart',
+      ).readAsStringSync();
+      expect(io, contains('allowedExtensions: kOpenFileExtensions'));
+    });
   });
 }

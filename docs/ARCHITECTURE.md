@@ -140,6 +140,37 @@ quit paths call `quitWaveCrux`, which awaits `saveWindowGeometryBeforeQuit`
 first. macOS keeps the
 runner's frame autosave; web and mobile have no window to restore.
 
+**One running instance.** Windows and Linux open a link or a file by
+starting a new process with it as an argument; macOS delivers both to the
+running app. So on Windows and Linux `bootstrap()` claims the single
+running instance through `crux_single_instance` (crux-shared, protocol 2)
+before any window is shown: `claimSingleInstance` in
+`lib/services/platform/single_instance_handoff.dart`, whose
+`waveCruxHandOver` decides from the command line. One `wavecrux://` link is
+handed over as a link (a link carries nothing else: `WaveCruxLaunchArgs`
+drops every other argument with it); arguments that are all files of the
+kinds File > Open offers (`kOpenFileExtensions` in
+`lib/services/platform/file_handoff.dart`, the picker's own list), made
+absolute against the launch's working directory, are handed over as files; a
+launch with no arguments asks the running instance to come forward. Anything
+else (an option, two links, a file of another kind or one that is not there)
+hands nothing over and runs as its own instance, as every launch did before,
+so it can act on its options or report its files. A debug or profile build
+(`flutter run`, an integration test) hands over links only, so it never
+vanishes into an installed WaveCrux that is running. A launch that handed
+something over exits; on Windows it first calls `AllowSetForegroundWindow`
+(`lib/services/platform/allow_foreground_handoff_ffi.dart`) so the running
+instance may raise its window. In the running instance, `ForwardedDeliveries`
+splits what arrives: every delivery raises the window once it is up, links
+go to the link inbox through `IncomingLinkService`, and files to the viewer
+through `HandedOverFiles`. The viewer opens each batch after the startup
+restore, as File > Open does (`_openHandedOverPaths` in
+`lib/features/viewer/screens/viewer_screen_file_io.dart`): a session or
+share bundle in a tab of its own, a waveform or manifest through the dedupe
+that focuses a tab already holding it, with the organization's session
+template offered to a new tab. No other code in WaveCrux or the Pro overlay
+starts a second process of the app, so nothing needs a way past the claim.
+
 ### 3.1 Mobile Strategy
 
 Mobile support targets engineers reviewing and investigating simulation results — not authoring debug sessions from scratch. The primary mobile use cases are: opening a `.wavecrux` session file received from a colleague, exploring waveforms during a design review meeting (tablet), and quick signal checks after a CI notification (phone). Interactive streaming VCD (`--stdin` / `--pipe`) is desktop-only because it is reachable only from the command line. The WCP remote-control server is **not** desktop-only: its settings section is offered on mobile too, and the lifecycle bridge starts it on every host except web.

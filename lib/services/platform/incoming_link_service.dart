@@ -20,7 +20,9 @@ import 'package:wavecrux/services/links/wavecrux_link.dart';
 /// hands it to that instance and exits (`crux_single_instance`). The running
 /// instance's side of that hand-off is [attachForwardedLinks]: the links later
 /// launches forwarded arrive on [incomingLinks], buffered until first listened
-/// to, exactly as macOS replays one that arrived early.
+/// to, exactly as macOS replays one that arrived early. Files and requests to
+/// come forward travel the same way; `ForwardedDeliveries` in
+/// `file_handoff.dart` splits what arrives and passes the links on here.
 ///
 /// The web, iOS and Android register no scheme: this stream never emits there.
 class IncomingLinkService {
@@ -39,8 +41,8 @@ class IncomingLinkService {
           defaultTargetPlatform == TargetPlatform.linux);
 
   /// Takes the links other launches forward to this running instance
-  /// (Windows and Linux). Call once, from `bootstrap`, with the stream the
-  /// single-instance claim provides; a second call replaces the first.
+  /// (Windows and Linux). Call once, from `bootstrap`, with the links of the
+  /// single-instance claim's deliveries; a second call replaces the first.
   ///
   /// The claim's stream is single-subscription, but [incomingLinks] can be
   /// listened to more than once in one process: the app's state listens in

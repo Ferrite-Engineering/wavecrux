@@ -26,7 +26,7 @@ import 'package:crux_theme/crux_theme.dart';
 import 'package:crux_updates/crux_updates.dart';
 import 'package:crux_window_chrome/crux_window_chrome.dart';
 import 'package:flutter/foundation.dart'
-    show TargetPlatform, defaultTargetPlatform, kIsWeb;
+    show TargetPlatform, defaultTargetPlatform, kIsWeb, kReleaseMode;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart' show BrowserContextMenu;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -119,6 +119,7 @@ import 'package:wavecrux/services/links/wavecrux_link.dart';
 import 'package:wavecrux/services/links/wavecrux_link_handler.dart';
 import 'package:wavecrux/services/logging/severe_log_stderr_sink.dart';
 import 'package:wavecrux/services/panes/pane_container_manager.dart';
+import 'package:wavecrux/services/platform/file_handoff.dart';
 import 'package:wavecrux/services/platform/incoming_file_service.dart';
 import 'package:wavecrux/services/platform/incoming_link_service.dart';
 import 'package:wavecrux/services/platform/single_instance_handoff.dart';
@@ -172,8 +173,9 @@ const Set<PointerDeviceKind> kAppScrollDragDevices = <PointerDeviceKind>{
 };
 
 /// Runs [bootstrap] and ends the process when it handled a headless
-/// invocation, or handed its `wavecrux://` link to the running instance — the
-/// entry point both `lib/main.dart` files call.
+/// invocation, or handed its `wavecrux://` link, its files or a request to
+/// come forward to the running instance — the entry point both `lib/main.dart`
+/// files call.
 ///
 /// A Flutter desktop runner creates its window at launch and keeps its event
 /// loop alive after Dart's `main` returns, so `wavecrux --help` used to print
@@ -242,6 +244,10 @@ ProviderContainer? _lastBootstrapRootContainer;
 /// when this process is the running instance.
 AppLifecycleListener? _singleInstanceExitListener;
 
+/// Whether [bootstrap] has shown the window, after which a later launch's
+/// delivery brings it forward. Before that the window is about to show anyway.
+bool _windowCanComeForward = false;
+
 /// Entry-point body shared by the open-core `lib/main.dart` and the
 /// Pro overlay's `lib/main.dart` (through [runWaveCrux]).
 /// Open-core runs `bootstrap(args: args)`; the Pro overlay adds
@@ -308,28 +314,41 @@ Future<bool> bootstrap({
     return true;
   }
 
-  // Windows and Linux start a new process for every link. When another
-  // instance is running, this launch hands its link over and ends (the exit is
-  // [runWaveCrux]'s, as for `--help`), before a window is shown; the running
-  // instance opens the link and comes forward. macOS delivers the link to the
-  // running application itself, and the web and mobile have no scheme, so
-  // there the claim is skipped. [singleInstance] replaces the platform's claim
-  // in tests.
+  // Windows and Linux start a new process for every link and every opened
+  // file. When another instance is running, this launch hands its link or its
+  // files over, or with nothing on its command line asks that instance to come
+  // forward, and ends (the exit is [runWaveCrux]'s, as for `--help`), before a
+  // window is shown; the running instance opens what it was handed and comes
+  // forward. macOS delivers links and files to the running application itself,
+  // and the web and mobile start no second process, so there the claim is
+  // skipped. [singleInstance] replaces the platform's claim in tests.
+  //
+  // A debug or profile build (`flutter run`, an integration test) hands over
+  // links only, as every build once did: otherwise it would hand its files,
+  // or a request to come forward, to an installed WaveCrux that happens to be
+  // running (or, in an integration-test file that boots the app twice, to
+  // itself) and vanish. Tests that pass [singleInstance] get the release
+  // behaviour.
   final claim = await claimSingleInstance(
     desktopApp: linuxDesktopApp ?? kWaveCruxLinuxDesktopApp,
     launchLinks: launch.links,
+    launchArgs: argv,
+    linksOnly: !kReleaseMode && singleInstance == null,
     singleInstance: singleInstance,
   );
   if (claim is SingleInstanceDelivered) return true;
   if (claim is SingleInstancePrimary) {
-    // Each link a later launch forwards brings the window in front as it
-    // arrives, whenever the app first listens to the stream.
-    IncomingLinkService.attachForwardedLinks(
-      claim.links.map((link) {
-        unawaited(bringWindowForward());
-        return link;
-      }),
+    // Every later launch's delivery brings the window in front as it
+    // arrives, once the window is up; links go to the link inbox and files to
+    // the viewer, each held until it listens.
+    final forwarded = ForwardedDeliveries(
+      claim.deliveries,
+      onDelivery: () {
+        if (_windowCanComeForward) unawaited(bringWindowForward());
+      },
     );
+    IncomingLinkService.attachForwardedLinks(forwarded.links);
+    HandedOverFiles.attach(forwarded.files);
   }
 
   // Required before any platform-channel calls or await in main.
@@ -389,6 +408,9 @@ Future<bool> bootstrap({
             directoryFactory: getApplicationSupportDirectory,
           ),
   );
+  // From here a later launch's delivery may raise the window: raising it
+  // earlier would show it before its saved geometry is restored.
+  _windowCanComeForward = true;
 
   // BEFORE any provider is constructed, so early-startup warnings (decoder
   // plugin scan, workspace hydration, theme registration) are captured.

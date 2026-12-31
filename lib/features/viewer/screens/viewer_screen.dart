@@ -149,6 +149,7 @@ import 'package:wavecrux/services/pack/wavecrux_pack_reader.dart';
 import 'package:wavecrux/services/pack/wavecrux_pack_spec.dart';
 import 'package:wavecrux/services/panes/pane_container_manager.dart';
 import 'package:wavecrux/services/platform/desktop_file_drop_router.dart';
+import 'package:wavecrux/services/platform/file_handoff.dart';
 import 'package:wavecrux/services/platform/security_scoped_bookmark_service.dart';
 import 'package:wavecrux/services/policy/org_theme_application.dart';
 import 'package:wavecrux/services/rtl_source/stems_hierarchy_match.dart';
@@ -512,17 +513,16 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
     return true;
   }
 
-  /// Undo [_attachFileDrop] and [_attachExportHost]; held so [dispose]
-  /// needn't touch `ref`.
-  late final void Function() _detachFileDrop;
+  /// Undo the `_attach*` calls; held so [dispose] needn't touch `ref`.
   late final void Function() _detachExportHost;
+  late final void Function() _detachFileArrivals;
 
   @override
   void initState() {
     super.initState();
     HardwareKeyboard.instance.addHandler(_onKeyEvent);
-    _detachFileDrop = _attachFileDrop();
     _detachExportHost = _attachExportHost();
+    _detachFileArrivals = _attachFileArrivals();
     // Each tab's CruxIdeLayout owns its own IdeController (built in the shared
     // widget's State.initState, seeded with phone-width force-hide via the
     // adapter), so there is no controller to eagerly create here.
@@ -595,8 +595,8 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_onKeyEvent);
     _disabledHintTimer?.cancel();
-    _detachFileDrop();
     _detachExportHost();
+    _detachFileArrivals();
     // The marker chord controller + coordinator are root-scope providers; their
     // lifecycle (and the chord timeout) is owned by Riverpod, not this State.
     // Per-tab IdeControllers are owned and disposed by each tab's
