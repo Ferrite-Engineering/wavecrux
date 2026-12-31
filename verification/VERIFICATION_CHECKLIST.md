@@ -1395,6 +1395,13 @@ stayed independent.
       wins the cursor `[Coverage: UNIT]` (`test/services/remote/cxp/cxp_time_landing_test.dart`,
       `test/services/remote/cxp/cxp_time_highlight_test.dart`,
       `test/services/remote/cxp/formal_counterexample_handoff_test.dart`)
+- [ ] From 2.1, a `source` highlight that opens a trace (SimCrux's Open in
+      WaveCrux) takes the same `time` or `crux.time_ps`: the primary cursor of
+      the tab it opened or brought forward goes there, converted, rounded and
+      clamped as for a signal, a clamp or a trace with no timescale is said in
+      the acknowledgement's reason, a coordinate on the same message still
+      wins, and a source that is not a trace ignores it `[Coverage: UNIT]`
+      (`test/services/remote/cxp/cxp_source_time_test.dart`)
 
 ## 12.33 Linux over a remote display (from 1.2)
 

@@ -73,10 +73,11 @@ part 'cxp_inbound_handlers.g.dart';
 /// * A kind this build does not know at all (the wire type is open, so a
 ///   newer peer may send one) — same graceful honored=false reply.
 ///
-/// A signal-like element may carry [time] (CXP §9.3.3) or, failing that,
-/// `crux.time_ps` in [metadata] (§9.3.2): once the element is honoured, the
-/// primary cursor moves to that time and is scrolled into view. `time` wins
-/// when both are present. See [_applyTimeMetadata].
+/// A signal-like element, or a `source` that opens a trace, may carry [time]
+/// (CXP §9.3.3) or, failing that, `crux.time_ps` in [metadata] (§9.3.2): once
+/// the element is honoured, the primary cursor moves to that time and is
+/// scrolled into view. `time` wins when both are present. See
+/// [_applyTimeMetadata].
 ///
 /// Failure modes:
 /// * No file loaded → `honored: false`, `reason: "no waveform file loaded"`.
@@ -99,15 +100,10 @@ Future<CruxCxpHandlerResult> dispatchCxpHighlight(
   );
   // The optional `time` field (CXP §9.3.3), or failing that the `crux.time_ps`
   // key (§9.3.2), moves the cursor to a time on the signal just brought into
-  // view. It runs before the coordinate below, which is the more specific
-  // request and must win the cursor.
-  final timed = _applyTimeMetadata(
-    ref,
-    element,
-    metadata,
-    time,
-    outcome.result,
-  );
+  // view, or in the trace a `source` just opened. It runs before the
+  // coordinate below, which is the more specific request and must win the
+  // cursor.
+  final timed = _applyTimeMetadata(ref, element, metadata, time, outcome);
   // `element` said what to open; the optional CXP §9.9 coordinate says
   // where to land inside it. Applied after the element, because a coordinate
   // is resolved against the trace the element just opened.
@@ -135,31 +131,52 @@ Future<CruxCxpHandlerResult> dispatchCxpHighlight(
   return placed;
 }
 
-/// Applies the `crux.time_ps` metadata key (CXP §9.3.2,
-/// https://edacrux.app/cxp) of a signal-like `request_highlight`: puts the
-/// primary cursor at that time in the active tab's waveform and scrolls it
-/// into view.
+/// Applies the `time` field (CXP §9.3.3, https://edacrux.app/cxp) or, failing
+/// that, the `crux.time_ps` metadata key (§9.3.2) of a `request_highlight`:
+/// puts the primary cursor at that time in the trace's tab and scrolls it into
+/// view.
+///
+/// Two kinds of element take a time. A signal-like one is placed in the active
+/// tab, which is where [_dispatchCxpHighlight] resolved it. A `source` takes
+/// one only when [_highlightSource] opened or brought forward a trace for it
+/// ([_ElementOutcome.trace]), and the time is placed in that trace's tab: this
+/// is SimCrux's Open in WaveCrux, which names the dump and the failure time. A
+/// `source` that is not a trace (an HDL file) opens nothing and ignores it.
 ///
 /// **The honoured flag never moves.** The element is what was asked for; the
 /// time rides along. So nothing here turns an honoured element into a refusal:
-/// a key that is absent, an element that was not honoured (there is no
-/// waveform to put a cursor in), and every kind that is not signal-like
-/// return [elementResult] untouched, and a value WaveCrux cannot place (not a
-/// non-negative integer, a waveform with no timescale) comes back as a reason
-/// on an otherwise-honoured reply, which the sender's user sees.
+/// a time that is absent, an element that was not honoured (there is no
+/// waveform to put a cursor in), and every other kind return the element's
+/// result untouched, and a value WaveCrux cannot place (not a non-negative
+/// integer, a waveform with no timescale) comes back as a reason on an
+/// otherwise-honoured reply, which the sender's user sees.
 ///
-/// The picosecond value is converted to the dump's own timescale and clamped
-/// to the dump's range; a clamp is reported the same way, in the reason.
+/// The time is converted to the dump's own timescale and clamped to the dump's
+/// range; a clamp is reported the same way, in the reason. A coordinate on the
+/// same message is applied after this and wins the cursor when it lands.
 CruxCxpHandlerResult _applyTimeMetadata(
   Ref ref,
   ElementId element,
   Map<String, Object?> metadata,
   CxpTime? time,
-  CruxCxpHandlerResult elementResult,
+  _ElementOutcome outcome,
 ) {
+  final elementResult = outcome.result;
   if (!elementResult.honored) return elementResult;
-  if (!_timedKinds.contains(element.kind.known)) return elementResult;
-  final source = readActive(ref, waveformSourceProvider).value;
+  final ProviderContainer? trace;
+  if (element.kind.known == KnownElementKind.source) {
+    trace = outcome.trace;
+    if (trace == null) return elementResult;
+  } else if (_timedKinds.contains(element.kind.known)) {
+    trace = null;
+  } else {
+    return elementResult;
+  }
+  // The trace's own tab when a source opened one; otherwise the active tab,
+  // falling back to the root container when there is no real tab.
+  T read<T>(ProviderListenable<T> provider) =>
+      trace != null ? trace.read(provider) : readActive(ref, provider);
+  final source = read(waveformSourceProvider).value;
   if (source == null) return elementResult;
   final resolution = resolveCxpTime(
     time,
@@ -173,17 +190,15 @@ CruxCxpHandlerResult _applyTimeMetadata(
   if (tick == null) {
     return CruxCxpHandlerResult(honored: true, reason: resolution.reason);
   }
-  readActive(
-    ref,
-    cursorStateProvider.notifier,
-  ).placePrimary(tick, fromPeer: true);
-  _scrollTimeIntoView(ref, tick);
+  read(cursorStateProvider.notifier).placePrimary(tick, fromPeer: true);
+  _scrollTimeIntoView(ref, tick, tab: trace);
   if (resolution.reason == null) return elementResult;
   return CruxCxpHandlerResult(honored: true, reason: resolution.reason);
 }
 
-/// The element kinds a `crux.time_ps` applies to: the ones
-/// [_dispatchCxpHighlight] resolves as a signal in the open waveform.
+/// The element kinds a time applies to in the active tab: the ones
+/// [_dispatchCxpHighlight] resolves as a signal in the open waveform. A
+/// `source` takes one in the tab of the trace it opened instead.
 const Set<KnownElementKind?> _timedKinds = <KnownElementKind?>{
   KnownElementKind.signal,
   KnownElementKind.instance,
@@ -197,12 +212,16 @@ const Set<KnownElementKind?> _timedKinds = <KnownElementKind?>{
 /// A viewport that has not been laid out yet (a tab the hand-off opened a
 /// moment ago) has nothing to pan, and does not need it: its first layout fits
 /// the whole waveform, which contains the cursor.
-void _scrollTimeIntoView(Ref ref, int tick) {
-  final mapper = readActive(ref, timeMapperProvider);
+///
+/// [tab], when given, is the tab to pan instead of the active one.
+void _scrollTimeIntoView(Ref ref, int tick, {ProviderContainer? tab}) {
+  T read<T>(ProviderListenable<T> provider) =>
+      tab != null ? tab.read(provider) : readActive(ref, provider);
+  final mapper = read(timeMapperProvider);
   if (mapper.isEmpty) return;
-  if (!readActive(ref, timeMapperProvider.notifier).isLaidOut) return;
+  if (!read(timeMapperProvider.notifier).isLaidOut) return;
   if (tick >= mapper.visibleStartTime && tick <= mapper.visibleEndTime) return;
-  readActive(ref, navigationProvider.notifier).jumpToTime(tick);
+  read(navigationProvider.notifier).jumpToTime(tick);
 }
 
 /// Applies the inbound `request_highlight`'s optional semantic stream
@@ -547,7 +566,7 @@ String _autoStagePanelName() {
 /// did, and [_applyStreamCoordinate] is the only consumer.
 @immutable
 class _ElementOutcome {
-  const _ElementOutcome(this.result, {this.openedTab = false});
+  const _ElementOutcome(this.result, {this.openedTab = false, this.trace});
 
   /// The reply that rides back to the sender, unchanged by this wrapper.
   final CruxCxpHandlerResult result;
@@ -556,6 +575,11 @@ class _ElementOutcome {
   /// tab that already held the file (the P21 dedupe) is false: nothing was
   /// created, and the user arranged what is there.
   final bool openedTab;
+
+  /// The tab holding the trace a `source` hand-off opened or brought forward,
+  /// set only when the trace loaded. It is where [_applyTimeMetadata] puts a
+  /// time the message carries; null for every other element.
+  final ProviderContainer? trace;
 }
 
 Future<_ElementOutcome> _dispatchCxpHighlight(
@@ -1057,6 +1081,10 @@ const CxpPathContainment _kSourceHandoffFloor = CxpPathContainment();
 /// [metadata] is the request's. When it names an equivalence trace's two
 /// halves (`formal.eqy.gold_scope`, `formal.eqy.gate_scope`, CXP §9.3.1), the
 /// new tab is arranged by [_applyEqyPairing] after the suggested signals.
+///
+/// A trace that loaded is returned as the outcome's [_ElementOutcome.trace],
+/// the tab in which [dispatchCxpHighlight] then places the request's `time`
+/// (CXP §9.3.3) or `crux.time_ps`.
 Future<_ElementOutcome> _highlightSource(
   Ref ref,
   String path,
@@ -1118,7 +1146,11 @@ Future<_ElementOutcome> _highlightSource(
   } else {
     ref.read(cxpSuggestedSignalsProvider.notifier).take();
   }
-  return _ElementOutcome(CruxCxpHandlerResult.ok, openedTab: opened.openedTab);
+  return _ElementOutcome(
+    CruxCxpHandlerResult.ok,
+    openedTab: opened.openedTab,
+    trace: container,
+  );
 }
 
 /// The most signals [_applyDefaultFormalSignals] puts on a canvas.
@@ -1253,10 +1285,15 @@ List<Variable> resolveSuggestedSignals(
 
 /// Resolves one `notify_selection` entry against [allVars].
 ///
-/// SimCrux's "Debug in WaveCrux" handoff does NOT send exact signal names —
-/// it sends a single glob, `'<topModule>.*'`, meaning "every signal under the
-/// top module's scope" (SimCrux `deriveSuggestedSignalsFromTopModule`). An
-/// entry is therefore interpreted as:
+/// SimCrux's "Debug in WaveCrux" handoff sends a list of exact signal names
+/// and globs, in order, and [_applySuggestedSignals] selects the first
+/// variable that resolves as the primary. For a simulation row the list is the
+/// project's `signals_of_interest` names (`tb.dut.pc`), or with none the glob
+/// `'<top>.*'` for the test's top module; for a Verilator VCD each name is
+/// sent under its `TOP.` wrapper (`TOP.tb.dut.pc`), and for an FST in both
+/// spellings, the `TOP.` one first, since only one of them can match. A
+/// formal row sends `'<scope>.*'` for each top scope of its trace. An entry is
+/// therefore interpreted as:
 ///
 /// * A trailing-`.*` glob (`'<prefix>.*'`) → a SCOPE-SUBTREE match: every
 ///   variable whose [Variable.fullPath] is `<prefix>` itself or lives under
@@ -1264,7 +1301,8 @@ List<Variable> resolveSuggestedSignals(
 ///   [_highlightScope] uses, and pulls in nested instance signals too (e.g.
 ///   `<top>.dut.…`). WaveCrux spells the top scope as its bare module name
 ///   with `.`-separated components and no synthetic root (wellen
-///   `_buildScope`), so `<prefix>` lines up with SimCrux's `topModule`.
+///   `_buildScope`), so `<prefix>` lines up with the scope names SimCrux
+///   writes.
 /// * Any other glob (contains `*`) → a wildcard match of the whole pattern
 ///   against `fullPath` (`*` spans `.` separators).
 /// * No `*` → the original exact match by opaque `signalRef` or `fullPath`.
@@ -1301,22 +1339,11 @@ RegExp _globToRegExp(String glob) {
 }
 
 /// Metadata key SimCrux's "Debug in WaveCrux" handoff uses to carry the
-/// signals-to-show glob(s) on its `notify_selection`. Mirrors SimCrux's
+/// signals to show (exact names and globs) on its `notify_selection`. Mirrors SimCrux's
 /// `kSimcruxSuggestedSignalsKey` — a SimCrux-local metadata key, not a
 /// crux_cxp shared constant, so it is spelled out literally here.
 const String _kSimcruxSuggestedSignalsKey = 'simcrux.suggested_signals';
 
-/// Records the suggested-signal globs carried by an inbound CXP
-/// `notify_selection` so the next source-open handoff ([_highlightSource])
-/// can place the matching signals on the freshly-opened tab's canvas. Called
-/// by [handleInboundSelection] (which `WaveCruxCxpRequestHandler.selection`
-/// calls).
-///
-/// The handoff's globs live in [metadata] under [_kSimcruxSuggestedSignalsKey]
-/// (e.g. `['<topModule>.*']`), NOT in [elements] — for this handoff `elements`
-/// is just the source-VCD reference. As a fallback for other senders that put
-/// real signal elements on the selection, signal-like element paths are used
-/// when the metadata key is absent.
 /// Handles an inbound CXP `notify_selection` end-to-end.
 ///
 /// Two things happen, in order:
@@ -1394,14 +1421,29 @@ void _showOpenWaveformSnackBar() {
   CruxToasts.showInfo(l10n.cxpHighlightNoWaveform);
 }
 
+/// Records the suggested signals carried by an inbound CXP `notify_selection`
+/// so the next source-open handoff ([_highlightSource]) can place the
+/// matching signals on the freshly-opened tab's canvas. Called by
+/// [handleInboundSelection] (which `WaveCruxCxpRequestHandler.selection`
+/// calls).
+///
+/// The handoff's suggestions live in [metadata] under
+/// [_kSimcruxSuggestedSignalsKey], NOT in [elements]: for this handoff
+/// `elements` is just the source-VCD reference. They are a list of exact
+/// names and globs, in order, the first that resolves being the primary
+/// (e.g. `['tb.dut.pc', 'tb.dut.trap']` from a project's
+/// `signals_of_interest`, `['TOP.tb.dut.pc']` for a Verilator VCD, or
+/// `['tb.*']` with none; see [_resolveSuggestion]). As a fallback for other
+/// senders that put real signal elements on the selection, signal-like
+/// element paths are used when the metadata key is absent.
 void stashCxpSelectionSignals(
   Ref ref,
   List<ElementId> elements,
   Map<String, Object?> metadata,
 ) {
-  // Primary channel: the SimCrux metadata globs. Guard the shape — the value
-  // is untrusted wire data: it must be a List (a non-List value is ignored,
-  // not cast), and only its String entries are usable.
+  // Primary channel: the SimCrux metadata names and globs. Guard the shape —
+  // the value is untrusted wire data: it must be a List (a non-List value is
+  // ignored, not cast), and only its String entries are usable.
   final rawGlobs = metadata[_kSimcruxSuggestedSignalsKey];
   if (rawGlobs is List) {
     final globs = rawGlobs.whereType<String>().toList();
