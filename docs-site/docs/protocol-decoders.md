@@ -156,7 +156,7 @@ The Pro catalog adds the full-spec bus protocols and the high-speed and networki
 | <span id="axi4_full"></span>AXI4 Full | The full AXI4 spec: bursts, exclusive access, and ID-tagged transactions. |
 | <span id="can"></span>CAN / CAN-FD | CAN 2.0A/B and ISO or non-ISO CAN-FD: data, remote, error and overload frames, payloads up to 64 bytes with CRC-17 / CRC-21, and all five ISO 11898-1 error classes. |
 | <span id="usb2"></span>USB 2.0 | Low-Speed (1.5 Mb/s) and Full-Speed (12 Mb/s) tokens, data and handshakes, with CRC validation. |
-| <span id="pcie_tlp"></span>PCIe TLP | Transaction Layer Packets (memory, I/O, configuration, completion and message TLPs) on a streaming interface, 32 bits per beat. From 1.1, 64, 128 and 256-bit beats, request and completion pairing, PCIe Base Spec rule checks, bus statistics, and presets for Xilinx and Intel PCIe cores. See [PCIe TLP analysis](#pcie-tlp-analysis). |
+| <span id="pcie_tlp"></span>PCIe TLP | Transaction Layer Packets (memory, I/O, configuration, completion and message TLPs) on a streaming interface, 32 bits per beat. From 1.1, 64, 128 and 256-bit beats, request and completion pairing, PCIe Base Spec rule checks, bus statistics, and presets for Xilinx and Intel PCIe cores. From 2.1, <span id="pcie_tlp_stream"></span>**PCIe TLP (from Data Link Layer)** runs the same analysis on the TLPs of a PIPE or serial capture. See [PCIe TLP analysis](#pcie-tlp-analysis). |
 | <span id="jtag"></span>JTAG | IEEE 1149.1 TAP state machine over TCK/TMS/TDI/TDO, one transaction per IR or DR scan, with the standard opcodes and IDCODE fields. |
 | <span id="mdio"></span>MDIO | Clause 22 and Clause 45 Ethernet PHY register access. |
 | <span id="axi_stream"></span>AXI-Stream | Standalone TVALID/TREADY/TLAST packets with TKEEP, TSTRB, TUSER, TDEST and TID, without an upper framing protocol. |
@@ -199,7 +199,7 @@ Keys are stored in the session file in clear text, so use test keys.
 
 ## PCIe TLP analysis <span class="tier tier-pro">Pro</span> { #pcie-tlp-analysis }
 
-From 1.1, the PCIe TLP decoder does more than name each packet. Bind both directions of the link and it pairs every completion with the request it answers, measures the latency between them, and checks the traffic against the PCI Express Base Specification. Three presets read the user interface of a Xilinx or Intel PCIe core directly, and a **Bus Statistics** tab sums the decode up. Everything in this section applies to the generic decoder and to its presets alike.
+From 1.1, the PCIe TLP decoder does more than name each packet. Bind both directions of the link and it pairs every completion with the request it answers, measures the latency between them, and checks the traffic against the PCI Express Base Specification. Three presets read the user interface of a Xilinx or Intel PCIe core directly, and a **Bus Statistics** tab sums the decode up. Everything in this section applies to the generic decoder and to its presets alike, and from 2.1 to the decoder that reads [a PIPE or serial capture](#pcie-tlp-stream).
 
 ### The generic interface { #pcie-tlp-generic }
 
@@ -226,6 +226,17 @@ Each preset's **Data Width (bits)** parameter defaults to **Auto (from the data 
     From 1.2 the Avalon-ST preset decodes two TLPs in one beat on the 256-bit interface (the Hard IP's multiple packets per cycle option). `rx_st_sop[1]` / `rx_st_eop[1]` (and `tx_st_sop[1]` / `tx_st_eop[1]`) mark a TLP in bits [255:128], which starts at DW 4, and each bit of `rx_st_empty` / `tx_st_empty` counts the empty qwords of the half its end-of-packet is in. **Auto** switches to this mode as soon as `sop[1]` or `eop[1]` is seen; choose **Up to two packets per cycle** for a capture that ends packets in the lower half but never shows a second packet. The core leaves `rx_st_bar` undefined in this mode, so no `bar_hit` is reported. With **One packet per cycle** selected, a second packet is flagged once per direction.
 
     From 1.2 the UltraScale preset decodes the 256-bit requester completion interface with the straddle option enabled (two completions in one beat, with `m_axis_rc_tlast` tied low). It frames completions from `is_sof_0`, `is_sof_1`, `is_eof_0` and `is_eof_1` in `m_axis_rc_tuser`, so bind `m_axis_rc_tuser`; the mode is detected from the trace. The straddle option needs Dword-aligned payload, so **Payload Alignment** is ignored for it. Without `m_axis_rc_tuser` bound, the preset flags the missing framing once instead of decoding nothing.
+
+### From a PIPE or serial capture { #pcie-tlp-stream }
+
+From WaveCrux 2.1, **PCIe TLP (from Data Link Layer)** runs the same analysis on the TLPs a PCIe Data Link Layer decoder frames from a PIPE bus or a serial line, so a capture that holds no TLP interface (a hard macro's, say) still gets TLP names, request and completion pairing and the rule checks. It reads no signals: add a Data Link Layer decoder row for each direction of the link (**PCIe Data Link Layer** on a PIPE bus, **PCIe serial line (Data Link Layer)** on a serial line), then add **PCIe TLP (from Data Link Layer)** from the picker's **Stacked Decoders** section (**Reads pcie.tlp**) and, in the Inspector's **Inputs** section, set **TLPs** to one row and **Opposite direction** to the other (see [Decoders that read another decoder](#stacked-decoders)). Leave **Opposite direction** at **None** to decode one direction without pairing.
+
+Each TLP the receiver accepts gets the row the generic decoder gives it, with the same label, fields and findings, plus its sequence number in `seq`, and spans the TLP on the wire from STP to END. The parameters are the generic decoder's, without **Data Width (bits)**. Two kinds of TLP are shown but never paired, checked or counted as traffic:
+
+- **Discarded**: a TLP whose LCRC did not match, that was nullified (ended with EDB) or that was cut off. The receiver drops it, so its red row names the TLP, the reason in `link_layer` and the bytes that arrived.
+- **Replay**: a retransmission of a TLP already received with the same sequence number. Its row says so, and it is never taken for a new request, so a replayed read does not show up as a reused tag.
+
+The completion timeout is measured to the end of the last TLP of the trace, since a Data Link Layer row carries no clock. In **Bus Statistics**, Discarded and Replay are categories of their own.
 
 ### Requests and completions { #pcie-tlp-pairing }
 
