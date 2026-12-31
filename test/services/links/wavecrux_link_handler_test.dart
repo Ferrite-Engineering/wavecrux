@@ -784,7 +784,8 @@ void main() {
         (raw) => openWaveCruxLink(
           h.root,
           raw,
-          confirm: (_) => first.isCompleted ? Future.value(true) : first.future,
+          confirm: (_) =>
+              first.isCompleted ? Future.syncValue(true) : first.future,
         ),
       )..add(_link(path));
       // Not ready: held, not handled.
