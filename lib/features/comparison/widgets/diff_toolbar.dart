@@ -1,6 +1,7 @@
 // Copyright 2026 Ferrite Engineering LLC
 // SPDX-License-Identifier: Apache-2.0
 
+import 'package:crux_ide_layout/crux_ide_layout.dart';
 import 'package:crux_material/crux_material.dart';
 import 'package:crux_theme/crux_theme.dart'
     show kCruxMonoFontFamily, kCruxMonoFontFamilyFallback;
@@ -94,18 +95,10 @@ class DiffToolbar extends ConsumerWidget {
               ),
             ),
           ] else ...[
-            TextButton.icon(
+            CruxButton(
+              label: l10n.diffToolbarCompareWith,
               onPressed: onCompareWith,
-              icon: const Icon(Icons.compare, size: 13),
-              label: Text(
-                l10n.diffToolbarCompareWith,
-                style: const TextStyle(fontSize: 11),
-              ),
-              style: TextButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 6),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                visualDensity: VisualDensity.compact,
-              ),
+              icon: Icons.compare,
             ),
           ],
 
@@ -129,17 +122,12 @@ class DiffToolbar extends ConsumerWidget {
 
           // ── divergence navigation ────────────────────────────────────────
           if (diff.isActive && !diff.isLoading) ...[
-            Tooltip(
-              message: l10n.diffToolbarPrevDivergenceTooltip,
-              child: IconButton(
-                icon: const Icon(Icons.chevron_left, size: 16),
-                onPressed: hasDivergences
-                    ? (onPrevDivergence ?? notifier.prevDivergence)
-                    : null,
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 24, minHeight: 24),
-                splashRadius: 14,
-              ),
+            CruxIconButton(
+              icon: const Icon(Icons.chevron_left, size: 16),
+              onPressed: hasDivergences
+                  ? (onPrevDivergence ?? notifier.prevDivergence)
+                  : null,
+              tooltip: l10n.diffToolbarPrevDivergenceTooltip,
             ),
             Text(
               divergenceLabel,
@@ -150,32 +138,22 @@ class DiffToolbar extends ConsumerWidget {
                     : colorScheme.onSurfaceVariant,
               ),
             ),
-            Tooltip(
-              message: l10n.diffToolbarNextDivergenceTooltip,
-              child: IconButton(
-                icon: const Icon(Icons.chevron_right, size: 16),
-                onPressed: hasDivergences
-                    ? (onNextDivergence ?? notifier.nextDivergence)
-                    : null,
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 24, minHeight: 24),
-                splashRadius: 14,
-              ),
+            CruxIconButton(
+              icon: const Icon(Icons.chevron_right, size: 16),
+              onPressed: hasDivergences
+                  ? (onNextDivergence ?? notifier.nextDivergence)
+                  : null,
+              tooltip: l10n.diffToolbarNextDivergenceTooltip,
             ),
             const SizedBox(width: 4),
           ],
 
           // ── close button ─────────────────────────────────────────────────
           if (diff.isActive) ...[
-            Tooltip(
-              message: l10n.diffToolbarClose,
-              child: IconButton(
-                icon: const Icon(Icons.close, size: 14),
-                onPressed: onClose ?? notifier.clearDiff,
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 24, minHeight: 24),
-                splashRadius: 12,
-              ),
+            CruxIconButton(
+              icon: const Icon(Icons.close, size: 14),
+              onPressed: onClose ?? notifier.clearDiff,
+              tooltip: l10n.diffToolbarClose,
             ),
           ],
 

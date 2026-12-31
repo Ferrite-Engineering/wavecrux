@@ -1,6 +1,7 @@
 // Copyright 2026 Ferrite Engineering LLC
 // SPDX-License-Identifier: Apache-2.0
 
+import 'package:crux_ide_layout/crux_ide_layout.dart';
 import 'package:crux_material/crux_material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -63,7 +64,7 @@ void main() {
       await tester.pumpWidget(_wrap(file: _file()));
       await tester.pumpAndSettle();
       expect(
-        find.byType(FilterChip),
+        find.byType(CruxChip),
         findsNWidgets(CocotbLogSeverity.values.length),
         reason:
             'one chip per severity, derived rather than hardcoded so '
@@ -108,7 +109,7 @@ void main() {
       );
       // Tap the first chip. The enum is ordered least- to most-severe and
       // the chip row follows it, so this is TRACE.
-      await tester.tap(find.byType(FilterChip).first);
+      await tester.tap(find.byType(CruxChip).first);
       await tester.pumpAndSettle();
       expect(
         container.read(cocotbFilterProvider).severityFilter,

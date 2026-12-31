@@ -3,6 +3,7 @@
 
 import 'dart:async';
 
+import 'package:crux_ide_layout/crux_ide_layout.dart';
 import 'package:crux_material/crux_material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:wavecrux/features/annotations/providers/annotation_adoption_provider.dart';
@@ -78,26 +79,29 @@ class AnnotationAdoptionPrompt extends ConsumerWidget {
               ),
               style: const TextStyle(fontSize: 12),
             ),
-            TextButton(
+            CruxButton(
+              label: l10n.annotationAdoptKeepAll,
+              variant: CruxButtonVariant.primary,
               key: const ValueKey('annotation-adopt-keep-all'),
               onPressed: () => notifier.keep(onlyMine: false, label: label()),
-              child: Text(l10n.annotationAdoptKeepAll),
             ),
             // Absent, not greyed, when every note in the room is already
             // yours: "keep only mine" and "keep all" would be the same button
             // pressed twice.
             if (pending.mineCount != pending.count)
-              TextButton(
+              CruxButton(
+                label: l10n.annotationAdoptKeepMine,
                 key: const ValueKey('annotation-adopt-keep-mine'),
                 onPressed: () => notifier.keep(onlyMine: true, label: label()),
-                child: Text(l10n.annotationAdoptKeepMine),
               ),
-            TextButton(
+            CruxButton(
+              label: l10n.annotationAdoptDiscard,
+              variant: CruxButtonVariant.destructive,
               key: const ValueKey('annotation-adopt-discard'),
               onPressed: notifier.discard,
-              child: Text(l10n.annotationAdoptDiscard),
             ),
-            TextButton(
+            CruxButton(
+              label: l10n.annotationAdoptDontAsk,
               key: const ValueKey('annotation-adopt-dont-ask'),
               onPressed: () {
                 unawaited(
@@ -107,20 +111,16 @@ class AnnotationAdoptionPrompt extends ConsumerWidget {
                 );
                 notifier.keep(onlyMine: false, label: label());
               },
-              child: Text(l10n.annotationAdoptDontAsk),
             ),
-            Semantics(
-              label: l10n.annotationAdoptKeepAll,
-              button: true,
-              child: IconButton(
-                key: const ValueKey('annotation-adopt-dismiss'),
-                iconSize: 16,
-                visualDensity: VisualDensity.compact,
-                icon: const Icon(Icons.close),
-                // Dismiss is Keep all. See the class doc — this is the one
-                // branch that must not be changed casually.
-                onPressed: () => notifier.dismiss(label: label()),
-              ),
+            // The button's name (its tooltip) is "Keep all" on purpose:
+            // dismiss is Keep all. See the class doc — this is the one
+            // branch that must not be changed casually.
+            CruxIconButton(
+              key: const ValueKey('annotation-adopt-dismiss'),
+              iconSize: 16,
+              tooltip: l10n.annotationAdoptKeepAll,
+              icon: const Icon(Icons.close),
+              onPressed: () => notifier.dismiss(label: label()),
             ),
           ],
         ),

@@ -516,13 +516,11 @@ class _Toolbar extends StatelessWidget {
           // Height, text size and border come from the theme: 28 px on the
           // desktop layer, WaveCrux's compact field on phone and tablet.
           Expanded(
-            child: TextField(
+            child: CruxTextField(
               controller: controller,
               onChanged: onSearchChanged,
-              decoration: InputDecoration(
-                prefixIcon: const Icon(Icons.search, size: 16),
-                hintText: hint,
-              ),
+              leading: const Icon(Icons.search),
+              placeholder: hint,
             ),
           ),
           const SizedBox(width: 8),
@@ -532,12 +530,12 @@ class _Toolbar extends StatelessWidget {
           // the word and the swatch belong together.
           Tooltip(
             message: driftedExplanation,
-            child: FilterChip(
+            child: CruxChip.selectable(
+              label: driftedLabel,
               avatar: const CircleAvatar(
                 radius: 5,
                 backgroundColor: kAnnotationDriftedColor,
               ),
-              label: Text(driftedLabel, style: const TextStyle(fontSize: 11)),
               selected: driftedOnly,
               onSelected: onDriftedChanged,
             ),
@@ -589,9 +587,8 @@ class _WalkthroughControls extends ConsumerWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        IconButton(
+        CruxIconButton(
           iconSize: 18,
-          visualDensity: VisualDensity.compact,
           tooltip: state.playing
               ? l10n.annotationWalkthroughPauseTooltip
               : l10n.annotationWalkthroughPlayTooltip,
@@ -600,9 +597,8 @@ class _WalkthroughControls extends ConsumerWidget {
               walkthrough.toggle(minLaneHeight: metrics.minLaneHeight),
         ),
         if (state.playing || state.focusedId != null)
-          IconButton(
+          CruxIconButton(
             iconSize: 18,
-            visualDensity: VisualDensity.compact,
             tooltip: l10n.annotationWalkthroughStopTooltip,
             icon: const Icon(Icons.stop),
             onPressed: walkthrough.stop,
@@ -653,18 +649,16 @@ class _LayerControls extends StatelessWidget {
   Widget build(BuildContext context) => Row(
     mainAxisSize: MainAxisSize.min,
     children: [
-      IconButton(
+      CruxIconButton(
         key: ValueKey('annotation-layer-toggle-${layer.id}'),
         iconSize: 15,
-        visualDensity: VisualDensity.compact,
         tooltip: layer.visible ? hideTooltip : showTooltip,
         icon: Icon(layer.visible ? Icons.visibility : Icons.visibility_off),
         onPressed: onToggle,
       ),
-      IconButton(
+      CruxIconButton(
         key: ValueKey('annotation-layer-delete-${layer.id}'),
         iconSize: 15,
-        visualDensity: VisualDensity.compact,
         tooltip: deleteTooltip,
         icon: const Icon(Icons.delete_outline),
         onPressed: onDelete,
@@ -920,10 +914,7 @@ class _Row extends StatelessWidget {
             ),
           ),
           if (actionLabel != null)
-            TextButton(
-              onPressed: onAction,
-              child: Text(actionLabel!, style: const TextStyle(fontSize: 11)),
-            ),
+            CruxButton(label: actionLabel!, onPressed: onAction),
           if (menu.isNotEmpty)
             CruxOverflowMenu(
               key: ValueKey('annotation-row-menu-${annotation.id}'),
@@ -1012,7 +1003,7 @@ class _AnchorTimeDialogState extends State<_AnchorTimeDialog> {
     content: CruxFormRow(
       label: widget.fieldLabel,
       help: widget.helperText,
-      child: TextField(
+      child: CruxTextField(
         key: const ValueKey('annotation-set-time-field'),
         controller: _controller,
         autofocus: true,
