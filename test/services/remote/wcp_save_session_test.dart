@@ -4,14 +4,17 @@
 // WCP's `wavecrux.saveSession`, on real files. The file it writes is byte for
 // byte the one File > Save Session As… writes for the same tab, and a session
 // saved over WCP and opened again over WCP (`load`) brings back the rows, their
-// order, names, heights and colours, the decoders and the Stage. Output paths
-// follow the rules of every WCP command that writes a file.
+// order, names, heights and colours, the decoders and the Stage. Its audit
+// line says WCP asked for it. Output paths follow the rules of every WCP
+// command that writes a file.
 
 @TestOn('vm')
 library;
 
 import 'dart:io';
 
+import 'package:crux_audit/crux_audit.dart';
+import 'package:crux_license/crux_license.dart' show cruxAuditSinkProvider;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:wavecrux/domain/models/signal_filter.dart';
@@ -41,6 +44,20 @@ final String _uartBasic = p.absolute(
   'uart_basic.vcd',
 );
 
+/// Keeps every audit event the app records.
+class _CapturingSink implements AuditSink {
+  final List<AuditEvent> events = <AuditEvent>[];
+
+  @override
+  Future<void> record(AuditEvent event) async => events.add(event);
+
+  @override
+  Future<void> close() async {}
+
+  @override
+  AuditSinkHealth get health => AuditSinkHealth.healthy;
+}
+
 /// Every signal row of [entries], groups flattened.
 List<SignalEntry> _rows(List<SignalEntry> entries) => [
   for (final e in entries)
@@ -65,9 +82,13 @@ void main() {
 
   late WcpTestApp app;
   late WcpTestClient ws;
+  late _CapturingSink audit;
 
   setUp(() async {
-    app = await WcpTestApp.start();
+    audit = _CapturingSink();
+    app = await WcpTestApp.start(
+      overrides: [cruxAuditSinkProvider.overrideWithValue(audit)],
+    );
     ws = await app.connect();
   });
 
@@ -135,6 +156,29 @@ void main() {
     expect(File(viaWcp).readAsBytesSync(), File(viaApp).readAsBytesSync());
     // And it is the tab's session file from then on, as after Save As.
     expect(app.activeTab.read(sessionProvider), viaApp);
+  });
+
+  test("the audit line names a WCP save's trigger wcp, and File > Save "
+      "Session's user", () async {
+    await buildView();
+    audit.events.clear();
+    await ws.ok('wavecrux.saveSession', {
+      'path': p.join(app.dir.path, 'wcp.wavecrux'),
+    });
+    await app.activeTab
+        .read(sessionProvider.notifier)
+        .saveToPath(p.join(app.dir.path, 'app.wavecrux'));
+    await pumpEventQueue();
+    expect(
+      [
+        for (final e in audit.events)
+          if (e.kind == 'session.saved') e.payload,
+      ],
+      [
+        {'file': 'wcp.wavecrux', 'trigger': 'wcp'},
+        {'file': 'app.wavecrux', 'trigger': 'user'},
+      ],
+    );
   });
 
   test("the tab's session file is the saved one, as after Save As", () async {

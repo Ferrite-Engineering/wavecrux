@@ -3,10 +3,10 @@
 
 // WCP's `wavecrux.exportImage`, in an offscreen widget tree. The image it
 // writes is the one File > Export Waveform… writes for the same view: an SVG byte for
-// byte the export dialog's document (driven through the dialog), and a PNG
-// byte for byte the capture the dialog makes (`ExportNotifier`'s shared
-// capture, at the dialog's default 2x). Width, range, the educational mark,
-// and the output path rules.
+// byte the export dialog's document and a PNG byte for byte the dialog's
+// image at its default 2x (both driven through the dialog). A PNG shows what
+// the commands before it changed, drawn in the frame it waits for. Width,
+// range, the educational mark, and the output path rules.
 
 @TestOn('vm')
 library;
@@ -14,9 +14,12 @@ library;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:crux_license/crux_license.dart';
 import 'package:crux_material/crux_material.dart';
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
@@ -31,6 +34,7 @@ import 'package:wavecrux/domain/models/signal_change.dart';
 import 'package:wavecrux/domain/models/variable.dart';
 import 'package:wavecrux/features/tabs/providers/tab_providers.dart';
 import 'package:wavecrux/features/viewer/providers/export_providers.dart';
+import 'package:wavecrux/features/viewer/providers/signal_group_providers.dart';
 import 'package:wavecrux/features/viewer/providers/time_providers.dart';
 import 'package:wavecrux/features/viewer/providers/waveform_source_provider.dart';
 import 'package:wavecrux/l10n/generated/l10n.dart';
@@ -42,6 +46,10 @@ import '../../helpers/product_telemetry_config.dart';
 import '../../helpers/wcp_test_app.dart';
 
 const _mark = 'Made with WaveCrux Educational · Non-commercial use only';
+
+/// The stand-in canvas's colour with no rows, and with rows.
+const _noRows = Color(0xFF336699);
+const _rows = Color(0xFFCC3300);
 
 Variable _v(String name, {int bitWidth = 1}) => Variable(
   name: name,
@@ -159,12 +167,19 @@ class _Rig {
                 children: [
                   RepaintBoundary(
                     key: repaintKey,
-                    child: const SizedBox(
+                    child: SizedBox(
                       width: 400,
                       height: 100,
-                      child: ColoredBox(
-                        color: Color(0xFF336699),
-                        child: Center(child: Text('tb.clk')),
+                      // Stands in for the canvas: drawn from the tab's rows,
+                      // as the canvas is, so a WCP command that changes them
+                      // changes what the next frame paints.
+                      child: Consumer(
+                        builder: (context, ref, _) => ColoredBox(
+                          color: ref.watch(signalGroupsProvider).entries.isEmpty
+                              ? _noRows
+                              : _rows,
+                          child: const Center(child: Text('tb.clk')),
+                        ),
                       ),
                     ),
                   ),
@@ -210,6 +225,13 @@ class _Rig {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pump();
+    // A PNG is rendered by the engine, outside the test's fake clock.
+    for (var i = 0; i < 200 && downloads.isEmpty; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump();
+    }
     expect(tester.takeException(), isNull);
     return downloads.values.single;
   }
@@ -219,6 +241,29 @@ class _Rig {
     String command,
     Map<String, dynamic> data,
   ) async => (await tester.runAsync(() => ws.legacy(command, data)))!;
+
+  /// Sends [command] and draws frames until it answers. The server runs
+  /// first and a frame is drawn only after it, so a command that does not
+  /// wait for the next frame answers from the last one.
+  Future<Map<String, dynamic>> sendDrawing(
+    WidgetTester tester,
+    String command,
+    Map<String, dynamic> data,
+  ) async {
+    Map<String, dynamic>? reply;
+    await tester.runAsync(() async {
+      unawaited(ws.legacy(command, data).then((r) => reply = r));
+    });
+    for (var i = 0; i < 300 && reply == null; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      if (reply != null) break;
+      await tester.pump();
+    }
+    expect(reply, isNotNull, reason: 'no reply to $command');
+    return reply!;
+  }
 
   Future<void> stop(WidgetTester tester) async {
     await tester.runAsync(() async {
@@ -235,6 +280,34 @@ class _Rig {
     });
   }
 }
+
+/// The stand-in canvas as its last frame painted it, as a PNG.
+Future<List<int>> _capture(WidgetTester tester, _Rig rig) async =>
+    (await tester.runAsync(() async {
+      final boundary =
+          rig.repaintKey.currentContext!.findRenderObject()!
+              as RenderRepaintBoundary;
+      final image = await boundary.toImage();
+      final data = await image.toByteData(format: ui.ImageByteFormat.png);
+      image.dispose();
+      return data!.buffer.asUint8List();
+    }))!;
+
+/// The pixel at [x], [y] of the PNG [png], as 0xAARRGGBB.
+Future<int> _pixel(WidgetTester tester, List<int> png, int x, int y) async =>
+    (await tester.runAsync(() async {
+      final codec = await ui.instantiateImageCodec(Uint8List.fromList(png));
+      final frame = await codec.getNextFrame();
+      final image = frame.image;
+      final data = (await image.toByteData())!;
+      final at = (y * image.width + x) * 4;
+      image.dispose();
+      codec.dispose();
+      return (data.getUint8(at + 3) << 24) |
+          (data.getUint8(at) << 16) |
+          (data.getUint8(at + 1) << 8) |
+          data.getUint8(at + 2);
+    }))!;
 
 CruxLicenseStatus _edu() => CruxLicenseStatus(
   activation: CruxLicenseActivation.active,
@@ -358,42 +431,71 @@ void main() {
 
   group('a PNG', () {
     testWidgets(
-      'is the capture File > Export Waveform… makes, at its default 2x',
+      'is the PNG File > Export Waveform… writes, at its default 2x',
       (
         tester,
       ) async {
         final rig = await _Rig.start(tester);
         await buildView(tester, rig);
         await rig.pump(tester);
-        final background = Theme.of(
-          tester.element(find.byType(Scaffold)),
-        ).colorScheme.surface;
+        final dialog = await rig.exportThroughDialog(
+          tester,
+          format: 'PNG Image',
+        );
+        // The stand-in is 400 x 100 logical pixels; the dialog's default
+        // resolution is 2x.
+        expect(wcpPngSize(dialog), (width: 800, height: 200));
 
         final path = p.join(rig.dir.path, 'view.png');
-        final reply = await rig.send(tester, 'wavecrux.exportImage', {
+        final reply = await rig.sendDrawing(tester, 'wavecrux.exportImage', {
           'path': path,
         });
         expect(reply['type'], 'response', reason: '$reply');
         final data = reply['data'] as Map;
         expect(data['format'], 'png');
         expect((data['width'], data['height']), (800, 200));
-
-        final app = (await tester.runAsync(
-          () => rig.tab
-              .read(exportProvider.notifier)
-              .capturePngImage(
-                rig.repaintKey,
-                pixelRatio: 2,
-                background: background,
-                includeAnnotations: true,
-              ),
-        ))!;
         final written = (await tester.runAsync(File(path).readAsBytes))!;
-        expect(written, app);
-        expect(wcpPngSize(written), (width: 800, height: 200));
+        expect(written, dialog);
         await rig.stop(tester);
       },
     );
+
+    testWidgets('shows what the commands just before it changed, which the '
+        'viewer has not drawn yet', (tester) async {
+      final rig = await _Rig.start(tester);
+      await rig.pump(tester);
+      expect(
+        await _pixel(tester, await _capture(tester, rig), 4, 4),
+        _noRows.toARGB32(),
+      );
+      // Rows arrive over WCP and no frame is drawn before the export.
+      await buildView(tester, rig);
+
+      final path = p.join(rig.dir.path, 'fresh.png');
+      final reply = await rig.sendDrawing(tester, 'wavecrux.exportImage', {
+        'path': path,
+      });
+      expect(reply['type'], 'response', reason: '$reply');
+      final written = (await tester.runAsync(File(path).readAsBytes))!;
+      expect(await _pixel(tester, written, 4, 4), _rows.toARGB32());
+      await rig.stop(tester);
+    });
+
+    testWidgets('when the viewer draws no frame, says so (4) and writes '
+        'nothing', (tester) async {
+      final rig = await _Rig.start(tester);
+      await buildView(tester, rig);
+      await rig.pump(tester);
+      final path = p.join(rig.dir.path, 'stalled.png');
+      // No frame is drawn while the command waits.
+      final reply = await rig.send(tester, 'wavecrux.exportImage', {
+        'path': path,
+      });
+      expect(reply['code'], 4, reason: '$reply');
+      expect(reply['message'], contains('did not draw a frame'));
+      expect(await tester.runAsync(File(path).exists), isFalse);
+      await rig.stop(tester);
+    });
 
     testWidgets('takes a width up to 3 times the view', (tester) async {
       final rig = await _Rig.start(tester);
@@ -401,7 +503,7 @@ void main() {
       await rig.pump(tester);
 
       final path = p.join(rig.dir.path, 'small.png');
-      final reply = await rig.send(tester, 'wavecrux.exportImage', {
+      final reply = await rig.sendDrawing(tester, 'wavecrux.exportImage', {
         'path': path,
         'width': 300,
       });
@@ -410,7 +512,7 @@ void main() {
       final written = (await tester.runAsync(File(path).readAsBytes))!;
       expect(wcpPngSize(written), (width: 300, height: 75));
 
-      final refused = await rig.send(tester, 'wavecrux.exportImage', {
+      final refused = await rig.sendDrawing(tester, 'wavecrux.exportImage', {
         'path': p.join(rig.dir.path, 'huge.png'),
         'width': 1201,
       });
@@ -425,25 +527,12 @@ void main() {
       await buildView(tester, rig);
       await rig.pump(tester);
       final path = p.join(rig.dir.path, 'range.png');
-      Map<String, dynamic>? reply;
-      await tester.runAsync(() async {
-        unawaited(
-          rig.ws
-              .legacy('wavecrux.exportImage', {
-                'path': path,
-                'range': {'start': 100, 'end': 200},
-              })
-              .then((r) => reply = r),
-        );
-      });
       // The command waits one frame for the canvas to draw the range.
-      for (var i = 0; i < 200 && reply == null; i++) {
-        await tester.pump();
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 10)),
-        );
-      }
-      expect(reply?['type'], 'response', reason: '$reply');
+      final reply = await rig.sendDrawing(tester, 'wavecrux.exportImage', {
+        'path': path,
+        'range': {'start': 100, 'end': 200},
+      });
+      expect(reply['type'], 'response', reason: '$reply');
       final mapper = rig.tab.read(timeMapperProvider);
       expect(mapper.visibleStartTime, 100);
       expect(mapper.visibleEndTime, 200);

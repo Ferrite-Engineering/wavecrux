@@ -181,7 +181,10 @@ code 3). A height outside 16 to 200 is refused, never clamped.
 `wavecrux.exportImage` writes what File > Export Waveform… writes, from the same code.
 A PNG is the view on screen, at the dialog's 2x unless `width` asks for
 another size (at most 3 times the view); with a `range` the view moves to it
-first, as `set_viewport_range` moves it, and stays there. An SVG draws the
+first, as `set_viewport_range` moves it, and stays there. The capture waits
+for the viewer's next frame, so it shows what the commands before it changed;
+a viewer that draws no frame within two seconds (a minimised window) is error
+code 4. An SVG draws the
 tab's signal rows over the `range`, or over the view, 1200 units wide unless
 `width` says otherwise (320 to 16384). Any tier can export, as in the app; an
 educational licence adds its mark, as in the app. The app must be showing its

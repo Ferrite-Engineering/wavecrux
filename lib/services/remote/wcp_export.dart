@@ -25,6 +25,26 @@ const int kWcpSvgWidthMin = 320;
 /// `wavecrux.exportImage`: the widest SVG, in user units.
 const int kWcpSvgWidthMax = 16384;
 
+/// `wavecrux.exportImage`: how long a PNG export waits for the viewer to draw
+/// a frame before it says the viewer did not draw one. A minimised or covered
+/// window draws no frames, and the connection's commands run one at a time.
+const Duration kWcpFrameTimeout = Duration(seconds: 2);
+
+/// Waits until the viewer has drawn a frame, at most [kWcpFrameTimeout].
+///
+/// A PNG is a capture of the layers the last frame painted. A command that
+/// changed the view just before (rows, names, colours, the zoom) has not been
+/// drawn yet: on localhost its reply comes back well inside one frame. So
+/// every capture first waits for the next frame (`endOfFrame` asks for one
+/// when none is coming), or the image would silently show the state before.
+Future<void> _wcpDrawnFrame() async {
+  try {
+    await WidgetsBinding.instance.endOfFrame.timeout(kWcpFrameTimeout);
+  } on TimeoutException {
+    throw const WcpException('The viewer did not draw a frame', code: 4);
+  }
+}
+
 /// The problem with [path] as the file a WCP command is about to write, or
 /// null when it may be written.
 ///
@@ -154,9 +174,11 @@ extension _WcpExport on RemoteControlNotifier {
   /// File > Export Waveform… writes it, in the `format` the path's extension names
   /// (`png` or `svg`; given, it must agree).
   ///
-  /// A PNG is a capture of the view on screen, as the dialog's is: with a
-  /// `range` the view is first moved to it, as `set_viewport_range` moves
-  /// it, and stays there. `width` is the image's width in pixels; it sets
+  /// A PNG is a capture of the view on screen, as the dialog's is, taken
+  /// after the viewer draws its next frame (so it shows what the commands
+  /// before it changed; code 4 when no frame comes): with a `range` the
+  /// view is first moved to it, as `set_viewport_range` moves it, and stays
+  /// there. `width` is the image's width in pixels; it sets
   /// the pixel ratio, at most the dialog's 3x (default 2x). An SVG draws the
   /// tab's signal rows over the `range`, or over the view without one,
   /// `width` user units wide (default the dialog's). `annotations` (default
@@ -241,9 +263,10 @@ extension _WcpExport on RemoteControlNotifier {
     if (range != null) {
       await _requireViewport(tab);
       tab.read(navigationProvider.notifier).fitRange(range.start, range.end);
-      // One frame for the canvas to draw the range before it is captured.
-      await WidgetsBinding.instance.endOfFrame;
     }
+    // One frame for the canvas to draw the range, and whatever the commands
+    // before this one changed, before it is captured.
+    await _wcpDrawnFrame();
     final key = host.activeTabRepaintKey;
     var pixelRatio = kWcpPngPixelRatioDefault;
     if (width != null) {
