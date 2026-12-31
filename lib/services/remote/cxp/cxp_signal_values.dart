@@ -146,11 +146,21 @@ CxpTime cxpTimeOfTick(int tick, Timescale? timescale) {
 class _TraceNames {
   _TraceNames(List<Variable> variables) {
     for (final v in variables) {
-      byPath.putIfAbsent(v.fullPath, () => v);
+      if (byPath.containsKey(v.fullPath)) {
+        shared.add(v.fullPath);
+      } else {
+        byPath[v.fullPath] = v;
+      }
     }
   }
 
   final Map<String, Variable> byPath = <String, Variable>{};
+
+  /// The full paths more than one variable holds. A trace declared bit by
+  /// bit (`$var wire 1 # q [3] $end`, a gate-level netlist's `\q_reg[3]`)
+  /// gives every bit the name `q`, and the reader keeps no index, so the
+  /// path names several wires and none of them is read for it.
+  final Set<String> shared = <String>{};
 }
 
 /// Keyed on the source's hierarchy list, which a source replaces when it
@@ -171,8 +181,11 @@ _TraceNames _namesOf(WaveformDataSource source) {
 /// Each element of kind `signal`, `net` or `port` is found under one root
 /// (CXP §9.13.2), never by its last segment alone: `unknown_path` when the
 /// trace has no such signal under that root, `ambiguous_path` when no root
-/// could be chosen. Any other kind, and a signal that is not a bit vector
-/// (a real, a string, an event), is `unavailable`. A found signal's value is
+/// could be chosen. Any other kind, a signal that is not a bit vector (a
+/// real, a string, an event), a bit or part select (the reader gives no
+/// declared range to resolve it against) and a path more than one variable
+/// of the trace holds are `unavailable`: no value is stated that could name
+/// another wire. A found signal's value is
 /// what [valuesAtTimes] reads at the instant, every bit `x` when nothing was
 /// recorded by then, in the radix [shownRadix] says it is shown in, else
 /// the request's `radix_hint`, else hex (§9.14.1). `x` and `z` bits are kept.
@@ -210,6 +223,16 @@ Future<CruxCxpSignalValuesResult> readCxpSignalValues({
     root: request.root,
   );
 
+  // A match that cannot be read with certainty states no value: a bit or
+  // part select, because the reader gives no declared range to resolve it
+  // against (`[15:8]` and `[0:7]` would be read as `[7:0]`), and a path
+  // more than one variable holds.
+  bool readable(CxpSignalPathMatch m) =>
+      m.outcome == CxpSignalPathOutcome.matched &&
+      m.selectFrom == null &&
+      m.selectTo == null &&
+      !names.shared.contains(m.traceSignal);
+
   // Every matched signal loaded in one call: a source that reads a set
   // together (the FFI reader on an FST file) makes one pass for a request
   // of 256 wires instead of 256. A signal that fails to load is answered
@@ -217,8 +240,7 @@ Future<CruxCxpSignalValuesResult> readCxpSignalValues({
   try {
     await source.loadSignals(<String>{
       for (final m in matched.matches)
-        if (m.outcome == CxpSignalPathOutcome.matched)
-          names.byPath[m.traceSignal]!.signalRef,
+        if (readable(m)) names.byPath[m.traceSignal]!.signalRef,
     });
   } on Object {
     // Each value is read on its own below; one bad signal spoils no other.
@@ -246,6 +268,9 @@ Future<CruxCxpSignalValuesResult> readCxpSignalValues({
           path: path,
           state: CxpSignalState.ambiguousPath,
         );
+      case CxpSignalPathOutcome.matched when !readable(match):
+        // Left `unavailable`, as filled in above.
+        break;
       case CxpSignalPathOutcome.matched:
         final variable = names.byPath[match.traceSignal]!;
         try {
@@ -254,8 +279,6 @@ Future<CruxCxpSignalValuesResult> readCxpSignalValues({
             variable,
             tick,
             path: path,
-            selectFrom: match.selectFrom,
-            selectTo: match.selectTo,
             radix: cxpValueRadix(
               shown: shownRadix[variable.signalRef],
               hint: request.radixHint,
@@ -290,8 +313,6 @@ Future<CxpSignalValue> _valueOf(
   int tick, {
   required String path,
   required String radix,
-  int? selectFrom,
-  int? selectTo,
 }) async {
   CxpSignalValue unavailable() =>
       CxpSignalValue.unread(path: path, state: CxpSignalState.unavailable);
@@ -313,25 +334,5 @@ Future<CxpSignalValue> _valueOf(
   } else {
     bits = raw;
   }
-  if (selectFrom == null || selectTo == null) {
-    return CxpSignalValue.fromBits(path: path, bits: bits, radix: radix);
-  }
-  // A select is resolved against the vector's range. The reader gives no
-  // declared range, so it is taken as [width-1:0], the most significant
-  // bit first in [bits].
-  final width = bits.length;
-  if (selectFrom >= width || selectTo >= width) {
-    return CxpSignalValue.unread(path: path, state: CxpSignalState.unknownPath);
-  }
-  final step = selectFrom >= selectTo ? -1 : 1;
-  final selected = StringBuffer();
-  for (var index = selectFrom; ; index += step) {
-    selected.write(bits[width - 1 - index]);
-    if (index == selectTo) break;
-  }
-  return CxpSignalValue.fromBits(
-    path: path,
-    bits: selected.toString(),
-    radix: radix,
-  );
+  return CxpSignalValue.fromBits(path: path, bits: bits, radix: radix);
 }

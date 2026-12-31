@@ -1,7 +1,7 @@
 # Fixture: CXP signal values
 
-`values.vcd`, for WaveCrux's answer to a CXP `request_signal_values`
-(`test/services/remote/cxp/cxp_signal_values_test.dart`).
+`values.vcd` and `bit_declared.vcd`, for WaveCrux's answer to a CXP
+`request_signal_values` (`test/services/remote/cxp/cxp_signal_values_test.dart`).
 
 ## Where it came from
 
@@ -34,6 +34,25 @@ significant, a group all `z` is `z`, any other group holding `x` or `z` is
   state `x`. `tb.dut.q` is `1`.
 - `#20`: `data` is `b11111111` (hex `ff`), `bus` `b0000` (hex `0`),
   `tb.dut.q` `0`.
-- A bit or part select of `data` at `#0`, index 7 the most significant:
-  `[3:0]` is `0101` (hex `5`), `[7]` is `1`, `[0:3]` is `1010` (index 0
-  first: hex `a`).
+- A bit or part select of `data` (`[3:0]`, `[7]`, `[0:3]`, `[8]`) states
+  no value: the reader gives the width and not the declared range, so a
+  select cannot be resolved as CXP §9.13.2 requires, and is `unavailable`.
+
+## `bit_declared.vcd`
+
+`tb.dut` holds an 8-bit `data` and four 1-bit wires declared bit by bit,
+as a gate-level netlist's dump declares each bit of a register:
+
+- `$var wire 1 " q [3] $end` and `$var wire 1 # q [1] $end`. The reader
+  (wellen) takes the index off the name, so both are named `q`; their
+  indices are not adjacent, so wellen keeps them as two variables and the
+  full path `tb.dut.q` belongs to both. At `#0` bit 3 is `1` and bit 1 is
+  `0`, at `#10` the reverse. A request for `top.q`, or for `top.q[3]` (no
+  trace signal has that name, so the select is taken off and `tb.dut.q` is
+  what remains), names two wires and states no value (`unavailable`).
+- `$var wire 1 $ r [3] $end` and `$var wire 1 % r [2] $end`, declared one
+  after the other with adjacent indices, which wellen joins into one 2-bit
+  variable `r` (bits 3 and 2). At `#0` it is `10` (hex `2`), at `#10` `01`
+  (hex `1`). A select of it, `top.r[3]`, is `unavailable` like any select.
+
+`data` is `b10100101` throughout: hex `a5`.

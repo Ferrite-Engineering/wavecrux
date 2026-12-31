@@ -22,6 +22,7 @@ import 'package:path/path.dart' as p;
 import 'package:wavecrux/domain/enums/display_format.dart';
 import 'package:wavecrux/domain/interfaces/waveform_data_source.dart';
 import 'package:wavecrux/domain/models/signal_change.dart';
+import 'package:wavecrux/domain/models/signal_filter.dart';
 import 'package:wavecrux/domain/models/signal_group.dart';
 import 'package:wavecrux/domain/models/tab_id.dart';
 import 'package:wavecrux/headless/wave_commands.dart';
@@ -404,22 +405,77 @@ void main() {
       expect(_rows(r).single, ('top.short', 'known', '01', 'hex', 8));
     });
 
-    test('bit and part selects, index 7 the most significant', () async {
+    test('a bit or part select states no value: the reader gives no '
+        'declared range to resolve it against', () async {
       final r = await read(
         _request('0ns', <String>[
           'top.data[3:0]',
           'top.data[7]',
           'top.data[0:3]',
           'top.data[8]',
+          'top.data',
         ]),
       );
       expect(_rows(r), <(String, String, String?, String?, int?)>[
-        ('top.data[3:0]', 'known', '5', 'hex', 4),
-        ('top.data[7]', 'known', '1', 'hex', 1),
-        ('top.data[0:3]', 'known', 'a', 'hex', 4),
-        ('top.data[8]', 'unknown_path', null, null, null),
+        ('top.data[3:0]', 'unavailable', null, null, null),
+        ('top.data[7]', 'unavailable', null, null, null),
+        ('top.data[0:3]', 'unavailable', null, null, null),
+        ('top.data[8]', 'unavailable', null, null, null),
+        ('top.data', 'known', 'a5', 'hex', 8),
       ]);
+      // The selects still name the root: they are matched, then not read.
+      expect(r.root, 'tb.dut');
     });
+  });
+
+  group('bit_declared.vcd: a path two variables hold is never read', () {
+    late WaveFile bits;
+
+    setUpAll(() async {
+      bits = await openWithWellen(
+        p.absolute('test', 'fixtures', 'cxp_signal_values', 'bit_declared.vcd'),
+      );
+    });
+
+    tearDownAll(() => bits.close());
+
+    test('the reader names q [3] and q [1] both tb.dut.q, and joins r [3] '
+        'and r [2] into one 2-bit r, as PROVENANCE.md says', () {
+      final variables = bits.source.findVariables(const SignalFilter());
+      expect(variables.where((v) => v.fullPath == 'tb.dut.q'), hasLength(2));
+      final r = variables.where((v) => v.fullPath == 'tb.dut.r');
+      expect(r.map((v) => v.bitWidth), <int?>[2]);
+    });
+
+    test(
+      'the whole name and a select both come back without a value',
+      () async {
+        // Hand-derived (PROVENANCE.md): r is 10 at #0 (hex 2), 01 at #10.
+        for (final (at, r) in <(String, String)>[('0ns', '2'), ('10ns', '1')]) {
+          final answer = await readCxpSignalValues(
+            request: _request(at, <String>[
+              'top.q',
+              'top.q[3]',
+              'top.q[1]',
+              'top.r',
+              'top.r[3]',
+              'top.data',
+            ]),
+            source: bits.source,
+          );
+          expect(answer.honored, isTrue, reason: at);
+          expect(answer.root, 'tb.dut', reason: at);
+          expect(_rows(answer), <(String, String, String?, String?, int?)>[
+            ('top.q', 'unavailable', null, null, null),
+            ('top.q[3]', 'unavailable', null, null, null),
+            ('top.q[1]', 'unavailable', null, null, null),
+            ('top.r', 'known', r, 'hex', 2),
+            ('top.r[3]', 'unavailable', null, null, null),
+            ('top.data', 'known', 'a5', 'hex', 8),
+          ], reason: at);
+        }
+      },
+    );
   });
 
   group('values.vcd: paths that name nothing are answered, never dropped', () {

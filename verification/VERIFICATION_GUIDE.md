@@ -8553,6 +8553,32 @@ an `←` prefix and the requested path in the summary line.
 4. Clear the editor command (empty string). Send the same request —
    ack now returns `honored: false, reason: "no editor command configured"`.
 
+### 22.12.5a Signal values and `notify_cursor` (from 2.1)
+
+WaveCrux answers [CXP §9.13](https://edacrux.app/cxp#sec-9-13)
+`request_signal_values` and sends §9.12 `notify_cursor`, so NetCrux can
+draw a schematic's values at the WaveCrux cursor. With a VCD open and a
+test peer connected:
+
+1. Send `RequestSignalValues(time: <t>, elements: [net:<top>.<path>, ...])`.
+   The ack carries the trace tick as `time`, the `root` it read under, and
+   one value per element in order. Each value is what
+   `wavecrux values <file> --signal <root>.<path> --at <tick> --json`
+   prints, in the radix the signal list shows it in, else the request's
+   `radix_hint`, else hex; `x` and `z` bits are kept.
+2. A path the trace lacks is `unknown_path`; a name at two levels with no
+   deciding root is `ambiguous_path`; a `cell`, a real, a bit or part select
+   (`data[3]`: the reader keeps no declared range) and a path that names
+   several bit-by-bit declarations are `unavailable`. None is dropped.
+3. A time after the end of the trace is declined, not clamped.
+4. Subscribe the peer to `notify_cursor` and drag the primary cursor: at
+   most ten messages a second arrive and the last names the resting time.
+   A cursor placed by a peer's `request_highlight` and a move of the
+   secondary cursor alone send nothing; neither does anything while
+   "Broadcast selection automatically" is off.
+
+The live NetCrux check is in the checklist's §12.8 `[Coverage: MANUAL]` row.
+
 ### 22.12.6 Tier-gate scenarios
 
 CXP is open-core, so there is no Pro/EDU/Enterprise gate. The
@@ -8586,6 +8612,9 @@ panel surfaces an offline banner when the server is stopped.
 | Two `WaveCruxCxpServer`s sharing one manifest dir end up mutually CONNECTED; `discoveredPeers` excludes self | `[Coverage: UNIT]` | `test/services/remote/cxp/wavecrux_cxp_server_test.dart` ("peer connector (symmetric connect regression)" + discovery group) |
 | Inbound `request_highlight` over a **connector-dialed** link reaches the peer's WaveCrux handler and its ack routes back (presence alone is not sufficient) | `[Coverage: UNIT]` | `test/services/remote/cxp/wavecrux_cxp_server_test.dart` ("peer connector" group, e2e product-traffic case) |
 | Real two-app cross-product discovery, >5-minute persistence, crash-manifest prune (§22.12.2b) | `[Coverage: MANUAL]` | Needs two separately-installed suite apps; not drivable in-process |
+| `readCxpSignalValues`: one root per request, CLI equality, radix order, x/z kept, every element answered in order, selects and shared paths `unavailable`, after-end and no-timescale declines, the §9.13.3 bounds (§22.12.5a) | `[Coverage: UNIT]` | `test/services/remote/cxp/cxp_signal_values_test.dart` (fixtures `test/fixtures/cxp_signal_values/`) |
+| The request handler: trace choice, canvas radix, nothing the user sees changes | `[Coverage: UNIT]` | `test/services/remote/cxp/cxp_signal_values_handler_test.dart` |
+| `notify_cursor`: at most once per 100 ms with the resting position sent; nothing for peer-placed or secondary-cursor moves or with the broadcast off | `[Coverage: UNIT]` | `test/services/remote/cxp/cxp_cursor_broadcast_test.dart` (fake clock) |
 
 ---
 
