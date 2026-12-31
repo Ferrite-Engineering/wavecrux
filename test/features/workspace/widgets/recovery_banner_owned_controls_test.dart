@@ -21,8 +21,10 @@ void main() {
     WidgetTester tester, {
     required VoidCallback onResume,
     required VoidCallback onReset,
+    Locale? locale,
   }) => tester.pumpWidget(
     MaterialApp(
+      locale: locale,
       localizationsDelegates: L10N.localizationsDelegates,
       supportedLocales: L10N.supportedLocales,
       home: Scaffold(
@@ -66,4 +68,19 @@ void main() {
         .toSet();
     expect(variants, {CruxButtonVariant.normal});
   });
+
+  for (final locale in const [
+    Locale('en'),
+    Locale('zh', 'CN'),
+    Locale('ja'),
+    Locale('ko'),
+  ]) {
+    testWidgets('locale sweep: renders both actions in $locale', (
+      tester,
+    ) async {
+      await pump(tester, onResume: () {}, onReset: () {}, locale: locale);
+      expect(tester.takeException(), isNull);
+      expect(find.byType(CruxButton), findsNWidgets(2));
+    });
+  }
 }

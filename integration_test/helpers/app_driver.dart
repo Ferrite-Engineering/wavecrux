@@ -54,6 +54,8 @@ import 'package:wavecrux/services/session/restore_guard_service.dart';
 import 'package:wavecrux/services/tabs/tab_container_manager.dart';
 import 'package:wavecrux/services/workspace/wavecrux_workspace_codec.dart';
 
+import '../../test/helpers/crux_control_finders.dart';
+
 /// Suppresses the macOS embedder's mid-test "semantics enabled" signal so
 /// integration tests don't trip the framework's
 /// `_verifySemanticsHandlesWereDisposed` check at teardown.
@@ -482,7 +484,7 @@ Future<void> activateDecoder(
 
   if (runAutoBind) {
     // The Inspector now shows the new decoder's draft. Trigger auto-bind.
-    await tapInInspector(tester, find.text('Auto-bind signals'));
+    await tapInInspector(tester, findCruxButton('Auto-bind signals'));
 
     // DecoderAutoBindPreviewDialog is now open. Apply all suggested bindings.
     await tester.tap(find.text('Apply all'));

@@ -1,8 +1,10 @@
 // Copyright 2026 Ferrite Engineering LLC
 // SPDX-License-Identifier: Apache-2.0
 
+import 'package:crux_a11y/crux_a11y.dart' show CruxSlider;
 import 'package:crux_a11y/crux_a11y_testing.dart';
-import 'package:crux_ide_layout/crux_ide_layout.dart' show CruxPopUpButton;
+import 'package:crux_ide_layout/crux_ide_layout.dart'
+    show CruxPopUpButton, CruxTextField;
 import 'package:crux_material/crux_material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -265,6 +267,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.byType(Slider), findsOneWidget);
+        expect(find.byType(CruxSlider), findsOneWidget);
       },
     );
 
@@ -294,6 +297,7 @@ void main() {
 
         expect(find.byType(Slider), findsNothing);
         expect(find.byType(TextField), findsOneWidget);
+        expect(find.byType(CruxTextField), findsOneWidget);
       },
     );
 

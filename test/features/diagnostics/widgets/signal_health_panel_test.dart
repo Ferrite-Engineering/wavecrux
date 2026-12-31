@@ -131,6 +131,9 @@ void main() {
       await tester.pumpWidget(_wrap(const SignalHealthPanel()));
       await tester.pump();
       expect(find.text('Run Analysis'), findsOneWidget);
+      // The owned control, in the primary role (the one action of the panel).
+      final run = tester.widget<CruxButton>(find.byType(CruxButton));
+      expect(run.variant, CruxButtonVariant.primary);
     });
 
     testWidgets('Run Analysis button is disabled when no file is loaded', (

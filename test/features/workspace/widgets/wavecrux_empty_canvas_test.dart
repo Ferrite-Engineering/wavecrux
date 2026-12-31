@@ -3,6 +3,8 @@
 
 import 'dart:io';
 
+import 'package:crux_ide_layout/crux_ide_layout.dart'
+    show CruxButton, CruxButtonVariant;
 import 'package:crux_material/crux_material.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -128,6 +130,11 @@ void main() {
     await tester.pumpWidget(harness(const Locale('en'), DeviceClass.desktop));
     await settle(tester);
     expect(find.byKey(const Key('emptyCanvasOpenFileButton')), findsOneWidget);
+    // Open File is the default action: the owned control, in the primary role.
+    final openFile = tester.widget<CruxButton>(
+      find.byKey(const Key('emptyCanvasOpenFileButton')),
+    );
+    expect(openFile.variant, CruxButtonVariant.primary);
     // There is intentionally no new-tab affordance: a blank tab is a dead-end
     // (opening a file always spawns a fresh tab), so the button was removed.
     expect(find.byKey(const Key('emptyCanvasNewTabButton')), findsNothing);

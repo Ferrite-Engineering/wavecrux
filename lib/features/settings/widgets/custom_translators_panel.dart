@@ -56,10 +56,10 @@ class CustomTranslatorsPanel extends ConsumerWidget {
           const SizedBox(height: 8),
           Align(
             alignment: Alignment.centerLeft,
-            child: FilledButton.tonalIcon(
+            child: CruxButton(
               onPressed: () => _edit(context, ref, notifier, null),
-              icon: const Icon(Icons.add, size: 18),
-              label: Text(l10n.customTranslatorsAdd),
+              icon: Icons.add,
+              label: l10n.customTranslatorsAdd,
             ),
           ),
         ],

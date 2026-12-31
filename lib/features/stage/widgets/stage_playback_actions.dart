@@ -100,6 +100,9 @@ class _PlaybackAction extends StatelessWidget {
       tooltip: tooltip,
       color: highlighted ? theme.colorScheme.primary : null,
       onPressed: onPressed,
+      // The dock strip is 28 px tall on every layout; the touch target of
+      // CruxIconButton would crowd the tabs out of it.
+      size: 28,
     );
   }
 }

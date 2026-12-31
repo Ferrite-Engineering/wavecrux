@@ -21,6 +21,8 @@ import 'package:wavecrux/features/stage/widgets/stage_instance_tile.dart';
 import 'package:wavecrux/l10n/generated/l10n.dart';
 import 'package:wavecrux/plugins/stage_registry.dart';
 
+import '../../../helpers/crux_control_finders.dart';
+
 class _LedStub extends StageWidget {
   const _LedStub();
   @override
@@ -137,6 +139,7 @@ void main() {
         tester,
         instance: const StageInstance(id: 'i0', widgetId: 'led'),
       );
+      expect(findCruxIconButton('Remove widget'), findsOneWidget);
       await tester.tap(find.byTooltip('Remove widget'));
       await tester.pumpAndSettle();
       final panel = container.read(stageWorkspaceProvider).activePanel!;

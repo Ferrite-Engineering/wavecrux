@@ -13,6 +13,8 @@ import 'package:wavecrux/l10n/generated/l10n.dart';
 import 'package:wavecrux/services/host_bridge/editor_host_provider.dart';
 import 'package:wavecrux/services/rtl_source/rtl_source_loader.dart';
 
+import '../../../helpers/crux_control_finders.dart';
+
 // ── Fake notifier ────────────────────────────────────────────────────────────
 
 class _FakeNotifier extends RtlSourceNotifier {
@@ -282,7 +284,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     final l10n = await L10N.delegate.load(const Locale('en'));
-    final btn = find.text(l10n.rtlSourceLoadStemsButton);
+    final btn = findCruxButton(l10n.rtlSourceLoadStemsButton);
     expect(btn, findsOneWidget);
     await tester.tap(btn);
     expect(loadCount, 1);

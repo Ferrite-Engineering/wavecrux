@@ -4,6 +4,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:crux_ide_layout/crux_ide_layout.dart' show CruxButton;
 import 'package:crux_license/crux_license.dart';
 import 'package:crux_material/crux_material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -148,6 +149,33 @@ void main() {
     expect(find.text('Row Sample'), findsOneWidget);
     expect(find.textContaining('7.7.7'), findsOneWidget);
     expect(find.text(bundlePath), findsOneWidget);
+  });
+
+  testWidgets('Load and Watch are owned buttons, not Material filled ones', (
+    tester,
+  ) async {
+    late final CustomWidgetBundleManager manager;
+    await tester.runAsync(() async {
+      manager = await _makeManager(tempDir: tempDir);
+    });
+    addTearDown(manager.dispose);
+    await tester.pumpWidget(
+      _wrap(
+        child: CustomWidgetsPanel(overrideManager: manager),
+        tier: LicenseTier.pro,
+      ),
+    );
+    await _pumpFrames(tester);
+
+    final buttons = tester
+        .widgetList<CruxButton>(find.byType(CruxButton))
+        .toList();
+    expect(
+      buttons.map((b) => b.icon),
+      containsAll(<IconData>[Icons.folder_open, Icons.folder_special]),
+    );
+    expect(buttons.every((b) => b.onPressed != null), isTrue);
+    expect(find.byType(FilledButton), findsNothing);
   });
 
   testWidgets('Load button invokes the override picker and registers the '

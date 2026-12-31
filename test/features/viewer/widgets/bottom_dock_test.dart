@@ -321,6 +321,17 @@ void main() {
         );
         expect(find.byIcon(Icons.stop), findsNothing);
 
+        // Each transport action is the owned icon button at the dock strip's
+        // 28 px, whatever the layout.
+        for (final key in const [
+          'stagePlaybackPlayPause',
+          'stagePlaybackFollow',
+        ]) {
+          final button = tester.widget(find.byKey(ValueKey(key)));
+          expect(button, isA<CruxIconButton>(), reason: key);
+          expect((button as CruxIconButton).size, 28, reason: key);
+        }
+
         // Follow-viewport toggles the per-tab playback state from the strip.
         expect(container.read(playbackProvider).followViewport, isTrue);
         await tester.tap(find.byKey(const ValueKey('stagePlaybackFollow')));

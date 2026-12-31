@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import 'package:crux_ide_layout/crux_ide_layout.dart'
-    show CruxPopUpButton, CruxSegmentedControl;
+    show CruxButton, CruxButtonVariant, CruxPopUpButton, CruxSegmentedControl;
 import 'package:crux_material/crux_material.dart';
 import 'package:crux_settings/crux_settings.dart';
 import 'package:crux_settings_ui/crux_settings_ui.dart';
@@ -248,6 +248,21 @@ void main() {
       expect(
         container.read(appSettingsProvider).value?.signalTreeNaturalSort,
         isFalse,
+      );
+    });
+
+    testWidgets('Reset session is the owned control, in the destructive role', (
+      tester,
+    ) async {
+      await tester.pumpWidget(_wrap());
+      await tester.pumpAndSettle();
+      await _selectCategory(tester, 'File Handling');
+      final reset = find.byKey(const Key('settingsResetSessionButton'));
+      await tester.ensureVisible(reset);
+      expect(tester.widget(reset), isA<CruxButton>());
+      expect(
+        tester.widget<CruxButton>(reset).variant,
+        CruxButtonVariant.destructive,
       );
     });
 

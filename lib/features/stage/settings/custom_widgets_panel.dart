@@ -197,15 +197,15 @@ class _PanelBodyState extends State<_PanelBody> {
           Wrap(
             spacing: 8,
             children: [
-              FilledButton.tonalIcon(
+              CruxButton(
                 onPressed: _onLoadBundle,
-                icon: const Icon(Icons.folder_open),
-                label: Text(l10n.customStageWidgetsLoadButton),
+                icon: Icons.folder_open,
+                label: l10n.customStageWidgetsLoadButton,
               ),
-              FilledButton.tonalIcon(
+              CruxButton(
                 onPressed: _onWatchDirectory,
-                icon: const Icon(Icons.folder_special),
-                label: Text(l10n.customStageWidgetsWatchButton),
+                icon: Icons.folder_special,
+                label: l10n.customStageWidgetsWatchButton,
               ),
             ],
           ),

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import 'package:crux_ide_layout/crux_ide_layout.dart'
-    show CruxButton, CruxPopUpButton, CruxTextFormField;
+    show CruxButton, CruxButtonVariant, CruxPopUpButton, CruxTextFormField;
 import 'package:crux_material/crux_material.dart';
 import 'package:crux_settings_ui/crux_settings_ui.dart' show CruxFormRow;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -124,6 +124,24 @@ void main() {
       await _openDialog(tester);
       final l10n = tester.element(find.byType(PatternSearchDialog)).l10n;
       expect(find.text(l10n.patternSearchDialogTitle), findsOneWidget);
+    });
+
+    testWidgets('Search is the primary action, Cancel is not', (tester) async {
+      await tester.pumpWidget(_buildApp());
+      await _openDialog(tester);
+      final l10n = tester.element(find.byType(PatternSearchDialog)).l10n;
+      expect(
+        tester
+            .widget<CruxButton>(findCruxButton(l10n.patternSearchSearchButton))
+            .variant,
+        CruxButtonVariant.primary,
+      );
+      expect(
+        tester
+            .widget<CruxButton>(findCruxButton(l10n.patternSearchCancelButton))
+            .variant,
+        CruxButtonVariant.normal,
+      );
     });
 
     testWidgets('shows Builder and Expression mode tabs', (tester) async {

@@ -9,6 +9,7 @@
 // work irreversibly. It is a one-line behaviour that a well-meaning refactor
 // would invert without noticing, which is why it has a test of its own.
 
+import 'package:crux_ide_layout/crux_ide_layout.dart';
 import 'package:crux_material/crux_material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -77,7 +78,31 @@ void main() {
 
   testWidgets('draws nothing with no pending decision', (tester) async {
     await _pump(tester);
-    expect(find.byType(TextButton), findsNothing);
+    expect(find.byType(CruxButton), findsNothing);
+    expect(
+      find.byKey(const ValueKey('annotation-adopt-keep-all')),
+      findsNothing,
+    );
+  });
+
+  testWidgets('the default action is primary, discard is destructive', (
+    tester,
+  ) async {
+    await _pump(tester, pending: _mixed());
+    CruxButton button(String key) =>
+        tester.widget<CruxButton>(find.byKey(ValueKey(key)));
+    expect(
+      button('annotation-adopt-keep-all').variant,
+      CruxButtonVariant.primary,
+    );
+    expect(
+      button('annotation-adopt-discard').variant,
+      CruxButtonVariant.destructive,
+    );
+    expect(
+      button('annotation-adopt-dont-ask').variant,
+      CruxButtonVariant.normal,
+    );
   });
 
   testWidgets('names the count and the participants', (tester) async {

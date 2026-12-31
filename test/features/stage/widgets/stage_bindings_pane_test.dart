@@ -30,6 +30,8 @@ import 'package:wavecrux/l10n/generated/l10n.dart';
 import 'package:wavecrux/plugins/stage_registry.dart';
 import 'package:wavecrux/services/riscv/rvfi_detection_service.dart';
 
+import '../../../helpers/crux_control_finders.dart';
+
 class _BoardLikeStub extends StageWidget {
   const _BoardLikeStub();
   @override
@@ -423,6 +425,8 @@ void main() {
         selectedInstanceId: 'i0',
       );
       expect(container.read(stageSelectedInstanceProvider), 'i0');
+      // The close action is the owned icon button, not Material's.
+      expect(findCruxIconButton('Close bindings pane'), findsOneWidget);
       await tester.tap(find.byTooltip('Close bindings pane'));
       await tester.pumpAndSettle();
       expect(container.read(stageSelectedInstanceProvider), isNull);

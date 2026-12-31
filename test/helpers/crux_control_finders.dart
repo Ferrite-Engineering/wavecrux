@@ -13,6 +13,12 @@ Finder findCruxButton(String label) => find.byWidgetPredicate(
   description: 'CruxButton "$label"',
 );
 
+/// Finds the [CruxIconButton] whose tooltip is [tooltip].
+Finder findCruxIconButton(String tooltip) => find.byWidgetPredicate(
+  (widget) => widget is CruxIconButton && widget.tooltip == tooltip,
+  description: 'CruxIconButton "$tooltip"',
+);
+
 /// Finds the [CruxChip] named [label].
 Finder findCruxChip(String label) => find.byWidgetPredicate(
   (widget) => widget is CruxChip && widget.label == label,

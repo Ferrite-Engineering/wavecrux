@@ -4,6 +4,8 @@
 import 'dart:io';
 
 import 'package:crux_a11y/crux_a11y.dart';
+import 'package:crux_ide_layout/crux_ide_layout.dart'
+    show CruxButton, CruxButtonVariant;
 import 'package:crux_material/crux_material.dart';
 import 'package:flutter/foundation.dart'
     show TargetPlatform, debugDefaultTargetPlatformOverride;
@@ -362,6 +364,10 @@ void main() {
     final l10n = await L10N.delegate.load(const Locale('en'));
     expect(find.text(l10n.decoderPluginsBannerNeedsAck), findsOneWidget);
     expect(find.text(l10n.decoderPluginsBannerReview), findsOneWidget);
+    final review = tester.widget<CruxButton>(
+      findCruxButton(l10n.decoderPluginsBannerReview),
+    );
+    expect(review.variant, CruxButtonVariant.primary);
   });
 
   testWidgets('shows disabled banner when plugin loading is disabled', (

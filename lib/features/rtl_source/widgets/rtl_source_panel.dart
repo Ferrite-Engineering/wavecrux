@@ -232,10 +232,10 @@ class _Body extends StatelessWidget {
             ),
             if (onLoadStems != null) ...[
               const SizedBox(height: 16),
-              FilledButton.tonalIcon(
+              CruxButton(
                 onPressed: onLoadStems,
-                icon: const Icon(Icons.folder_open, size: 16),
-                label: Text(l10n.rtlSourceLoadStemsButton),
+                icon: Icons.folder_open,
+                label: l10n.rtlSourceLoadStemsButton,
               ),
             ],
             if (error != null) ...[
