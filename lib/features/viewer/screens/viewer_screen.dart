@@ -112,6 +112,7 @@ import 'package:wavecrux/features/viewer/providers/session_providers.dart';
 import 'package:wavecrux/features/viewer/providers/streaming_source_provider.dart';
 import 'package:wavecrux/features/viewer/providers/switching_activity_provider.dart';
 import 'package:wavecrux/features/viewer/providers/time_providers.dart';
+import 'package:wavecrux/features/viewer/providers/unloaded_tab_load.dart';
 import 'package:wavecrux/features/viewer/providers/waveform_source_provider.dart';
 import 'package:wavecrux/features/viewer/providers/x_trace_provider.dart';
 import 'package:wavecrux/features/viewer/widgets/bottom_dock.dart';

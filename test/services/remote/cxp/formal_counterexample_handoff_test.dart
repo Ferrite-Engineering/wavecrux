@@ -4,6 +4,7 @@
 @TestOn('vm')
 library;
 
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:crux_cxp/crux_cxp.dart';
@@ -17,12 +18,15 @@ import 'package:wavecrux/core/router.dart' show rootScaffoldMessengerKey;
 import 'package:wavecrux/domain/interfaces/waveform_data_source.dart';
 import 'package:wavecrux/domain/models/signal_group.dart';
 import 'package:wavecrux/features/cursors/providers/cursor_providers.dart';
+import 'package:wavecrux/features/signal_tree/providers/signal_tree_providers.dart';
 import 'package:wavecrux/features/tabs/providers/tab_providers.dart';
-import 'package:wavecrux/features/viewer/providers/signal_group_providers.dart';
+import 'package:wavecrux/features/viewer/providers/panel_layout_provider.dart';
 import 'package:wavecrux/features/viewer/providers/time_providers.dart';
 import 'package:wavecrux/features/viewer/providers/waveform_source_provider.dart';
 import 'package:wavecrux/features/workspace/providers/workspace_provider.dart';
 import 'package:wavecrux/l10n/generated/l10n.dart';
+import 'package:wavecrux/services/policy/org_share_resource.dart';
+import 'package:wavecrux/services/policy/org_theme_and_templates.dart';
 import 'package:wavecrux/services/remote/cxp/cxp_inbound_handlers.dart';
 import 'package:wavecrux/services/tabs/tab_container_manager.dart';
 import 'package:wavecrux/services/waveform/wellen_provider.dart';
@@ -236,6 +240,78 @@ void main() {
         e.signalPath,
     ];
     expect(paths, ['handshake_imm.req']);
+  });
+
+  group("the organization's session template", () {
+    // The template lists `handshake_imm.ack` and turns the value column off;
+    // a tab a hand-off opens does neither on its own.
+    late String template;
+    setUp(() {
+      final dir = Directory.systemTemp.createTempSync('cxp_org_template_');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      template = p.join(dir.path, 'house.wavecrux');
+      File(template).writeAsStringSync(
+        jsonEncode(<String, Object?>{
+          'version': 1,
+          'panels': <String, Object?>{'valueColumn': false},
+          'signals': <Object?>[
+            <String, Object?>{
+              'kind': 'signal',
+              'ref': 'stale',
+              'path': 'handshake_imm.ack',
+              'name': 'ack',
+            },
+          ],
+        }),
+      );
+    });
+
+    List<String?> shown(ProviderContainer tab) => [
+      for (final e in tab.read(signalGroupsProvider).entries) e.signalPath,
+    ];
+
+    testWidgets('a hand-off that opens a new tab seeds it before its signals '
+        'go in, so the signal it highlights stays', (tester) async {
+      // The template replaces the signal list. Seeded after the hand-off adds
+      // and selects its signal, it would drop the row the peer asked for.
+      final harness = await _handOff(
+        tester,
+        handshake,
+        suggested: const ['handshake_imm.req'],
+        orgTemplate: template,
+      );
+      expect(harness.result.honored, isTrue);
+      expect(shown(harness.tab), ['handshake_imm.ack', 'handshake_imm.req']);
+      expect(
+        harness.tab.read(selectedVariablesProvider),
+        contains('handshake_imm.req'),
+      );
+      expect(
+        harness.tab.read(panelLayoutProvider).valueColumnVisible,
+        isFalse,
+      );
+    });
+
+    testWidgets('a second hand-off into the tab it opened does not replay the '
+        'template', (tester) async {
+      final harness = await _handOff(
+        tester,
+        handshake,
+        orgTemplate: template,
+        beforeFollow: (tab) async {
+          tab
+              .read(panelLayoutProvider.notifier)
+              .setValueColumnVisible(visible: true);
+        },
+        follow: _FollowUp(
+          ElementId(kind: ElementKind.source, path: handshake),
+          const <String, Object?>{},
+        ),
+      );
+      expect(harness.openTabCount, 1);
+      expect(shown(harness.tab), ['handshake_imm.ack']);
+      expect(harness.tab.read(panelLayoutProvider).valueColumnVisible, isTrue);
+    });
   });
 
   testWidgets('a cross-probe of a trace that is already open brings that tab '
@@ -476,6 +552,7 @@ Future<_Harness> _handOff(
   Future<void> Function(ProviderContainer tab)? beforeFollow,
   List<String> suggested = const <String>[],
   List<String> suggestedBeforeFollow = const <String>[],
+  String? orgTemplate,
 }) async {
   final tcm = TabContainerManager(
     extraTabOverrides: [
@@ -487,6 +564,13 @@ Future<_Harness> _handOff(
       productTelemetryConfig,
       ...testWorkspaceOverrides(),
       tabContainerManagerProvider.overrideWithValue(tcm),
+      if (orgTemplate != null)
+        orgSessionTemplateProvider.overrideWithValue(
+          OrgResourceRef(
+            resource: OrgShareResource.parse(orgTemplate)!,
+            locked: false,
+          ),
+        ),
     ],
   );
   tcm.init(root);

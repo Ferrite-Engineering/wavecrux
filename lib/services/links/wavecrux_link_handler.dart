@@ -433,9 +433,13 @@ void _addAndSelect(
 /// tab for it, and loads it when it is not loaded.
 ///
 /// A new tab is offered the organization's session template once its file is
-/// open, as File > Open's is. A focused tab is not: it is already in the
-/// workspace, and a never-loaded one belongs to the deferred-load listener,
-/// which restores its sidecar or seeds it.
+/// open, as File > Open's is, before the caller adds the link's signal (the
+/// template replaces the signal list). A focused tab is not offered it here.
+/// When the focus makes a never-loaded restored tab active, the deferred-load
+/// listener loads it (its sidecar, else the template). When the never-loaded
+/// tab was already active, the activation changes nothing that listener sees,
+/// and the plain `openFile` below loads it: no sidecar restore and no
+/// template, unlike File > Open's dedupe of the same tab.
 Future<({ProviderContainer tab, bool openedTab})> _openOrFocus(
   ProviderContainer root,
   String path,

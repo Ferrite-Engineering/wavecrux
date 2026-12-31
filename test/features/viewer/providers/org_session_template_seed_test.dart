@@ -45,8 +45,12 @@ class _SavedSession extends SessionNotifier {
 /// The decoder was written, tested and green (`org_apply_test.dart`) while
 /// nothing handed its result to a tab, and then for months only two of the
 /// many ways a tab gets a file did (wavecrux#141). That the call sites seed is
-/// proven end to end, through the open routes, in
-/// `test/features/viewer/screens/viewer_screen_org_template_test.dart`; this
+/// proven where each one lives: File > Open and the command line in
+/// `test/features/viewer/screens/viewer_screen_org_template_test.dart`; a tab
+/// restored at launch, and the dedupe of a never-loaded tab, in
+/// `test/features/viewer/providers/unloaded_tab_load_test.dart`; a link in
+/// `test/services/links/wavecrux_link_handler_test.dart`; a CXP hand-off in
+/// `test/services/remote/cxp/formal_counterexample_handoff_test.dart`. This
 /// file proves what a call site may rely on when it calls.
 void main() {
   late Directory temp;

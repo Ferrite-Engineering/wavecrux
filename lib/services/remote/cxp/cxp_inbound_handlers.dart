@@ -699,7 +699,10 @@ Future<({bool loaded, bool openedTab})> _openWaveformInNewTab(
   // organization's session template, and before the follow-up highlight adds
   // its signal: the template replaces the signal list, so seeding after the
   // highlight would drop the signal the peer asked for. A reused tab above is
-  // not offered it (the user arranged it, or its sidecar is restoring).
+  // not offered it. A loaded one is the user's. A never-loaded one the
+  // activation made active is loaded by the deferred-load listener (its
+  // sidecar, else the template); one that was already active is loaded by the
+  // plain `openFile` above, with no sidecar restore and no template.
   await seedOrgSessionTemplateLogging(container);
   final loaded = container.read(waveformSourceProvider);
   return (

@@ -78,8 +78,8 @@ import 'package:wavecrux/features/tabs/providers/tab_providers.dart';
 import 'package:wavecrux/features/telemetry/wavecrux_telemetry_overrides.dart';
 import 'package:wavecrux/features/update/providers/observed_server_time_provider.dart';
 import 'package:wavecrux/features/update/wavecrux_update_overrides.dart';
-import 'package:wavecrux/features/viewer/providers/org_session_template_seed.dart';
 import 'package:wavecrux/features/viewer/providers/session_providers.dart';
+import 'package:wavecrux/features/viewer/providers/unloaded_tab_load.dart';
 import 'package:wavecrux/features/viewer/providers/waveform_source_provider.dart';
 import 'package:wavecrux/features/workspace/commands/open_workspace_command.dart';
 import 'package:wavecrux/features/workspace/providers/other_tabs_from_last_session_provider.dart';
@@ -1505,29 +1505,13 @@ class _WaveCruxAppState extends ConsumerState<WaveCruxApp>
     // through the normal open flow, which loads itself).
     if (source.isLoading || source.value != null) return;
     _deferredInFlight.add(tabId);
-    final service = ref.read(workspaceServiceProvider);
     final filePath = path;
     unawaited(
       () async {
         try {
-          final sidecarPath = await service.sidecarPathFor(tabId.value);
-          if (sidecarPath != null && File(sidecarPath).existsSync()) {
-            await container
-                .read(sessionProvider.notifier)
-                .loadFromPath(sidecarPath);
-            return;
-          }
-        } on Object {
-          // Fall through to plain openFile.
-        }
-        try {
-          await container
-              .read(waveformSourceProvider.notifier)
-              .openFile(filePath);
-          // No sidecar, so this restored tab has a NEW session — the one
-          // moment an organization's template may seed one. The sidecar
-          // branch above returned, which is what makes this unambiguous.
-          await seedOrgSessionTemplateLogging(container);
+          // Its sidecar when it has one, otherwise a new session offered the
+          // organization's session template.
+          await loadUnloadedTab(container, filePath);
         } on Object {
           // Non-fatal — the tab survives in the list as an unloaded entry so
           // the user can see the failure (empty canvas) rather than losing the

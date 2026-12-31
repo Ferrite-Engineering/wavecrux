@@ -191,7 +191,7 @@ extension _ViewerScreenFileIo on _ViewerScreenState {
   ///    an ALREADY-ACTIVE tab emits no `activeTabIdProvider` change, so the
   ///    deferred-load listener in `_WaveCruxAppState` never fires and the
   ///    signal tree stays empty. Only the [wasAlreadyActive] case is loaded
-  ///    here (sidecar first, mirroring `_ensureTabLoaded`); when the
+  ///    here (through `loadUnloadedTab`, as `_ensureTabLoaded` does); when the
   ///    activation actually changes the active tab, the deferred-load
   ///    listener owns the load — loading here too would race it (see the
   ///    double-load hazard documented on that listener).
@@ -221,24 +221,10 @@ extension _ViewerScreenFileIo on _ViewerScreenState {
     }
 
     if (!wasAlreadyActive) return; // deferred-load listener owns this load
-    try {
-      final sidecarPath = await ref
-          .read(workspaceServiceProvider)
-          .sidecarPathFor(id.value);
-      if (sidecarPath != null && File(sidecarPath).existsSync()) {
-        await container
-            .read(sessionProvider.notifier)
-            .loadFromPath(sidecarPath);
-        return;
-      }
-    } on Object {
-      // Fall through to a plain open, mirroring _ensureTabLoaded.
-    }
-    await sourceNotifier.openFile(path);
-    // No sidecar, so this tab has a NEW session — the one moment an
-    // organization's session template may seed one. Reaching this line is
-    // itself the proof: the restore branch above returned.
-    await seedOrgSessionTemplateLogging(container);
+    // The same load the deferred-load listener makes: the tab's sidecar when
+    // it has one, otherwise a new session offered the organization's session
+    // template.
+    await loadUnloadedTab(container, path);
   }
 
   /// Offers the organization's session template to [tabId], whose file has
