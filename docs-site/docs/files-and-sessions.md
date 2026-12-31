@@ -34,6 +34,12 @@ Drops are ignored while a dialog is open.
 
 In the browser, drop a file onto the empty canvas's drop zone instead; dropping elsewhere in the page does nothing.
 
+### Opening a file while WaveCrux is running { #running }
+
+From WaveCrux 2.1, on Windows and Linux, a file you open while WaveCrux is already running goes to the running window: double-click a `.vcd`, `.fst`, `.ghw` or `.wavecrux` file in Explorer or your file manager, choose **Open with WaveCrux**, or run `wavecrux_pro.exe dump.vcd` (`wavecrux dump.vcd` for the free build) from a terminal. The running window opens each file in a new tab, exactly as **File → Open File…** would, and comes to the front; a file that is already open in a tab brings that tab to the front instead. Starting WaveCrux again with no file brings the running window to the front.
+
+A launch with an option such as `--reset`, `--no-restore`, `--session` or `--workspace`, or with a file WaveCrux cannot open (a `.wavecrux-workspace`, a file that is not there), still starts its own window, as before, so the option takes effect or WaveCrux can say what is wrong with the file. If the running window is busy and does not take the files within a few seconds, they open in a second window instead, so nothing is lost. macOS always delivers files to the running WaveCrux.
+
 ### Auto-reload { #auto-reload }
 
 WaveCrux watches the loaded file and reacts when it changes on disk. **Settings → File Handling → Auto-Reload on File Change** picks what happens: **Prompt**, **Auto** or **Off**: ask before reloading (a banner across the top with **Ignore** and **Reload**, which stays until you choose), reload automatically, or ignore the change. This is built for the iterative simulate-then-debug loop: re-run the simulation and the new trace replaces the old one in place.
