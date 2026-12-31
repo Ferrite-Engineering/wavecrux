@@ -357,7 +357,16 @@ class _DecoderListTile extends StatelessWidget {
             );
     }
 
-    return ListTile(
+    final description = DecoderStrings.decoderDescription(
+      l10n,
+      definition.id,
+      definition.description,
+    );
+
+    // A two-line Crux Desktop row (40 px): the description ellipsizes on one
+    // line and the full text, signal summary included, is the hover tooltip
+    // (charter 1.11), where the old three-line row grew to fit it.
+    return CruxListRow(
       title: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -387,24 +396,12 @@ class _DecoderListTile extends StatelessWidget {
           ],
         ],
       ),
-      subtitle: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            DecoderStrings.decoderDescription(
-              l10n,
-              definition.id,
-              definition.description,
-            ),
-          ),
-          if (signalSummary.isNotEmpty)
-            Text(
-              signalSummary,
-              style: Theme.of(context).textTheme.labelSmall,
-            ),
-        ],
+      subtitle: Tooltip(
+        message: signalSummary.isEmpty
+            ? description
+            : '$description\n$signalSummary',
+        child: Text(description),
       ),
-      isThreeLine: signalSummary.isNotEmpty,
       trailing: const Icon(Icons.chevron_right),
       onTap: () => _onTapDecoder(context),
     );

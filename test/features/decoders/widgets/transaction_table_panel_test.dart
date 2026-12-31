@@ -3,6 +3,7 @@
 
 import 'dart:convert';
 
+import 'package:crux_ide_layout/crux_ide_layout.dart';
 import 'package:crux_license/crux_license.dart';
 import 'package:crux_material/crux_material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -27,6 +28,7 @@ import 'package:wavecrux/plugins/decoder_registry.dart';
 import 'package:wavecrux/plugins/transaction_table_exporters_provider.dart';
 import 'package:wavecrux/shared/widgets/wavecrux_feature_tier_badge.dart';
 
+import '../../../helpers/crux_control_finders.dart';
 import '../../../helpers/product_telemetry_config.dart';
 
 // ── helpers ───────────────────────────────────────────────────────────────────
@@ -557,12 +559,9 @@ void main() {
     final l10n = tester
         .element(find.byType(TransactionTablePanel))
         .let(L10N.of);
-    // TextButton with null onPressed renders as disabled.
-    final button = tester.widget<TextButton>(
-      find.ancestor(
-        of: find.text(l10n.transactionTableExportCsv),
-        matching: find.byType(TextButton),
-      ),
+    // CruxButton with null onPressed renders as disabled.
+    final button = tester.widget<CruxButton>(
+      findCruxButton(l10n.transactionTableExportCsv),
     );
     expect(button.onPressed, isNull);
   });
@@ -594,7 +593,7 @@ void main() {
         .element(find.byType(TransactionTablePanel))
         .let(L10N.of);
 
-    await tester.tap(find.text(l10n.transactionTableExportCsv));
+    await tester.tap(findCruxButton(l10n.transactionTableExportCsv));
     await tester.pumpAndSettle();
 
     expect(downloads.keys, ['transactions.csv']);

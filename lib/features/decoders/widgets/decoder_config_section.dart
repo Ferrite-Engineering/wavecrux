@@ -5,8 +5,7 @@ import 'dart:async';
 
 import 'package:crux_a11y/crux_a11y.dart' show CruxFocusRing, CruxPressable;
 import 'package:crux_dock/crux_dock.dart';
-import 'package:crux_ide_layout/crux_ide_layout.dart'
-    show CruxPopUpButton, CruxPopUpItem, announceCrux;
+import 'package:crux_ide_layout/crux_ide_layout.dart';
 import 'package:crux_material/crux_material.dart';
 import 'package:crux_policy/crux_policy.dart' show PolicySource;
 import 'package:crux_settings_ui/crux_settings_ui.dart';
@@ -561,10 +560,10 @@ class _AutoBindButton extends StatelessWidget {
         message: tooltip,
         // Manual trigger keeps long-press from competing with a context menu.
         triggerMode: TooltipTriggerMode.manual,
-        child: TextButton.icon(
+        child: CruxButton(
+          label: l10n.decoderConfigAutoBindButton,
           onPressed: enabled ? onPressed : null,
-          icon: const Icon(Icons.auto_fix_high, size: 18),
-          label: Text(l10n.decoderConfigAutoBindButton),
+          icon: Icons.auto_fix_high,
         ),
       ),
     );
@@ -817,7 +816,7 @@ class _ParameterRow extends StatelessWidget {
           expand: true,
         );
       case DecoderParameterType.integer:
-        return TextFormField(
+        return CruxTextFormField(
           initialValue: value?.toString(),
           keyboardType: TextInputType.number,
           inputFormatters: [FilteringTextInputFormatter.digitsOnly],
@@ -825,13 +824,11 @@ class _ParameterRow extends StatelessWidget {
             final parsed = int.tryParse(s);
             if (parsed != null) onChanged(parsed);
           },
-          decoration: const InputDecoration(isDense: true),
         );
       case DecoderParameterType.string:
-        return TextFormField(
+        return CruxTextFormField(
           initialValue: value?.toString(),
           onChanged: onChanged,
-          decoration: const InputDecoration(isDense: true),
         );
     }
   }

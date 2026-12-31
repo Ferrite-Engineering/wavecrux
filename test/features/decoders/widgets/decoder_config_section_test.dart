@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import 'package:crux_dock/crux_dock.dart';
+import 'package:crux_ide_layout/crux_ide_layout.dart' show CruxTextFormField;
 import 'package:crux_material/crux_material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -427,7 +428,7 @@ void main() {
       // Clean: nothing to apply.
       expect(tester.widget<FilledButton>(_apply).onPressed, isNull);
 
-      await tester.enterText(find.byType(TextFormField), '115200');
+      await tester.enterText(find.byType(CruxTextFormField), '115200');
       await tester.pumpAndSettle();
       expect(counting.runs, 0, reason: 'never per keystroke');
 
@@ -463,7 +464,7 @@ void main() {
         ),
         signals: _signals({'tb.rx': 1}),
       );
-      await tester.enterText(find.byType(TextFormField), '4800');
+      await tester.enterText(find.byType(CruxTextFormField), '4800');
       await tester.pumpAndSettle();
       await tester.tap(_revert);
       await tester.pumpAndSettle();

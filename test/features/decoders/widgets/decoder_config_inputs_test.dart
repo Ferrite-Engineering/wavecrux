@@ -19,6 +19,7 @@ import 'package:wavecrux/features/decoders/widgets/decoder_list_entry.dart';
 import 'package:wavecrux/features/viewer/providers/inspector_providers.dart';
 import 'package:wavecrux/l10n/generated/l10n.dart';
 
+import '../../../helpers/crux_control_finders.dart';
 import '../../../helpers/inspector_test_host.dart';
 
 const _fields = [StreamField(name: 'value', type: StreamFieldType.u64)];
@@ -150,7 +151,7 @@ void main() {
     expect(find.text(l10n.decoderConfigInputsSection), findsOneWidget);
     // A reader declares no signals: no Signal Bindings, no Auto-bind.
     expect(find.text(l10n.decoderConfigSignalBindingsSection), findsNothing);
-    expect(find.text(l10n.decoderConfigAutoBindButton), findsNothing);
+    expect(findCruxButton(l10n.decoderConfigAutoBindButton), findsNothing);
     // Producer #1 only: Other #1 is another stream, Relay #1 is this
     // decoder, Relay #2 reads it. Required, so no None.
     expect(_labels(tester, 'in'), [l10n.decoderInstanceLabel('Producer', 1)]);

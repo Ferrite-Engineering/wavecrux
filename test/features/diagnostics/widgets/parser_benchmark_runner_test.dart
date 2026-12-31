@@ -1,6 +1,7 @@
 // Copyright 2026 Ferrite Engineering LLC
 // SPDX-License-Identifier: Apache-2.0
 
+import 'package:crux_ide_layout/crux_ide_layout.dart';
 import 'package:crux_material/crux_material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -121,7 +122,7 @@ void main() {
   group('ParserBenchmarkRunner — structure', () {
     testWidgets('renders the Run Benchmark button', (tester) async {
       await tester.pumpWidget(_wrap(const ParserBenchmarkRunner()));
-      expect(find.byType(FilledButton), findsOneWidget);
+      expect(find.byType(CruxButton), findsOneWidget);
     });
 
     testWidgets('shows empty placeholder when no benchmark has been run', (
@@ -138,7 +139,7 @@ void main() {
   group('ParserBenchmarkRunner — Run button', () {
     testWidgets('disabled when no file is loaded', (tester) async {
       await tester.pumpWidget(_wrap(const ParserBenchmarkRunner()));
-      final btn = tester.widget<FilledButton>(find.byType(FilledButton));
+      final btn = tester.widget<CruxButton>(find.byType(CruxButton));
       expect(btn.onPressed, isNull);
     });
 
@@ -146,7 +147,7 @@ void main() {
       await tester.pumpWidget(
         _wrap(const ParserBenchmarkRunner(), fileLoaded: true),
       );
-      final btn = tester.widget<FilledButton>(find.byType(FilledButton));
+      final btn = tester.widget<CruxButton>(find.byType(CruxButton));
       expect(btn.onPressed, isNotNull);
     });
   });

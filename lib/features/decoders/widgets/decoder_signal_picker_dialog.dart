@@ -248,14 +248,11 @@ class _DecoderSignalPickerDialogState extends State<DecoderSignalPickerDialog> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              TextField(
+              CruxTextField(
                 key: const ValueKey<String>('decoderSignalPickerField'),
                 autofocus: true,
-                decoration: InputDecoration(
-                  isDense: true,
-                  hintText: widget.hintText,
-                  prefixIcon: const Icon(Icons.search, size: 18),
-                ),
+                placeholder: widget.hintText,
+                leading: const Icon(Icons.search),
                 onChanged: _onQuery,
               ),
               const SizedBox(height: 8),

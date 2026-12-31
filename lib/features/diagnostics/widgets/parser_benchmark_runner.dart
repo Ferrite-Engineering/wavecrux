@@ -4,6 +4,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:crux_ide_layout/crux_ide_layout.dart';
 import 'package:crux_material/crux_material.dart';
 import 'package:crux_theme/crux_theme.dart'
     show kCruxMonoFontFamily, kCruxMonoFontFamilyFallback;
@@ -56,22 +57,17 @@ class ParserBenchmarkRunner extends ConsumerWidget {
         children: [
           Tooltip(
             message: tooltip ?? '',
-            child: FilledButton.icon(
+            child: CruxButton(
+              variant: CruxButtonVariant.primary,
               onPressed: disabled
                   ? null
                   : () => _runBenchmark(ref, notifier, filePath),
-              icon: state.isBenchmarkRunning
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.speed_rounded, size: 18),
-              label: Text(
-                state.isBenchmarkRunning
-                    ? l10n.diagnosticsBenchmarkRunning
-                    : l10n.diagnosticsBenchmarkRun,
-              ),
+              // The running state used to swap the glyph for a spinner; the
+              // owned button's glyph is an icon, so the label alone says it.
+              icon: Icons.speed_rounded,
+              label: state.isBenchmarkRunning
+                  ? l10n.diagnosticsBenchmarkRunning
+                  : l10n.diagnosticsBenchmarkRun,
             ),
           ),
           const SizedBox(height: 20),

@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import 'package:crux_dock/crux_dock.dart';
-import 'package:crux_ide_layout/crux_ide_layout.dart' show CruxPopUpButton;
+import 'package:crux_ide_layout/crux_ide_layout.dart'
+    show CruxButton, CruxPopUpButton;
 import 'package:crux_material/crux_material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,6 +15,7 @@ import 'package:wavecrux/features/decoders/widgets/decoder_auto_bind_preview_dia
 import 'package:wavecrux/features/decoders/widgets/decoder_config_section.dart';
 import 'package:wavecrux/l10n/generated/l10n.dart';
 
+import '../../../helpers/crux_control_finders.dart';
 import '../../../helpers/inspector_test_host.dart';
 
 // ── fixtures ──────────────────────────────────────────────────────────────────
@@ -83,12 +85,9 @@ void main() {
     ) async {
       await _pump(tester, definition: _spiDef, signals: const {});
       final l10n = _l10n(tester);
-      final finder = find.widgetWithText(
-        TextButton,
-        l10n.decoderConfigAutoBindButton,
-      );
+      final finder = findCruxButton(l10n.decoderConfigAutoBindButton);
       expect(finder, findsOneWidget);
-      expect(tester.widget<TextButton>(finder).onPressed, isNull);
+      expect(tester.widget<CruxButton>(finder).onPressed, isNull);
     });
 
     testWidgets('button is enabled when signals are loaded', (tester) async {
@@ -98,8 +97,8 @@ void main() {
         signals: _signals(['tb.sclk', 'tb.mosi']),
       );
       final l10n = _l10n(tester);
-      final button = tester.widget<TextButton>(
-        find.widgetWithText(TextButton, l10n.decoderConfigAutoBindButton),
+      final button = tester.widget<CruxButton>(
+        findCruxButton(l10n.decoderConfigAutoBindButton),
       );
       expect(button.onPressed, isNotNull);
     });
@@ -114,7 +113,7 @@ void main() {
       );
       final l10n = _l10n(tester);
 
-      await tester.tap(find.text(l10n.decoderConfigAutoBindButton));
+      await tester.tap(findCruxButton(l10n.decoderConfigAutoBindButton));
       await tester.pumpAndSettle();
 
       expect(find.byType(DecoderAutoBindPreviewDialog), findsOneWidget);
@@ -132,7 +131,7 @@ void main() {
       );
       final l10n = _l10n(tester);
 
-      await tester.tap(find.text(l10n.decoderConfigAutoBindButton));
+      await tester.tap(findCruxButton(l10n.decoderConfigAutoBindButton));
       await tester.pumpAndSettle();
 
       await tester.tap(
@@ -187,7 +186,7 @@ void main() {
           locale: locale,
         );
         final l10n = _l10n(tester);
-        await tester.tap(find.text(l10n.decoderConfigAutoBindButton));
+        await tester.tap(findCruxButton(l10n.decoderConfigAutoBindButton));
         await tester.pumpAndSettle();
 
         final hint = find.byKey(const ValueKey('decoderAutoBindRvfiHint'));
@@ -215,7 +214,7 @@ void main() {
         ]),
       );
       final l10n = _l10n(tester);
-      await tester.tap(find.text(l10n.decoderConfigAutoBindButton));
+      await tester.tap(findCruxButton(l10n.decoderConfigAutoBindButton));
       await tester.pumpAndSettle();
       expect(
         find.byKey(const ValueKey('decoderAutoBindRvfiHint')),
@@ -230,7 +229,7 @@ void main() {
         signals: _signals(['tb.sclk']),
       );
       final l10n = _l10n(tester);
-      await tester.tap(find.text(l10n.decoderConfigAutoBindButton));
+      await tester.tap(findCruxButton(l10n.decoderConfigAutoBindButton));
       await tester.pumpAndSettle();
       expect(
         find.byKey(const ValueKey('decoderAutoBindRvfiHint')),
@@ -250,7 +249,7 @@ void main() {
       );
       final l10n = _l10n(tester);
 
-      await tester.tap(find.text(l10n.decoderConfigAutoBindButton));
+      await tester.tap(findCruxButton(l10n.decoderConfigAutoBindButton));
       await tester.pumpAndSettle();
 
       expect(
@@ -271,7 +270,7 @@ void main() {
       );
       final l10n = _l10n(tester);
 
-      await tester.tap(find.text(l10n.decoderConfigAutoBindButton));
+      await tester.tap(findCruxButton(l10n.decoderConfigAutoBindButton));
       await tester.pumpAndSettle();
       await tester.tap(find.text(l10n.decoderAutoBindApplyAllButton));
       await tester.pumpAndSettle();
@@ -301,7 +300,7 @@ void main() {
       );
       final l10n = _l10n(tester);
 
-      await tester.tap(find.text(l10n.decoderConfigAutoBindButton));
+      await tester.tap(findCruxButton(l10n.decoderConfigAutoBindButton));
       await tester.pumpAndSettle();
       await tester.tap(find.text(l10n.decoderAutoBindApplyConfirmedOnlyButton));
       await tester.pumpAndSettle();
@@ -336,7 +335,7 @@ void main() {
       await tester.tap(find.text('tb.foo_clk').last);
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text(l10n.decoderConfigAutoBindButton));
+      await tester.tap(findCruxButton(l10n.decoderConfigAutoBindButton));
       await tester.pumpAndSettle();
       await tester.tap(find.text(l10n.decoderAutoBindApplyAllButton));
       await tester.pumpAndSettle();
@@ -371,7 +370,7 @@ void main() {
         );
         final l10n = _l10n(tester);
 
-        await tester.tap(find.text(l10n.decoderConfigAutoBindButton));
+        await tester.tap(findCruxButton(l10n.decoderConfigAutoBindButton));
         await tester.pumpAndSettle();
 
         expect(find.text(l10n.decoderAutoBindAmbiguousBanner), findsOneWidget);
@@ -421,7 +420,7 @@ void main() {
           surface: const Size(900, 700),
         );
         await tester.tap(
-          find.text(_l10n(tester).decoderConfigAutoBindButton),
+          findCruxButton(_l10n(tester).decoderConfigAutoBindButton),
         );
         await tester.pumpAndSettle();
         expect(find.byType(DecoderAutoBindPreviewDialog), findsOneWidget);

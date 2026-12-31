@@ -38,13 +38,14 @@ class SignalHealthPanel extends ConsumerWidget {
               message: l10n.diagnosticsHealthEmpty,
               action: Tooltip(
                 message: hasFile ? '' : l10n.diagnosticsHealthDisabledNoFile,
-                child: ElevatedButton(
+                child: CruxButton(
+                  variant: CruxButtonVariant.primary,
+                  label: l10n.diagnosticsHealthRunButton,
                   onPressed: hasFile
                       ? () => ref
                             .read(signalIntegrityProvider.notifier)
                             .runAnalysis()
                       : null,
-                  child: Text(l10n.diagnosticsHealthRunButton),
                 ),
               ),
             )
@@ -144,13 +145,13 @@ class _ResultsView extends ConsumerWidget {
                     message: hasFile
                         ? ''
                         : l10n.diagnosticsHealthDisabledNoFile,
-                    child: TextButton(
+                    child: CruxButton(
+                      label: l10n.diagnosticsHealthRunButton,
                       onPressed: hasFile
                           ? () => ref
                                 .read(signalIntegrityProvider.notifier)
                                 .runAnalysis()
                           : null,
-                      child: Text(l10n.diagnosticsHealthRunButton),
                     ),
                   ),
                 ],
@@ -311,8 +312,7 @@ class _ClocksGroup extends StatelessWidget {
             _NoneFoundTile(l10n: l10n)
           else
             ...clocks.map(
-              (c) => ListTile(
-                dense: true,
+              (c) => CruxListRow(
                 title: SelectableText(
                   c.signalPath,
                   style: const TextStyle(
@@ -382,8 +382,7 @@ class _PathTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListTile(
-      dense: true,
+    return CruxListRow(
       title: SelectableText(
         path,
         style: const TextStyle(

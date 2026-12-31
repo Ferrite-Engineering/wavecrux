@@ -518,42 +518,29 @@ class _FilterBarState extends State<_FilterBar> {
           // Search field.
           SizedBox(
             width: 220,
-            height: 32,
-            child: TextField(
+            child: CruxTextField(
               controller: widget.searchController,
-              decoration: InputDecoration(
-                hintText: l10n.transactionTableSearchHint,
-                isDense: true,
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 8,
-                  vertical: 6,
-                ),
-                border: const OutlineInputBorder(),
-                prefixIcon: const Icon(Icons.search, size: 16),
-                suffixIcon: widget.searchController.text.isNotEmpty
-                    ? IconButton(
-                        tooltip: l10n.transactionTableClearSearchTooltip,
-                        icon: const Icon(Icons.clear, size: 16),
-                        padding: EdgeInsets.zero,
-                        onPressed: () {
-                          widget.searchController.clear();
-                          widget.onSearchChanged('');
-                        },
-                      )
-                    : null,
-              ),
+              placeholder: l10n.transactionTableSearchHint,
+              leading: const Icon(Icons.search),
+              trailing: widget.searchController.text.isNotEmpty
+                  ? CruxIconButton(
+                      tooltip: l10n.transactionTableClearSearchTooltip,
+                      icon: const Icon(Icons.clear, size: 16),
+                      onPressed: () {
+                        widget.searchController.clear();
+                        widget.onSearchChanged('');
+                      },
+                    )
+                  : null,
               onChanged: widget.onSearchChanged,
             ),
           ),
           const SizedBox(width: 8),
           // Export CSV button.
-          TextButton.icon(
+          CruxButton(
+            label: l10n.transactionTableExportCsv,
             onPressed: widget.onExport,
-            icon: const Icon(Icons.download, size: 16),
-            label: Text(l10n.transactionTableExportCsv),
-            style: TextButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            ),
+            icon: Icons.download,
           ),
           // Overflow menu — extra exporters contributed by the Pro overlay
           // (e.g. Ethernet PCAP). Hidden when no exporter applies to any
@@ -585,7 +572,7 @@ class _FilterBarState extends State<_FilterBar> {
           Opacity(
             opacity: kMultiWindowAvailable ? 1.0 : 0.38,
             child: AbsorbPointer(
-              child: IconButton(
+              child: CruxIconButton(
                 icon: const Icon(Icons.open_in_new, size: 18),
                 tooltip: l10n.panelPopOutDisabledTooltip,
                 // null renders the button visually disabled; AbsorbPointer
@@ -695,6 +682,11 @@ class _DecoderMenuItem extends StatelessWidget {
           ),
           // Configure icon. Named for its decoder: with several decoders a
           // screen reader otherwise hears a row of identical "Configure"s.
+          //
+          // Both icons stay Material IconButtons: this row is 40 px high and
+          // as wide as the menu, and CruxIconButton is a 48 px touch target
+          // under a phone or tablet theme, which squeezes the name area to
+          // nothing and takes it out of the keyboard walk.
           IconButton(
             tooltip: l10n.transactionTableConfigureDecoder(label),
             icon: const Icon(Icons.settings_outlined, size: 15),
