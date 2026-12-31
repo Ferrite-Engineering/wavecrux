@@ -257,6 +257,11 @@ void main() {
   });
 
   group('tabs do not wait for each other', () {
+    // A regression guard, not a red-first test: it passes without the tab
+    // close work too, because no provider shares a static, a queue or a
+    // worker with another. It pins that, so one never appears. The cause of
+    // other tabs waiting on a heavy one was a Stage widget's state build on
+    // the UI isolate, covered by the Stage widget tests.
     test("tab B's load completes while tab A's worker is blocked", () async {
       final blocked = _FakeWorker()
         ..handler = (msg) => msg['op'] == 'open' ? _openReply(msg) : null;
