@@ -316,6 +316,31 @@ void main() {
       );
     });
 
+    test('a drain that asks for no more slots than it was given gets a '
+        'bigger buffer instead of the same one forever', () async {
+      if (_skip(toolchain)) return;
+      await load('test_plugin_stream');
+      final c = container();
+      final n = c.read(activeDecodersProvider.notifier);
+      producer(n, 1);
+      // `slots` = 2: the relay's drain returns NEED_MORE_SLOTS with the
+      // count left as given until it is offered more than its first call
+      // had. A host that re-offers the same size never returns.
+      final mid = relay(
+        n,
+        ref('test_stream_producer', 1),
+        parameters: const {'slots': 2},
+      );
+      final end = reader(n, ref('test_stream_relay', 1));
+
+      await n.decodeAll();
+
+      // Same chain as above: values + 1, so 5, 7, 9 become 6, 8, 10.
+      expect(byId(c, mid).inputStatus, DecoderInputStatus.ok);
+      expect(byId(c, end).inputStatus, DecoderInputStatus.ok);
+      expect(labels(c, end), ['a:6', 'a:8', 'a:10']);
+    }, timeout: const Timeout(Duration(seconds: 30)));
+
     test('an optional input bound to a second producer: both inputs reach '
         'the reader merged by time', () async {
       if (_skip(toolchain)) return;

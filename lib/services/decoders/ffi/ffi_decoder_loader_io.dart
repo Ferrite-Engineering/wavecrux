@@ -1606,7 +1606,7 @@ class _PluginProtocolDecoder
 
   /// Hands over the records completed since the previous call, when the host
   /// requested any output: retried on `WC_DECODER_NEED_MORE_SLOTS` with the
-  /// count asked for (double when it asks for none) up to
+  /// count asked for (double when it asks for no more than it had) up to
   /// [kMaxStreamRecordSlots]. Every record is checked and copied; one that
   /// breaks a rule stops the instance as an error return does. True when
   /// nothing was requested.
@@ -1638,8 +1638,11 @@ class _PluginProtocolDecoder
         return false;
       }
       if (rc == WC_DECODER_NEED_MORE_SLOTS) {
+        // A plugin that asks for no more than the buffer it was just given
+        // would be handed the same size forever; double instead, which the
+        // cap below bounds.
         final asked = run.count.value;
-        final next = asked <= 0 ? run.recordLen * 2 : asked;
+        final next = asked <= run.recordLen ? run.recordLen * 2 : asked;
         if (next > kMaxStreamRecordSlots) {
           _pluginLog.severe(
             'plugin decoder "${_raw.id}" asked drain_records for $next '

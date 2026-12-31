@@ -19,9 +19,14 @@
 //                         that completes it and keeps at most ONE undrained
 //                         record: a feed_record while one is undrained
 //                         returns -1, so a host that does not drain after
-//                         every feed_record fails. Parameter `slots` (non-zero)
+//                         every feed_record fails. Parameter `slots` = 1
 //                         makes its first drain_records that has a record to
-//                         hand over return NEED_MORE_SLOTS. No transactions.
+//                         hand over return NEED_MORE_SLOTS. `slots` = 2 makes
+//                         its drain_records that have a record to hand over
+//                         return NEED_MORE_SLOTS with *inout_count left as
+//                         given (asking for no more than it has) until the
+//                         host offers more slots than the first such call
+//                         had. No transactions.
 //   test_stream_reader    reads inputs `a` (required) and `b` (optional), both
 //                         `value` only. One transaction per record, label
 //                         `<input>:<value>`, fields_json {"start_fs": "<fs>"},
@@ -313,9 +318,11 @@ static const WcDecoderStreams kProducerStreams = {
 // ── test_stream_relay ─────────────────────────────────────────────────────
 
 typedef struct Relay {
-    Queue queue;
-    int   wants_out;
-    int   force_slots;
+    Queue  queue;
+    int    wants_out;
+    int    force_slots;  // `slots` = 1
+    int    stuck_slots;  // `slots` = 2
+    size_t stuck_first;  // the slot count of the first stuck call
 } Relay;
 
 static WcDecoderHandle r_create(const char* config_json) {
@@ -323,7 +330,9 @@ static WcDecoderHandle r_create(const char* config_json) {
     if (r == NULL) return NULL;
     r->wants_out = config_json != NULL &&
                    strstr(config_json, "\"outputs\":{\"out\":true}") != NULL;
-    r->force_slots = json_int(config_json, "slots", 0) != 0;
+    long long slots = json_int(config_json, "slots", 0);
+    r->force_slots = slots == 1;
+    r->stuck_slots = slots == 2;
     return r;
 }
 
@@ -375,7 +384,13 @@ static int32_t r_flush(WcDecoderHandle handle, WcTransaction* out,
 static int32_t r_drain(WcDecoderHandle handle, WcRecord* out,
                        size_t* inout_count) {
     Relay* r = (Relay*)handle;
-    if (r == NULL) return WC_DECODER_ERR;
+    if (r == NULL || inout_count == NULL) return WC_DECODER_ERR;
+    if (r->stuck_slots && r->queue.pending_n > 0) {
+        if (r->stuck_first == 0) r->stuck_first = *inout_count;
+        // Asks for exactly what it was given: no more than it has.
+        if (*inout_count <= r->stuck_first) return WC_DECODER_NEED_MORE_SLOTS;
+        r->stuck_slots = 0;
+    }
     int force = r->force_slots && r->queue.pending_n > 0;
     if (force) r->force_slots = 0;
     return queue_drain(&r->queue, out, inout_count, force);

@@ -26,28 +26,6 @@ import 'package:wavecrux/shared/layouts/device_class_provider.dart';
 import 'package:wavecrux/shared/widgets/platform_context_menu.dart';
 import 'package:wavecrux/shared/widgets/wavecrux_withheld_notice.dart';
 
-/// One row representing an active protocol decoder in the
-/// [SignalListPanel]'s bottom band, vertically aligned with the
-/// corresponding transaction lane painted on the [WaveformCanvas].
-///
-/// Replaces the per-lane decoder name label that used to be painted at the
-/// left edge of each transaction lane on the canvas. Moving it here removes
-/// the visual conflict where a transaction starting at t=0 rendered under
-/// the label, and gives long-press / right-click a natural anchor for the
-/// Configure / Remove actions.
-///
-/// Height matches [transactionLaneHeight] so this row + its sibling
-/// transaction lane stay in sync as the user vertically scrolls.
-///
-/// A decoder that reads another decoder's output and was left empty by it
-/// (no input chosen, its input stopped with an error, a loop) says why after
-/// its label, in the same place: [decoderInputStatusLine].
-///
-/// A decoder this seat's tier does not include (a Pro decoder a restored
-/// session brought back after the beta) is not run, so its lane is empty; the
-/// row says why in place of its label, "“USB 2.0 #1” requires WaveCrux Pro.",
-/// and a tap opens the upgrade dialog. Configure and Remove still work: the
-/// decoder is the user's, and stays in the session until they remove it.
 /// The status line of a decoder row whose input left it empty, or null when
 /// it has no inputs or its inputs are fine: the sentence for
 /// [ActiveDecoder.inputStatus], prefixed with the input's name (its display
@@ -75,6 +53,28 @@ String? decoderInputStatusLine(
   return l10n.decoderInputStatusOnInput(name, sentence);
 }
 
+/// One row representing an active protocol decoder in the
+/// [SignalListPanel]'s bottom band, vertically aligned with the
+/// corresponding transaction lane painted on the [WaveformCanvas].
+///
+/// Replaces the per-lane decoder name label that used to be painted at the
+/// left edge of each transaction lane on the canvas. Moving it here removes
+/// the visual conflict where a transaction starting at t=0 rendered under
+/// the label, and gives long-press / right-click a natural anchor for the
+/// Configure / Remove actions.
+///
+/// Height matches [transactionLaneHeight] so this row + its sibling
+/// transaction lane stay in sync as the user vertically scrolls.
+///
+/// A decoder that reads another decoder's output and was left empty by it
+/// (no input chosen, its input stopped with an error, a loop) says why after
+/// its label, in the same place: [decoderInputStatusLine].
+///
+/// A decoder this seat's tier does not include (a Pro decoder a restored
+/// session brought back after the beta) is not run, so its lane is empty; the
+/// row says why in place of its label, "“USB 2.0 #1” requires WaveCrux Pro.",
+/// and a tap opens the upgrade dialog. Configure and Remove still work: the
+/// decoder is the user's, and stays in the session until they remove it.
 class DecoderListEntry extends ConsumerWidget {
   const DecoderListEntry({
     required this.decoder,

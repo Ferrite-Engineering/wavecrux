@@ -40,6 +40,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:wavecrux/app.dart';
 import 'package:wavecrux/domain/models/decoder_config.dart';
+import 'package:wavecrux/domain/models/decoder_stream.dart';
 import 'package:wavecrux/domain/models/signal_filter.dart';
 import 'package:wavecrux/features/decoders/providers/active_decoders_provider.dart';
 import 'package:wavecrux/features/decoders/widgets/transaction_table_body.dart';
@@ -644,29 +645,43 @@ Future<void> activateDecoderFromCapturedSpec(
   };
 
   // Stacked decoders (e.g. SPI Flash on top of SPI) declare their base in a
-  // `parent` block. The base must be active first so `decodeAll`'s Pass 1
-  // produces the parent transactions that Pass 2 consumes; without it the
-  // stacked decoder decodes against nothing. The parent reads the same raw
-  // signals (the child's `requiredSignals` is empty) but its own parameters.
+  // `parent` block. A stacked decoder reads exactly the upstream instance its
+  // `inputs[kParentInputName]` names, and `addDecoder` never fills that in by
+  // itself, so the base is added first and the child is bound to that
+  // instance; `decodeAll` then runs the base before the child (dependency
+  // order). The parent reads the same raw signals (the child's
+  // `requiredSignals` is empty) but its own parameters.
   final parentSpec = spec['parent'] as Map?;
+  DecoderInputRef? parentInput;
   if (parentSpec != null) {
     final parentId = parentSpec['decoder'] as String;
     final parentParams = Map<String, Object?>.from(
       parentSpec['parameters'] as Map? ?? const {},
     );
-    container
+    final parentInstanceId = container
         .read(activeDecodersProvider.notifier)
         .addDecoder(
           parentId,
           DecoderConfig(signalBindings: refBindings, parameters: parentParams),
         );
+    final parentInstance = container
+        .read(activeDecodersProvider)
+        .firstWhere((d) => d.id == parentInstanceId);
+    parentInput = DecoderInputRef(
+      decoderId: parentId,
+      instanceNumber: parentInstance.instanceNumber,
+    );
   }
 
   container
       .read(activeDecodersProvider.notifier)
       .addDecoder(
         decoderId,
-        DecoderConfig(signalBindings: refBindings, parameters: parameters),
+        DecoderConfig(
+          signalBindings: refBindings,
+          parameters: parameters,
+          inputs: {kParentInputName: ?parentInput},
+        ),
       );
   await container.read(activeDecodersProvider.notifier).decodeAll();
   await tester.pump();
