@@ -2,8 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import 'package:crux_a11y/crux_a11y.dart';
-import 'package:crux_ide_layout/crux_ide_layout.dart'
-    show CruxPopUpButton, CruxPopUpItem, announceCrux;
+import 'package:crux_ide_layout/crux_ide_layout.dart';
 import 'package:crux_material/crux_material.dart';
 import 'package:crux_settings_ui/crux_settings_ui.dart';
 import 'package:flutter/services.dart';
@@ -438,21 +437,17 @@ class _NumericRowState extends State<_NumericRow> {
   /// carrying the current [error] as its hint, so focusing it reads both.
   Widget _field(ThemeData theme, String label, String? error) {
     final hasError = _error != null;
-    final errorSide = BorderSide(color: theme.colorScheme.error);
-    return Semantics(
-      container: true,
-      label: label,
-      hint: error,
-      child: _textField(theme, hasError: hasError, errorSide: errorSide),
+    return MergeSemantics(
+      child: Semantics(
+        hint: error,
+        child: _textField(hasError: hasError, label: label),
+      ),
     );
   }
 
-  Widget _textField(
-    ThemeData theme, {
-    required bool hasError,
-    required BorderSide errorSide,
-  }) {
-    return TextField(
+  Widget _textField({required bool hasError, required String label}) {
+    return CruxTextField(
+      semanticLabel: label,
       controller: _controller,
       focusNode: _focusNode,
       keyboardType: TextInputType.numberWithOptions(
@@ -467,19 +462,10 @@ class _NumericRowState extends State<_NumericRow> {
       ],
       textAlign: TextAlign.end,
       style: TextStyle(fontSize: widget.metrics.monoText),
-      decoration: InputDecoration(
-        isDense: true,
-        border: const OutlineInputBorder(),
-        // The message goes under the whole row (the field can be 80 px
-        // wide); the field itself takes the error border.
-        enabledBorder: hasError
-            ? OutlineInputBorder(borderSide: errorSide)
-            : null,
-        focusedBorder: hasError
-            ? OutlineInputBorder(borderSide: errorSide.copyWith(width: 2))
-            : null,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-      ),
+      // The message goes under the whole row (the field can be 80 px
+      // wide); the field itself takes the error border, so the error text
+      // is empty.
+      errorText: hasError ? '' : null,
       onSubmitted: (_) => _commit(),
     );
   }
@@ -645,14 +631,9 @@ class _TextRowState extends State<_TextRow> {
             style: TextStyle(fontSize: widget.metrics.labelText),
           ),
           const SizedBox(height: 4),
-          TextField(
+          CruxTextField(
             controller: _controller,
             style: TextStyle(fontSize: widget.metrics.bodyText),
-            decoration: const InputDecoration(
-              isDense: true,
-              border: OutlineInputBorder(),
-              contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-            ),
             onSubmitted: widget.onChanged,
           ),
         ],

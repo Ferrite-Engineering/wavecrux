@@ -289,7 +289,7 @@ class _WidgetTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final showBadge =
         requiredTier != LicenseTier.openCore && requiredTier != LicenseTier.edu;
-    return ListTile(
+    return CruxListRow(
       title: Row(
         mainAxisSize: MainAxisSize.min,
         children: [

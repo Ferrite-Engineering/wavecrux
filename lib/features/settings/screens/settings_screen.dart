@@ -4,8 +4,7 @@
 import 'dart:async';
 
 import 'package:crux_cxp_ui/crux_cxp_ui.dart';
-import 'package:crux_ide_layout/crux_ide_layout.dart'
-    show CruxPopUpButton, CruxPopUpItem, ModalGuard;
+import 'package:crux_ide_layout/crux_ide_layout.dart';
 import 'package:crux_license/crux_license.dart';
 import 'package:crux_material/crux_material.dart';
 import 'package:crux_policy/crux_policy.dart';
@@ -558,11 +557,10 @@ class _FileHandlingSection extends ConsumerWidget {
         CruxSettingsControlTile(
           title: l10n.settingsResetSessionLabel,
           description: l10n.settingsResetSessionDescription,
-          control: OutlinedButton(
+          control: CruxButton(
             key: const Key('settingsResetSessionButton'),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: Theme.of(context).colorScheme.error,
-            ),
+            variant: CruxButtonVariant.destructive,
+            label: l10n.settingsResetSessionButton,
             // The shared in-app reset: confirmation dialog → clears the live
             // workspace plus every on-disk artifact (workspace.json, per-tab
             // sidecars, legacy manifest) — the same state the `--reset` CLI flag
@@ -571,7 +569,6 @@ class _FileHandlingSection extends ConsumerWidget {
             onPressed: () => unawaited(
               runResetWorkspaceCommand(context: context, ref: ref),
             ),
-            child: Text(l10n.settingsResetSessionButton),
           ),
         ),
       ],
@@ -774,22 +771,17 @@ class _RemoteControlSectionState extends ConsumerState<_RemoteControlSection> {
           ),
         ),
         if (wcpAllowed.value) ...[
+          // Stays a Material ListTile: the settings screen is also the phone
+          // settings and CruxListRow has no touch-target size
           ListTile(
             title: Text(l10n.settingsRemoteControlPortLabel),
             subtitle: Text(l10n.settingsRemoteControlPortDescription),
             trailing: SizedBox(
               width: 100,
-              child: TextField(
+              child: CruxTextField(
                 controller: _portController,
                 keyboardType: TextInputType.number,
                 textAlign: TextAlign.end,
-                decoration: const InputDecoration(
-                  isDense: true,
-                  contentPadding: EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 8,
-                  ),
-                ),
                 onSubmitted: (value) {
                   final port = int.tryParse(value)?.clamp(1, 65535);
                   if (port != null) {
@@ -802,6 +794,8 @@ class _RemoteControlSectionState extends ConsumerState<_RemoteControlSection> {
               ),
             ),
           ),
+          // Stays a Material ListTile: the settings screen is also the phone
+          // settings and CruxListRow has no touch-target size
           ListTile(
             title: Text(l10n.settingsRemoteControlStatus),
             trailing: Text(
@@ -816,6 +810,8 @@ class _RemoteControlSectionState extends ConsumerState<_RemoteControlSection> {
             ),
           ),
           if (remoteState.isRunning)
+            // Stays a Material ListTile: the settings screen is also the phone
+            // settings and CruxListRow has no touch-target size
             ListTile(
               trailing: Text(
                 l10n.settingsRemoteControlClientsConnected(

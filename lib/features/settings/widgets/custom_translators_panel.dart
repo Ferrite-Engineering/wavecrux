@@ -1,6 +1,7 @@
 // Copyright 2026 Ferrite Engineering LLC
 // SPDX-License-Identifier: Apache-2.0
 
+import 'package:crux_ide_layout/crux_ide_layout.dart';
 import 'package:crux_material/crux_material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:wavecrux/domain/models/custom_translator_def.dart';
@@ -99,6 +100,8 @@ class _TranslatorTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = L10N.of(context);
+    // Stays a Material ListTile: the settings screen is also the phone
+    // settings and CruxListRow has no touch-target size
     return ListTile(
       contentPadding: EdgeInsets.zero,
       title: Text(def.name),
@@ -106,12 +109,12 @@ class _TranslatorTile extends StatelessWidget {
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          IconButton(
+          CruxIconButton(
             tooltip: l10n.customTranslatorEditTitle,
             icon: const Icon(Icons.edit_outlined, size: 18),
             onPressed: onEdit,
           ),
-          IconButton(
+          CruxIconButton(
             tooltip: l10n.customTranslatorDelete,
             icon: const Icon(Icons.delete_outline, size: 18),
             onPressed: onDelete,

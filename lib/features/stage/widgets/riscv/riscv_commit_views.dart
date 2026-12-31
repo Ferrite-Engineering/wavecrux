@@ -1,6 +1,7 @@
 // Copyright 2026 Ferrite Engineering LLC
 // SPDX-License-Identifier: Apache-2.0
 
+import 'package:crux_ide_layout/crux_ide_layout.dart';
 import 'package:crux_material/crux_material.dart';
 import 'package:crux_theme/crux_theme.dart'
     show kCruxMonoFontFamily, kCruxMonoFontFamilyFallback;
@@ -196,15 +197,10 @@ class RiscvCommitLandingBanner extends StatelessWidget {
               ],
             ),
           ),
-          IconButton(
+          CruxIconButton(
             icon: const Icon(Icons.close, size: 16),
             tooltip: l10n.riscvCommitLandingDismiss,
             onPressed: onDismiss,
-            constraints: const BoxConstraints(
-              minWidth: kRiscvCommitTouchTarget,
-              minHeight: kRiscvCommitTouchTarget,
-            ),
-            padding: EdgeInsets.zero,
           ),
         ],
       ),

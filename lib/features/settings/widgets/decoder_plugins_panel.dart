@@ -179,7 +179,8 @@ class _AcknowledgmentBanner extends ConsumerWidget {
                 style: TextStyle(color: theme.colorScheme.onErrorContainer),
               ),
             ),
-            FilledButton(
+            CruxButton(
+              label: l10n.decoderPluginsBannerReview,
               onPressed: () async {
                 final ok = await PluginSafetyDialog.show(context);
                 if (!context.mounted) return;
@@ -187,7 +188,7 @@ class _AcknowledgmentBanner extends ConsumerWidget {
                   await ref.read(decoderPluginListProvider.notifier).refresh();
                 }
               },
-              child: Text(l10n.decoderPluginsBannerReview),
+              variant: CruxButtonVariant.primary,
             ),
           ],
         ),
@@ -218,7 +219,8 @@ class _PluginLoadingDisabledBanner extends ConsumerWidget {
               ),
             ),
             const SizedBox(width: 8),
-            TextButton(
+            CruxButton(
+              label: l10n.decoderPluginsBannerEnable,
               onPressed: () async {
                 await ref
                     .read(appSettingsProvider.notifier)
@@ -226,7 +228,6 @@ class _PluginLoadingDisabledBanner extends ConsumerWidget {
                 if (!context.mounted) return;
                 await ref.read(decoderPluginListProvider.notifier).refresh();
               },
-              child: Text(l10n.decoderPluginsBannerEnable),
             ),
           ],
         ),
@@ -252,36 +253,36 @@ class _ActionRow extends ConsumerWidget {
       spacing: 8,
       runSpacing: 8,
       children: [
-        OutlinedButton.icon(
-          icon: const Icon(Icons.create_new_folder_outlined, size: 18),
-          label: Text(l10n.decoderPluginsAddDirectory),
+        CruxButton(
+          label: l10n.decoderPluginsAddDirectory,
           onPressed: () => _addDirectory(context, ref),
+          icon: Icons.create_new_folder_outlined,
         ),
-        OutlinedButton.icon(
-          icon: const Icon(Icons.folder_open, size: 18),
-          label: Text(l10n.decoderPluginsOpenDirectory),
+        CruxButton(
+          label: l10n.decoderPluginsOpenDirectory,
           onPressed: () => _openDefaultDirectory(context, ref),
+          icon: Icons.folder_open,
         ),
-        OutlinedButton.icon(
-          icon: const Icon(Icons.refresh, size: 18),
-          label: Text(l10n.decoderPluginsReload),
+        CruxButton(
+          label: l10n.decoderPluginsReload,
           onPressed: () =>
               ref.read(decoderPluginListProvider.notifier).refresh(),
+          icon: Icons.refresh,
         ),
         if (canDisable)
-          TextButton.icon(
-            icon: const Icon(Icons.block, size: 18),
-            label: Text(l10n.decoderPluginsDisable),
+          CruxButton(
+            label: l10n.decoderPluginsDisable,
             onPressed: () => ref
                 .read(appSettingsProvider.notifier)
                 .setPluginLoadingDisabled(disabled: true),
+            icon: Icons.block,
           ),
-        TextButton.icon(
-          icon: const Icon(Icons.help_outline, size: 18),
-          label: Text(l10n.decoderPluginsLearnMore),
+        CruxButton(
+          label: l10n.decoderPluginsLearnMore,
           onPressed: () => decoderPluginsLaunchUrl(
             Uri.parse(HelpUrls.decoderPluginsInstall),
           ),
+          icon: Icons.help_outline,
         ),
       ],
     );
@@ -389,7 +390,7 @@ class _DirectoriesSection extends ConsumerWidget {
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
-                IconButton(
+                CruxIconButton(
                   icon: const Icon(Icons.close, size: 18),
                   tooltip: l10n.decoderPluginsRemoveDirectory,
                   onPressed: () async {

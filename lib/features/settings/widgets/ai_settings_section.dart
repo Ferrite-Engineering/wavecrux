@@ -3,8 +3,7 @@
 
 import 'dart:async';
 
-import 'package:crux_ide_layout/crux_ide_layout.dart'
-    show CruxPopUpButton, CruxPopUpItem;
+import 'package:crux_ide_layout/crux_ide_layout.dart';
 import 'package:crux_license/crux_license.dart';
 import 'package:crux_material/crux_material.dart';
 import 'package:crux_settings_ui/crux_settings_ui.dart';
@@ -130,6 +129,8 @@ class _AiSettingsSectionState extends ConsumerState<AiSettingsSection> {
 
     return [
       const Divider(height: 1),
+      // Stays a Material ListTile: the settings screen is also the phone
+      // settings and CruxListRow has no touch-target size
       ListTile(
         title: Text(l10n.settingsAiProviderLabel),
         trailing: CruxPopUpButton<AiProvider>(
@@ -153,14 +154,12 @@ class _AiSettingsSectionState extends ConsumerState<AiSettingsSection> {
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
         child: CruxFormRow(
           label: l10n.settingsAiEndpointLabel,
-          child: TextField(
+          child: CruxTextField(
             key: const Key('settingsAiEndpointField'),
             controller: _endpointController,
-            decoration: InputDecoration(
-              hintText: provider.defaultEndpoint.isEmpty
-                  ? l10n.settingsAiEndpointHint
-                  : provider.defaultEndpoint,
-            ),
+            placeholder: provider.defaultEndpoint.isEmpty
+                ? l10n.settingsAiEndpointHint
+                : provider.defaultEndpoint,
             onChanged: (v) => unawaited(notifier.setAiEndpoint(v)),
           ),
         ),
@@ -192,34 +191,32 @@ class _AiSettingsSectionState extends ConsumerState<AiSettingsSection> {
   }
 
   Widget _apiKeyField(L10N l10n, AiProvider provider) {
-    return TextField(
+    return CruxTextField(
       key: const Key('settingsAiApiKeyField'),
       controller: _keyController,
       obscureText: _obscureKey,
-      decoration: InputDecoration(
-        suffixIcon: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            IconButton(
-              tooltip: _obscureKey
-                  ? l10n.settingsAiApiKeyShowTooltip
-                  : l10n.settingsAiApiKeyHideTooltip,
-              icon: Icon(_obscureKey ? Icons.visibility : Icons.visibility_off),
-              onPressed: () => setState(() => _obscureKey = !_obscureKey),
-            ),
-            IconButton(
-              key: const Key('settingsAiApiKeyClear'),
-              tooltip: l10n.settingsAiApiKeyClearTooltip,
-              icon: const Icon(Icons.clear),
-              onPressed: _keyController.text.isEmpty
-                  ? null
-                  : () {
-                      _keyController.clear();
-                      unawaited(_writeKey(provider, ''));
-                    },
-            ),
-          ],
-        ),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          CruxIconButton(
+            tooltip: _obscureKey
+                ? l10n.settingsAiApiKeyShowTooltip
+                : l10n.settingsAiApiKeyHideTooltip,
+            icon: Icon(_obscureKey ? Icons.visibility : Icons.visibility_off),
+            onPressed: () => setState(() => _obscureKey = !_obscureKey),
+          ),
+          CruxIconButton(
+            key: const Key('settingsAiApiKeyClear'),
+            tooltip: l10n.settingsAiApiKeyClearTooltip,
+            icon: const Icon(Icons.clear),
+            onPressed: _keyController.text.isEmpty
+                ? null
+                : () {
+                    _keyController.clear();
+                    unawaited(_writeKey(provider, ''));
+                  },
+          ),
+        ],
       ),
       onChanged: (v) => unawaited(_writeKey(provider, v)),
     );
