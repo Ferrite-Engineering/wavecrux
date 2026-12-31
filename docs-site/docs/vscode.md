@@ -26,6 +26,12 @@ Cross-probing works between apps on the same machine.
 - Multi-tab workspaces, the [Stage panel](stage.md), [WCP remote control](automation-and-collaboration.md#wcp) and [interactive VCD](automation-and-collaboration.md#interactive-vcd) are desktop features.
 - FSDB files are refused with an explanation: reading them needs Synopsys libraries that cannot be redistributed.
 
+## For extension authors { #extension-api }
+
+From 2.1, another VS Code extension can drive the WaveCrux viewer: open a waveform, add signals or a whole scope, move the cursor, read the values at the cursor, and hear when the user selects a signal or moves the cursor. The API is the extension's exports (`viewer`, from `vscode.extensions.getExtension('ferrite-engineering.wavecrux')`) and six commands (`wavecrux.openDocument`, `wavecrux.getOpenDocuments`, `wavecrux.addSignals`, `wavecrux.setCursor`, `wavecrux.getValuesAtCursor` and `wavecrux.getViewerState`), which return the same results. Every call answers with an outcome rather than throwing, and the commands also work from an extension in another extension host, such as one on your machine driving a Remote SSH window.
+
+The extension's listing on the [Marketplace](https://marketplace.visualstudio.com/items?itemName=ferrite-engineering.wavecrux) documents each call, its results and its limits, and maps VaporView's API onto it for extensions written against that. WaveCrux does not register VaporView's `waveformViewer.*` commands: VS Code allows one registration of a command, so two viewers cannot both answer them.
+
 ## Commands, settings and telemetry { #reference }
 
 The extension's listing on the [Marketplace](https://marketplace.visualstudio.com/items?itemName=ferrite-engineering.wavecrux) has the full list of commands and settings. The extension sends usage statistics only while VS Code's own telemetry setting is on, and it checks that setting each time rather than once at startup. From 1.1 it sends nothing in the EEA, the United Kingdom, Switzerland or South Korea, whatever that setting says, and it keeps no installation ID while it is not sending.
