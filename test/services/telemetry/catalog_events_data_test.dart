@@ -462,7 +462,14 @@ void _gtkwImportedTests() {
             toolbar,
             const ShortcutActionIntent(ShortcutAction.importGtkwSession),
           );
-          await Future<void>.delayed(const Duration(milliseconds: 300));
+          // Wait on the event itself, not on a fixed delay: the import's
+          // own success point is what the test asserts, and a loaded
+          // machine takes as long as it takes to read the file.
+          final deadline = DateTime.now().add(const Duration(seconds: 30));
+          while (telemetry.named('session.gtkw_imported').isEmpty &&
+              DateTime.now().isBefore(deadline)) {
+            await Future<void>.delayed(const Duration(milliseconds: 5));
+          }
         });
         await tester.pumpAndSettle();
 
