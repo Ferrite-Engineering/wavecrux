@@ -72,7 +72,10 @@ to split mixed PRs.
 
 A fresh clone is missing four things the gates depend on, none of which is
 committed. You need the Flutter version pinned in CI and a stable Rust
-toolchain (see the README's **Prerequisites**). Then:
+toolchain (see the README's **Prerequisites**). CI pins its Rust version with
+the `toolchain:` input of each Rust step in `.github/workflows/ci.yml`; a
+newer stable builds too, but its Clippy may report findings CI does not.
+Then:
 
 ```bash
 git clone --recurse-submodules https://github.com/Ferrite-Engineering/wavecrux.git

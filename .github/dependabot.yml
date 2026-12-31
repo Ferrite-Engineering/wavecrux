@@ -24,6 +24,8 @@ updates:
       prefix: ci
     ignore:
       # Pinned to a commit on its `stable` branch, not to a release tag. The
-      # default branch's action requires a `toolchain` input, so moving the
-      # pin there would break every Rust build. Refresh it by hand.
+      # default branch's action requires a `toolchain` input. Every step names
+      # an exact Rust version in `toolchain:`; only a toolchain canary relies
+      # on the branch's floating-stable default, so moving the pin would break
+      # it. Refresh it by hand.
       - dependency-name: dtolnay/rust-toolchain
