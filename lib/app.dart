@@ -119,7 +119,6 @@ import 'package:wavecrux/services/links/wavecrux_link.dart';
 import 'package:wavecrux/services/links/wavecrux_link_handler.dart';
 import 'package:wavecrux/services/logging/severe_log_stderr_sink.dart';
 import 'package:wavecrux/services/panes/pane_container_manager.dart';
-import 'package:wavecrux/services/platform/bring_window_forward.dart';
 import 'package:wavecrux/services/platform/incoming_file_service.dart';
 import 'package:wavecrux/services/platform/incoming_link_service.dart';
 import 'package:wavecrux/services/platform/single_instance_handoff.dart';
