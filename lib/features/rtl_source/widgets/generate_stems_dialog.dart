@@ -486,22 +486,22 @@ class _GenerateStemsDialogState extends ConsumerState<GenerateStemsDialog> {
             const SizedBox(height: 16),
             Row(
               children: [
-                OutlinedButton.icon(
+                CruxButton(
+                  label: l10n.rtlGenerateAddFilesButton,
                   onPressed: blocked ? null : _addFiles,
-                  icon: const Icon(Icons.note_add_outlined, size: 18),
-                  label: Text(l10n.rtlGenerateAddFilesButton),
+                  icon: Icons.note_add_outlined,
                 ),
                 const SizedBox(width: 8),
-                OutlinedButton.icon(
+                CruxButton(
+                  label: l10n.rtlGenerateAddFolderButton,
                   onPressed: blocked ? null : _addFolder,
-                  icon: const Icon(Icons.create_new_folder_outlined, size: 18),
-                  label: Text(l10n.rtlGenerateAddFolderButton),
+                  icon: Icons.create_new_folder_outlined,
                 ),
                 const Spacer(),
                 if (_sources.isNotEmpty)
-                  TextButton(
+                  CruxButton(
+                    label: l10n.rtlGenerateClearButton,
                     onPressed: blocked ? null : () => setState(_clearSources),
-                    child: Text(l10n.rtlGenerateClearButton),
                   ),
               ],
             ),
@@ -510,12 +510,10 @@ class _GenerateStemsDialogState extends ConsumerState<GenerateStemsDialog> {
             const SizedBox(height: 16),
             CruxFormRow(
               label: l10n.rtlGenerateTopModuleLabel,
-              child: TextField(
+              child: CruxTextField(
                 controller: _topController,
                 enabled: !_busy,
-                decoration: InputDecoration(
-                  hintText: l10n.rtlGenerateTopModuleHint,
-                ),
+                placeholder: l10n.rtlGenerateTopModuleHint,
               ),
             ),
             if (_error != null) ...[
@@ -598,9 +596,7 @@ class _GenerateStemsDialogState extends ConsumerState<GenerateStemsDialog> {
                 // editor host the path is the host's, and `Platform` throws
                 // in a web build.
                 final name = path.split(RegExp(r'[/\\]')).last;
-                return ListTile(
-                  dense: true,
-                  visualDensity: VisualDensity.compact,
+                return CruxListRow(
                   title: Text(name, style: const TextStyle(fontSize: 12)),
                   subtitle: Text(
                     path,
@@ -608,7 +604,7 @@ class _GenerateStemsDialogState extends ConsumerState<GenerateStemsDialog> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
-                  trailing: IconButton(
+                  trailing: CruxIconButton(
                     icon: const Icon(Icons.close, size: 16),
                     tooltip: MaterialLocalizations.of(
                       context,

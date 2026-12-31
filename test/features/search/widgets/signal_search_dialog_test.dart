@@ -1,6 +1,8 @@
 // Copyright 2026 Ferrite Engineering LLC
 // SPDX-License-Identifier: Apache-2.0
 
+import 'package:crux_ide_layout/crux_ide_layout.dart'
+    show CruxButton, CruxCheckbox;
 import 'package:crux_material/crux_material.dart';
 import 'package:crux_settings_ui/crux_settings_ui.dart' show CruxFormRow;
 import 'package:crux_workspace/crux_workspace.dart'
@@ -20,6 +22,7 @@ import 'package:wavecrux/features/signal_tree/providers/signal_tree_providers.da
 import 'package:wavecrux/features/tabs/providers/tab_providers.dart';
 import 'package:wavecrux/l10n/generated/l10n.dart';
 
+import '../../../helpers/crux_control_finders.dart';
 import '../../../helpers/product_telemetry_config.dart';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -102,7 +105,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Add All'), findsOneWidget);
+      expect(findCruxButton('Add All'), findsOneWidget);
     });
 
     testWidgets('shows Close button', (tester) async {
@@ -110,7 +113,7 @@ void main() {
       await tester.pumpAndSettle();
       // MaterialLocalizations.closeButtonLabel is locale-dependent; find by
       // checking that a TextButton is present in the action row.
-      expect(find.byType(TextButton), findsWidgets);
+      expect(find.byType(CruxButton), findsWidgets);
     });
 
     // ── empty state ─────────────────────────────────────────────────────────
@@ -350,9 +353,9 @@ void main() {
       await tester.pumpWidget(_buildApp());
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
-      expect(find.text('Input'), findsOneWidget);
-      expect(find.text('Output'), findsOneWidget);
-      expect(find.text('Inout'), findsOneWidget);
+      expect(findCruxChip('Input'), findsOneWidget);
+      expect(findCruxChip('Output'), findsOneWidget);
+      expect(findCruxChip('Inout'), findsOneWidget);
     });
 
     testWidgets('direction chips render in zh_CN locale without exceptions', (
@@ -442,7 +445,7 @@ void main() {
       expect(find.text('addr'), findsOneWidget);
       expect(find.text('data'), findsOneWidget);
 
-      await tester.tap(find.text('Input'), warnIfMissed: false);
+      await tester.tap(findCruxChip('Input'), warnIfMissed: false);
       await tester.pumpAndSettle();
 
       expect(find.text('addr'), findsOneWidget);
@@ -478,7 +481,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Output'));
+      await tester.tap(findCruxChip('Output'));
       await tester.pumpAndSettle();
 
       expect(find.text('data'), findsOneWidget);
@@ -513,12 +516,12 @@ void main() {
       await tester.pumpAndSettle();
 
       // Enable filter
-      await tester.tap(find.text('Input'), warnIfMissed: false);
+      await tester.tap(findCruxChip('Input'), warnIfMissed: false);
       await tester.pumpAndSettle();
       expect(find.text('data'), findsNothing);
 
       // Disable filter — both signals should be visible again
-      await tester.tap(find.text('Input'), warnIfMissed: false);
+      await tester.tap(findCruxChip('Input'), warnIfMissed: false);
       await tester.pumpAndSettle();
       expect(find.text('addr'), findsOneWidget);
       expect(find.text('data'), findsOneWidget);
@@ -530,7 +533,7 @@ void main() {
       await tester.pumpWidget(_buildApp());
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Inout'), warnIfMissed: false);
+      await tester.tap(findCruxChip('Inout'), warnIfMissed: false);
       await tester.pumpAndSettle();
 
       final container = ProviderScope.containerOf(
@@ -698,14 +701,14 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final checkboxes = find.byType(Checkbox);
+      final checkboxes = find.byType(CruxCheckbox);
       expect(checkboxes, findsNWidgets(2));
 
       await tester.tap(checkboxes.first);
       await tester.pumpAndSettle();
 
-      expect(tester.widget<Checkbox>(checkboxes.at(0)).value, isTrue);
-      expect(tester.widget<Checkbox>(checkboxes.at(1)).value, isFalse);
+      expect(tester.widget<CruxCheckbox>(checkboxes.at(0)).value, isTrue);
+      expect(tester.widget<CruxCheckbox>(checkboxes.at(1)).value, isFalse);
     });
 
     testWidgets('Add Selected adds only the checked alias, not its siblings', (
@@ -738,12 +741,12 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byType(Checkbox).first);
+      await tester.tap(find.byType(CruxCheckbox).first);
       await tester.pumpAndSettle();
 
-      expect(find.text('Add 1 Signal'), findsOneWidget);
+      expect(findCruxButton('Add 1 Signal'), findsOneWidget);
 
-      await tester.tap(find.text('Add 1 Signal'));
+      await tester.tap(findCruxButton('Add 1 Signal'));
       await tester.pumpAndSettle();
 
       final container = ProviderScope.containerOf(

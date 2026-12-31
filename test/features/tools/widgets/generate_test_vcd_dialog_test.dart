@@ -260,7 +260,7 @@ void main() {
         // Invoked directly: the three action buttons stack in the test font,
         // and their tap padding would cover this button.
         tester
-            .widget<OutlinedButton>(
+            .widget<CruxButton>(
               find.byKey(const Key('generate_test_vcd_choose_destination')),
             )
             .onPressed!();
@@ -308,7 +308,7 @@ void main() {
         // Invoked directly: the three action buttons stack in the test font,
         // and their tap padding would cover this button.
         tester
-            .widget<OutlinedButton>(
+            .widget<CruxButton>(
               find.byKey(const Key('generate_test_vcd_choose_destination')),
             )
             .onPressed!();
@@ -400,7 +400,7 @@ void main() {
         // Invoked directly: the three action buttons stack in the test font,
         // and their tap padding would cover this button.
         tester
-            .widget<OutlinedButton>(
+            .widget<CruxButton>(
               find.byKey(const Key('generate_test_vcd_choose_destination')),
             )
             .onPressed!();
@@ -588,7 +588,7 @@ void main() {
     await tester.pumpWidget(_wrap(source: source, savePicker: picker));
     // The dialog is taller than the default test surface and scrolls its body
     // behind the action row; a taller surface keeps every control tappable.
-    await tester.binding.setSurfaceSize(const Size(900, 1100));
+    await tester.binding.setSurfaceSize(const Size(900, 1400));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.tap(find.text('open'));
     await tester.pump();

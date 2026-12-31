@@ -59,6 +59,7 @@ import 'package:wavecrux/services/decoders/apb_decoder.dart';
 import 'package:wavecrux/services/panes/pane_container_manager.dart';
 import 'package:wavecrux/services/tabs/tab_container_manager.dart';
 
+import '../helpers/crux_control_finders.dart';
 import '../helpers/cxp_test_overrides.dart';
 import '../helpers/fake_waveform_data_source.dart';
 import '../helpers/product_telemetry_config.dart';
@@ -908,7 +909,7 @@ void main() {
 
     // The app is built behind the agreement, and unreachable from the
     // keyboard while it is up.
-    expect(find.text('Open File…'), findsOneWidget);
+    expect(findCruxButton('Open File…'), findsOneWidget);
 
     final walk = await walkFocus(tester);
     expectCleanFocusWalk(walk, context: 'first launch');

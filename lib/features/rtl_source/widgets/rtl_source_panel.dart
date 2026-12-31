@@ -1,6 +1,7 @@
 // Copyright 2026 Ferrite Engineering LLC
 // SPDX-License-Identifier: Apache-2.0
 
+import 'package:crux_ide_layout/crux_ide_layout.dart';
 import 'package:crux_material/crux_material.dart';
 import 'package:crux_theme/crux_theme.dart'
     show kCruxMonoFontFamily, kCruxMonoFontFamilyFallback;
@@ -153,25 +154,15 @@ class _Header extends StatelessWidget {
           // (where the "no stems loaded" guidance is); this header button is the
           // secondary "load a different stems file" affordance.
           if (onLoadStems != null)
-            IconButton(
+            CruxIconButton(
               tooltip: l10n.rtlSourceLoadStemsButton,
               icon: const Icon(Icons.folder_open, size: 14),
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(
-                minWidth: 24,
-                minHeight: 24,
-              ),
               onPressed: onLoadStems,
             ),
           if (onClose != null)
-            IconButton(
+            CruxIconButton(
               tooltip: l10n.rtlSourcePanelClose,
               icon: const Icon(Icons.close, size: 14),
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(
-                minWidth: 24,
-                minHeight: 24,
-              ),
               onPressed: onClose,
             ),
         ],

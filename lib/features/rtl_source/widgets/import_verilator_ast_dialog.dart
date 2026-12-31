@@ -238,10 +238,10 @@ class _ImportVerilatorAstDialogState
             const SizedBox(height: 16),
             Row(
               children: [
-                OutlinedButton.icon(
+                CruxButton(
+                  label: l10n.rtlImportAstPickButton,
                   onPressed: _busy ? null : _chooseAstFile,
-                  icon: const Icon(Icons.data_object, size: 18),
-                  label: Text(l10n.rtlImportAstPickButton),
+                  icon: Icons.data_object,
                 ),
               ],
             ),
@@ -250,12 +250,10 @@ class _ImportVerilatorAstDialogState
             const SizedBox(height: 16),
             CruxFormRow(
               label: l10n.rtlGenerateTopModuleLabel,
-              child: TextField(
+              child: CruxTextField(
                 controller: _topController,
                 enabled: !_busy,
-                decoration: InputDecoration(
-                  hintText: l10n.rtlGenerateTopModuleHint,
-                ),
+                placeholder: l10n.rtlGenerateTopModuleHint,
               ),
             ),
             if (_error != null) ...[

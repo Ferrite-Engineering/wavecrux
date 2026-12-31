@@ -1,8 +1,7 @@
 // Copyright 2026 Ferrite Engineering LLC
 // SPDX-License-Identifier: Apache-2.0
 
-import 'package:crux_ide_layout/crux_ide_layout.dart'
-    show CruxSegment, CruxSegmentedControl, showCruxDialog;
+import 'package:crux_ide_layout/crux_ide_layout.dart';
 import 'package:crux_material/crux_material.dart';
 import 'package:crux_settings_ui/crux_settings_ui.dart' show CruxFormRow;
 import 'package:crux_telemetry/crux_telemetry.dart';
@@ -256,7 +255,7 @@ class _SearchBar extends ConsumerWidget {
       child: Row(
         children: [
           Expanded(
-            child: TextField(
+            child: CruxTextField(
               controller: searchController,
               autofocus: true,
               onChanged: (v) =>
@@ -265,40 +264,20 @@ class _SearchBar extends ConsumerWidget {
                 fontFamily: kCruxMonoFontFamily,
                 fontFamilyFallback: kCruxMonoFontFamilyFallback,
               ),
-              decoration: InputDecoration(
-                hintText: l10n.searchDialogSearchHint,
-                hintStyle: theme.textTheme.bodyMedium?.copyWith(
-                  color: theme.colorScheme.onSurface.withValues(alpha: 0.45),
-                ),
-                isDense: true,
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 8,
-                ),
-                prefixIcon: const Icon(Icons.search, size: 18),
-                prefixIconConstraints: const BoxConstraints(
-                  minWidth: 36,
-                  minHeight: 36,
-                ),
-                suffixIcon: filter.query.isNotEmpty
-                    ? IconButton(
-                        tooltip: l10n.signalSearchClearQueryTooltip,
-                        icon: const Icon(Icons.clear, size: 16),
-                        padding: EdgeInsets.zero,
-                        constraints: const BoxConstraints(
-                          minWidth: 32,
-                          minHeight: 32,
-                        ),
-                        onPressed: () {
-                          searchController.clear();
-                          ref
-                              .read(searchDialogFilterProvider.notifier)
-                              .setQuery('');
-                        },
-                      )
-                    : null,
-                border: const OutlineInputBorder(),
-              ),
+              placeholder: l10n.searchDialogSearchHint,
+              leading: const Icon(Icons.search),
+              trailing: filter.query.isNotEmpty
+                  ? CruxIconButton(
+                      tooltip: l10n.signalSearchClearQueryTooltip,
+                      icon: const Icon(Icons.clear, size: 16),
+                      onPressed: () {
+                        searchController.clear();
+                        ref
+                            .read(searchDialogFilterProvider.notifier)
+                            .setQuery('');
+                      },
+                    )
+                  : null,
             ),
           ),
           const SizedBox(width: 8),
@@ -357,24 +336,15 @@ class _TypeFilterRow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final notifier = ref.read(searchDialogFilterProvider.notifier);
-    final chipStyle = Theme.of(context).textTheme.labelSmall;
-    const chipPadding = EdgeInsets.symmetric(horizontal: 4);
-    const chipDensity = VisualDensity.compact;
-    const chipTarget = MaterialTapTargetSize.shrinkWrap;
-
     final typeChips = Wrap(
       spacing: 6,
       runSpacing: 4,
       children: SignalTypeCategory.values.map((cat) {
         final isSelected = filter.selectedCategories.contains(cat);
-        return FilterChip(
-          label: Text(_categoryLabel(cat)),
+        return CruxChip.selectable(
+          label: _categoryLabel(cat),
           selected: isSelected,
           onSelected: (_) => notifier.toggleCategory(cat),
-          visualDensity: chipDensity,
-          materialTapTargetSize: chipTarget,
-          padding: chipPadding,
-          labelStyle: chipStyle,
         );
       }).toList(),
     );
@@ -391,14 +361,10 @@ class _TypeFilterRow extends ConsumerWidget {
       runSpacing: 4,
       children: directionValues.map((dir) {
         final isSelected = filter.selectedDirections.contains(dir);
-        return FilterChip(
-          label: Text(_directionLabel(dir)),
+        return CruxChip.selectable(
+          label: _directionLabel(dir),
           selected: isSelected,
           onSelected: (_) => notifier.toggleDirection(dir),
-          visualDensity: chipDensity,
-          materialTapTargetSize: chipTarget,
-          padding: chipPadding,
-          labelStyle: chipStyle,
           avatar: Icon(
             _iconForDirection(dir),
             size: 12,
@@ -422,30 +388,20 @@ class _TypeFilterRow extends ConsumerWidget {
               ],
             ),
           ),
-          IconButton(
+          CruxIconButton(
             icon: Icon(
               showAdvanced ? Icons.expand_less : Icons.tune,
               size: 18,
             ),
             tooltip: l10n.searchDialogFiltersLabel,
             onPressed: onToggleAdvanced,
-            visualDensity: VisualDensity.compact,
-            padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
           ),
           if (!filter.isDefault)
-            TextButton(
+            CruxButton(
+              label: l10n.searchDialogClearFilters,
               onPressed: () {
                 ref.read(searchDialogFilterProvider.notifier).reset();
               },
-              style: TextButton.styleFrom(
-                visualDensity: VisualDensity.compact,
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-              ),
-              child: Text(
-                l10n.searchDialogClearFilters,
-                style: Theme.of(context).textTheme.labelSmall,
-              ),
             ),
         ],
       ),
@@ -497,25 +453,14 @@ class _AdvancedFilterRow extends ConsumerWidget {
           ),
           const SizedBox(width: 8),
           Expanded(
-            child: TextField(
+            child: CruxTextField(
               controller: scopeController,
               style: theme.textTheme.bodySmall?.copyWith(
                 fontFamily: kCruxMonoFontFamily,
                 fontFamilyFallback: kCruxMonoFontFamilyFallback,
               ),
               onChanged: notifier.setScopePath,
-              decoration: InputDecoration(
-                hintText: l10n.searchDialogScopeHint,
-                hintStyle: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurface.withValues(alpha: 0.45),
-                ),
-                isDense: true,
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 8,
-                  vertical: 6,
-                ),
-                border: const OutlineInputBorder(),
-              ),
+              placeholder: l10n.searchDialogScopeHint,
             ),
           ),
         ],
@@ -537,17 +482,12 @@ class _AdvancedFilterRow extends ConsumerWidget {
         labelWidth: _kWidthLabelColumn,
         child: SizedBox(
           width: _kWidthFieldWidth,
-          child: TextField(
+          child: CruxTextField(
             controller: controller,
             keyboardType: TextInputType.number,
             inputFormatters: [FilteringTextInputFormatter.digitsOnly],
             style: theme.textTheme.bodySmall,
             onChanged: onChanged,
-            decoration: const InputDecoration(
-              isDense: true,
-              contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-              border: OutlineInputBorder(),
-            ),
           ),
         ),
       ),
@@ -711,12 +651,10 @@ class _ResultRow extends StatelessWidget {
           children: [
             SizedBox(
               width: 24,
-              child: Checkbox(
+              child: CruxCheckbox(
                 value: isSelected,
                 onChanged: (_) => onToggleSelect(),
                 semanticLabel: semanticLabel,
-                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                visualDensity: VisualDensity.compact,
               ),
             ),
             const SizedBox(width: 4),
@@ -845,31 +783,26 @@ class _ActionRow extends StatelessWidget {
       child: Row(
         children: [
           if (results.isNotEmpty) ...[
-            OutlinedButton.icon(
-              icon: const Icon(Icons.add, size: 16),
-              label: Text(l10n.searchDialogAddAll),
+            CruxButton(
+              label: l10n.searchDialogAddAll,
               onPressed: onAddAll,
-              style: const ButtonStyle(
-                visualDensity: VisualDensity.compact,
-              ),
+              icon: Icons.add,
             ),
             const SizedBox(width: 8),
           ],
           if (selectedCount > 0) ...[
-            FilledButton.icon(
-              icon: const Icon(Icons.playlist_add, size: 16),
-              label: Text(l10n.searchDialogAddSelected(selectedCount)),
+            CruxButton(
+              label: l10n.searchDialogAddSelected(selectedCount),
               onPressed: onAddSelected,
-              style: const ButtonStyle(
-                visualDensity: VisualDensity.compact,
-              ),
+              variant: CruxButtonVariant.primary,
+              icon: Icons.playlist_add,
             ),
             const SizedBox(width: 8),
           ],
           const Spacer(),
-          TextButton(
+          CruxButton(
+            label: MaterialLocalizations.of(context).closeButtonLabel,
             onPressed: onClose,
-            child: Text(MaterialLocalizations.of(context).closeButtonLabel),
           ),
         ],
       ),

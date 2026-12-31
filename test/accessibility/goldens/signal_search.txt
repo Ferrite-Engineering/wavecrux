@@ -5,10 +5,10 @@
 4. Integer button
 5. Real button
 6. Port button
-7. Filters button
-8. Input button
-9. Output button
-10. Inout button
+7. Input button
+8. Output button
+9. Inout button
+10. Filters button
 11. ACLK, axi4lite_tb check box not checked
 12. ARADDR, axi4lite_tb, [31:0] check box not checked
 13. Add All button

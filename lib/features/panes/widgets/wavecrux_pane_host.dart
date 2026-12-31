@@ -3,6 +3,7 @@
 
 import 'dart:async';
 
+import 'package:crux_ide_layout/crux_ide_layout.dart';
 import 'package:crux_material/crux_material.dart';
 import 'package:crux_window_chrome/crux_window_chrome.dart';
 import 'package:crux_workspace/crux_workspace.dart' as crux;
@@ -263,9 +264,8 @@ class _PaneTrailingActions extends ConsumerWidget {
             builder: (anchorContext) => SizedBox(
               width: metrics.toolbarButton,
               height: metrics.toolbarHeight,
-              child: IconButton(
+              child: CruxIconButton(
                 key: ValueKey('paneRenderStatsAnchor_${paneId.value}'),
-                padding: EdgeInsets.zero,
                 iconSize: metrics.iconSize,
                 tooltip: l10n.paneRenderStatsAnchorTooltip,
                 onPressed: () => PaneRenderStatsPopover.showAnchoredTo(
@@ -280,9 +280,8 @@ class _PaneTrailingActions extends ConsumerWidget {
           SizedBox(
             width: metrics.toolbarButton,
             height: metrics.toolbarHeight,
-            child: IconButton(
+            child: CruxIconButton(
               key: const ValueKey('tabBarSplitPaneRightButton'),
-              padding: EdgeInsets.zero,
               iconSize: metrics.iconSize,
               tooltip: l10n.tabBarSplitPaneRightTooltip,
               onPressed: () => unawaited(_splitAndMoveRightmost(ref)),

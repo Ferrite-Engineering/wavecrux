@@ -269,7 +269,7 @@ class _GenerateTestVcdDialogState extends ConsumerState<GenerateTestVcdDialog> {
             label: l10n.toolsGenerateTestVcdSeed,
             child: SizedBox(
               width: 120,
-              child: TextField(
+              child: CruxTextField(
                 controller: _seedController,
                 keyboardType: TextInputType.number,
                 inputFormatters: [FilteringTextInputFormatter.digitsOnly],
@@ -307,11 +307,11 @@ class _GenerateTestVcdDialogState extends ConsumerState<GenerateTestVcdDialog> {
                 ),
               ),
               const SizedBox(width: 8),
-              OutlinedButton.icon(
+              CruxButton(
+                label: l10n.toolsGenerateTestVcdChooseDestination,
                 key: const Key('generate_test_vcd_choose_destination'),
                 onPressed: _isGenerating ? null : _chooseDestination,
-                icon: const Icon(Icons.folder_open, size: 16),
-                label: Text(l10n.toolsGenerateTestVcdChooseDestination),
+                icon: Icons.folder_open,
               ),
             ],
           ),
