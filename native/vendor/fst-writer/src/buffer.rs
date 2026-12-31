@@ -436,7 +436,7 @@ mod tests {
 
         // write data
         for (list_id, data) in list_data.iter().enumerate() {
-            for entry in data.as_slice().chunks(len) {
+            for entry in data.chunks(len) {
                 if entry.len() == len {
                     dut.append(list_id, entry, Some(len));
                     reference.append(list_id, entry, Some(len));

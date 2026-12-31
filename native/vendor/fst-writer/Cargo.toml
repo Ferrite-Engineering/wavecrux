@@ -12,8 +12,14 @@
 # public constructor over any `Write + Seek` sink. Upstream 0.3.1 can only
 # create a writer on a file path (`open_fst`), and `wasm32-unknown-unknown` has
 # no filesystem, so the web build could not produce an FST at all. `open_fst`
-# now delegates to `new`; its behaviour is unchanged. Everything else —
-# sources, LICENSE, README.md — is byte-identical to the published crate. The
+# now delegates to `new`; its behaviour is unchanged.
+#
+# Second change, test-only, in `src/buffer.rs`: the `do_test_lists_fixed_len`
+# test helper calls `chunks` on the Vec instead of `as_slice().chunks`
+# (`clippy::unnecessary_as_slice` on Rust 1.101). No library code changes.
+#
+# Everything else, the other sources, LICENSE and README.md, is byte-identical
+# to the published crate. The
 # upstream dev-dependencies, tests, examples and release profile are omitted:
 # none of them are built when this crate is a dependency.
 #
