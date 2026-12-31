@@ -178,7 +178,12 @@ trace an `x` back to what drove it.
 Every answer is one JSON document. Its `outcome` is the authority: read the
 `body` only when it is `completed`; on anything else, the error diagnostics say
 what went wrong and what to do. Warnings qualify an answer (a signal not in the
-file is a warning, not a value), and a truncated list says so and gives
+file is a warning, not a value), and so does a path that several signals share:
+a dump that declares each bit of a register on its own line, such as `q [3]`
+and `q [1]`, names both `q`, and from WaveCrux 2.1 such a path is reported as
+ambiguous, with each signal's declared index and signal reference, instead of
+read from one of them; ask again with the signal reference of the one you mean.
+A truncated list says so and gives
 `next_from` to continue (`unknowns` gives `total` instead: narrow the `scope` or
 raise the `limit`). Times are whole ticks of the file's timescale, or a
 number with a unit; windows include `from` and exclude `to`.
