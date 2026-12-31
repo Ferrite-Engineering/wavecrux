@@ -3,7 +3,7 @@
 
 import 'dart:async';
 
-import 'package:crux_ide_layout/crux_ide_layout.dart' show cruxOpenUrl;
+import 'package:crux_ide_layout/crux_ide_layout.dart';
 import 'package:crux_material/crux_material.dart';
 import 'package:crux_workspace/crux_workspace.dart' as crux;
 import 'package:flutter/foundation.dart';
@@ -293,37 +293,29 @@ class _Actions extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        FilledButton.icon(
+        CruxButton(
+          label: l10n.emptyCanvasOpenFile,
           key: const Key('emptyCanvasOpenFileButton'),
           onPressed: onOpenFile,
-          icon: const Icon(Icons.folder_open_outlined, size: 18),
-          label: Text(l10n.emptyCanvasOpenFile),
-          style: FilledButton.styleFrom(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-          ),
+          variant: CruxButtonVariant.primary,
+          icon: Icons.folder_open_outlined,
         ),
         if (onOpenSample != null) ...[
           const SizedBox(height: 10),
-          OutlinedButton.icon(
+          CruxButton(
+            label: l10n.emptyCanvasOpenSample,
             key: const Key('emptyCanvasOpenSampleButton'),
             onPressed: onOpenSample,
-            icon: const Icon(Icons.play_circle_outline, size: 18),
-            label: Text(l10n.emptyCanvasOpenSample),
-            style: OutlinedButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-            ),
+            icon: Icons.play_circle_outline,
           ),
         ],
         if (onOpenWorkspace != null) ...[
           const SizedBox(height: 10),
-          OutlinedButton.icon(
+          CruxButton(
+            label: l10n.emptyCanvasOpenWorkspace,
             key: const Key('emptyCanvasOpenWorkspaceButton'),
             onPressed: onOpenWorkspace,
-            icon: const Icon(Icons.folder_special_outlined, size: 18),
-            label: Text(l10n.emptyCanvasOpenWorkspace),
-            style: OutlinedButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-            ),
+            icon: Icons.folder_special_outlined,
           ),
         ],
       ],

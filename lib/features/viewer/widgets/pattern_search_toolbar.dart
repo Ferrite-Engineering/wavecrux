@@ -1,6 +1,7 @@
 // Copyright 2026 Ferrite Engineering LLC
 // SPDX-License-Identifier: Apache-2.0
 
+import 'package:crux_ide_layout/crux_ide_layout.dart';
 import 'package:crux_material/crux_material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:wavecrux/features/viewer/providers/pattern_search_provider.dart';
@@ -73,33 +74,24 @@ class PatternSearchToolbar extends ConsumerWidget {
             ),
           ),
           if (searchState.hasMatches) ...[
-            IconButton(
+            CruxIconButton(
               icon: const Icon(Icons.keyboard_arrow_up, size: 16),
               tooltip: l10n.patternSearchToolbarPrev,
               onPressed: notifier.prevMatch,
               color: onSurface,
-              visualDensity: VisualDensity.compact,
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
             ),
-            IconButton(
+            CruxIconButton(
               icon: const Icon(Icons.keyboard_arrow_down, size: 16),
               tooltip: l10n.patternSearchToolbarNext,
               onPressed: notifier.nextMatch,
               color: onSurface,
-              visualDensity: VisualDensity.compact,
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
             ),
           ],
-          IconButton(
+          CruxIconButton(
             icon: const Icon(Icons.close, size: 16),
             tooltip: l10n.patternSearchToolbarClear,
             onPressed: notifier.clearSearch,
             color: onSurface,
-            visualDensity: VisualDensity.compact,
-            padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
           ),
         ],
       ),

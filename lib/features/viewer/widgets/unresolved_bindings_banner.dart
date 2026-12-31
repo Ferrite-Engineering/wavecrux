@@ -1,6 +1,7 @@
 // Copyright 2026 Ferrite Engineering LLC
 // SPDX-License-Identifier: Apache-2.0
 
+import 'package:crux_ide_layout/crux_ide_layout.dart';
 import 'package:crux_material/crux_material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:wavecrux/core/mobile_metrics.dart';
@@ -55,11 +56,11 @@ class UnresolvedBindingsBanner extends ConsumerWidget {
             minWidth: metrics.touchTarget,
             minHeight: metrics.touchTarget,
           ),
-          child: TextButton(
+          child: CruxButton(
+            label: l10n.unresolvedBindingsBannerDismiss,
             key: const Key('unresolvedBindingsBannerDismissButton'),
             onPressed: () =>
                 ref.read(unresolvedBindingsProvider.notifier).clear(),
-            child: Text(l10n.unresolvedBindingsBannerDismiss),
           ),
         ),
       ],

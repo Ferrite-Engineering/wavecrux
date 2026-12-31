@@ -5,6 +5,7 @@ import 'dart:convert' show utf8;
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:crux_ide_layout/crux_ide_layout.dart';
 import 'package:crux_material/crux_material.dart';
 import 'package:crux_theme/crux_theme.dart'
     show kCruxMonoFontFamily, kCruxMonoFontFamilyFallback;
@@ -298,26 +299,8 @@ class _PanelHeader extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 8),
-        TextButton(
-          onPressed: onExportCsv,
-          style: TextButton.styleFrom(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            minimumSize: Size.zero,
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            textStyle: const TextStyle(fontSize: 11),
-          ),
-          child: Text(l10n.activityExportCsv),
-        ),
-        TextButton(
-          onPressed: onClear,
-          style: TextButton.styleFrom(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            minimumSize: Size.zero,
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            textStyle: const TextStyle(fontSize: 11),
-          ),
-          child: Text(l10n.activityClearButton),
-        ),
+        CruxButton(label: l10n.activityExportCsv, onPressed: onExportCsv),
+        CruxButton(label: l10n.activityClearButton, onPressed: onClear),
       ],
     ),
   );

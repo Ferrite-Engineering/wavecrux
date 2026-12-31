@@ -1,13 +1,7 @@
 // Copyright 2026 Ferrite Engineering LLC
 // SPDX-License-Identifier: Apache-2.0
 
-import 'package:crux_ide_layout/crux_ide_layout.dart'
-    show
-        CruxPopUpButton,
-        CruxPopUpItem,
-        CruxSegment,
-        CruxSegmentedControl,
-        showCruxDialog;
+import 'package:crux_ide_layout/crux_ide_layout.dart';
 import 'package:crux_material/crux_material.dart';
 import 'package:crux_settings_ui/crux_settings_ui.dart' show CruxFormRow;
 import 'package:crux_theme/crux_theme.dart'
@@ -318,14 +312,15 @@ class _PatternSearchDialogState extends ConsumerState<PatternSearchDialog> {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
-                  TextButton(
+                  CruxButton(
+                    label: l10n.patternSearchCancelButton,
                     onPressed: () => Navigator.of(context).pop(),
-                    child: Text(l10n.patternSearchCancelButton),
                   ),
                   const SizedBox(width: 8),
-                  FilledButton(
+                  CruxButton(
+                    label: l10n.patternSearchSearchButton,
                     onPressed: isLoaded ? _runSearch : null,
-                    child: Text(l10n.patternSearchSearchButton),
+                    variant: CruxButtonVariant.primary,
                   ),
                 ],
               ),
@@ -364,13 +359,10 @@ class _PatternSearchDialogState extends ConsumerState<PatternSearchDialog> {
     children.add(
       Align(
         alignment: Alignment.centerLeft,
-        child: TextButton.icon(
+        child: CruxButton(
+          label: l10n.patternSearchAddCondition,
           onPressed: _addRow,
-          icon: const Icon(Icons.add, size: 16),
-          label: Text(l10n.patternSearchAddCondition),
-          style: const ButtonStyle(
-            visualDensity: VisualDensity.compact,
-          ),
+          icon: Icons.add,
         ),
       ),
     );
@@ -394,12 +386,10 @@ class _PatternSearchDialogState extends ConsumerState<PatternSearchDialog> {
       child: Row(
         children: [
           // NOT toggle chip.
-          FilterChip(
-            label: Text(l10n.patternSearchConditionNot),
+          CruxChip.selectable(
+            label: l10n.patternSearchConditionNot,
             selected: row.negated,
             onSelected: (v) => setState(() => row.negated = v),
-            visualDensity: VisualDensity.compact,
-            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
           ),
           const SizedBox(width: 6),
 
@@ -449,17 +439,9 @@ class _PatternSearchDialogState extends ConsumerState<PatternSearchDialog> {
             // empty and the semantics label always.
             child: Semantics(
               label: l10n.patternSearchValueHint,
-              child: TextFormField(
+              child: CruxTextFormField(
                 initialValue: row.value,
-                decoration: InputDecoration(
-                  hintText: l10n.patternSearchValueHint,
-                  isDense: true,
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 6,
-                  ),
-                  border: const OutlineInputBorder(),
-                ),
+                placeholder: l10n.patternSearchValueHint,
                 onChanged: (v) => row.value = v,
               ),
             ),
@@ -467,12 +449,11 @@ class _PatternSearchDialogState extends ConsumerState<PatternSearchDialog> {
 
           // Remove button (hidden when only one row).
           if (_rows.length > 1)
-            IconButton(
+            CruxIconButton(
               icon: const Icon(Icons.remove_circle_outline, size: 18),
               tooltip: l10n.patternSearchRemoveRowTooltip,
               onPressed: () => _removeRow(index),
               color: colorScheme.error,
-              visualDensity: VisualDensity.compact,
             )
           else
             const SizedBox(width: 40),
@@ -501,14 +482,10 @@ class _PatternSearchDialogState extends ConsumerState<PatternSearchDialog> {
   // ── expression section ────────────────────────────────────────────────────────
 
   Widget _buildExpressionSection(L10N l10n) {
-    return TextField(
+    return CruxTextField(
       controller: _expressionController,
       maxLines: 3,
-      decoration: InputDecoration(
-        hintText: l10n.patternSearchExpressionHint,
-        border: const OutlineInputBorder(),
-        contentPadding: const EdgeInsets.all(10),
-      ),
+      placeholder: l10n.patternSearchExpressionHint,
       style: const TextStyle(
         fontFamily: kCruxMonoFontFamily,
         fontFamilyFallback: kCruxMonoFontFamilyFallback,
@@ -583,14 +560,7 @@ class _PatternSearchDialogState extends ConsumerState<PatternSearchDialog> {
         labelWidth: 64,
         child: SizedBox(
           width: 110,
-          child: TextField(
-            controller: controller,
-            decoration: const InputDecoration(
-              isDense: true,
-              contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-              border: OutlineInputBorder(),
-            ),
-          ),
+          child: CruxTextField(controller: controller),
         ),
       ),
     );

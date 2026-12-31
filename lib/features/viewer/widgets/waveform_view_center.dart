@@ -3,6 +3,7 @@
 
 import 'dart:math' as math;
 
+import 'package:crux_ide_layout/crux_ide_layout.dart';
 import 'package:crux_material/crux_material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:wavecrux/core/mobile_metrics.dart';
@@ -217,10 +218,10 @@ class _WaveformViewCenterState extends ConsumerState<WaveformViewCenter> {
               ),
             ),
             const SizedBox(height: 16),
-            OutlinedButton(
+            CruxButton(
+              label: L10N.of(context).waveformCenterCancelLoad,
               onPressed: () =>
                   ref.read(waveformSourceProvider.notifier).cancelLoad(),
-              child: Text(L10N.of(context).waveformCenterCancelLoad),
             ),
           ],
         ),

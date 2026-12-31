@@ -12,6 +12,7 @@ import 'package:wavecrux/features/viewer/providers/fsm_provider.dart';
 import 'package:wavecrux/features/viewer/widgets/fsm_panel.dart';
 import 'package:wavecrux/l10n/generated/l10n.dart';
 import 'package:wavecrux/services/signal_query/fsm_layout_service.dart';
+import '../../../helpers/crux_control_finders.dart';
 
 // ── Fake notifier ────────────────────────────────────────────────────────────
 
@@ -183,7 +184,7 @@ void main() {
       await tester.pumpWidget(_wrap(_activeState()));
       await tester.pumpAndSettle();
       // The TextButton with the close label (l10n.fsmPanelClose).
-      final closeButton = find.widgetWithText(TextButton, 'Close');
+      final closeButton = findCruxButton('Close');
       expect(closeButton, findsOneWidget);
       await tester.tap(closeButton);
       await tester.pumpAndSettle();

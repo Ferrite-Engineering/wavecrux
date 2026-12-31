@@ -1,6 +1,7 @@
 // Copyright 2026 Ferrite Engineering LLC
 // SPDX-License-Identifier: Apache-2.0
 
+import 'package:crux_ide_layout/crux_ide_layout.dart';
 import 'package:crux_material/crux_material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:wavecrux/core/mobile_metrics.dart';
@@ -85,7 +86,8 @@ class _LegacyFormatBannerContent extends ConsumerWidget {
             minWidth: metrics.touchTarget,
             minHeight: metrics.touchTarget,
           ),
-          child: TextButton(
+          child: CruxButton(
+            label: l10n.legacyFormatBannerDontShowAgain,
             key: const Key('legacyFormatBannerDontShowAgainButton'),
             onPressed: () async {
               // Read before the await: suppressing hides this banner.
@@ -95,7 +97,6 @@ class _LegacyFormatBannerContent extends ConsumerWidget {
                   .setSuppressLegacyFormatBanner(suppressed: true);
               events.clear();
             },
-            child: Text(l10n.legacyFormatBannerDontShowAgain),
           ),
         ),
         ConstrainedBox(
@@ -103,12 +104,12 @@ class _LegacyFormatBannerContent extends ConsumerWidget {
             minWidth: metrics.touchTarget,
             minHeight: metrics.touchTarget,
           ),
-          child: TextButton(
+          child: CruxButton(
+            label: l10n.legacyFormatBannerDismiss,
             key: const Key('legacyFormatBannerDismissButton'),
             onPressed: () {
               ref.read(legacyConversionEventProvider.notifier).clear();
             },
-            child: Text(l10n.legacyFormatBannerDismiss),
           ),
         ),
       ],
