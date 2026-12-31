@@ -173,6 +173,13 @@ class _AnnotationMarkdownState extends State<AnnotationMarkdown> {
           data: widget.text,
           styleSheet: sheet,
           softLineBreak: true,
+          // flutter_markdown_plus 1.2 wraps the body in a separator-joining
+          // selection container by default. That container registers its
+          // blocks with the area a frame later than the blocks themselves, so
+          // a select-all issued as soon as the note is on screen reaches
+          // none of them and Ctrl+C copies nothing. Off, the blocks register
+          // straight with the area, as they did before 1.2.
+          joinSelectedBlocks: false,
           builders: {
             'a': _NoteLinkBuilder(
               onLinkFailed: widget.onLinkFailed,
