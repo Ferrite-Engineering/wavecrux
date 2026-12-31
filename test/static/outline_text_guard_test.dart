@@ -115,7 +115,7 @@ void main() {
     ),
     const CruxOutlineExemption(
       file: 'lib/features/stage/widgets/riscv/riscv_commit_views.dart',
-      line: 159,
+      line: 160,
       expectedTrimmed: 'color: theme.colorScheme.outline,',
       reason:
           'an Icon(Icons.dashboard_customize_outlined, ...) color — icon '
