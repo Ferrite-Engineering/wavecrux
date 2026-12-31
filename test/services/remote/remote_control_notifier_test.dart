@@ -1582,7 +1582,12 @@ void main() {
         ('  ORANGE ', 0xFFFFA500),
         ('grey', 0xFF808080),
         ('#0f0', 0xFF00FF00),
-        ('#00ff0080', 0x00FF0080),
+        ('#336699', 0xFF336699),
+        // Eight digits are #RRGGBBAA, alpha last, as CSS Color 4 §5.2 reads
+        // hex notation: green at alpha 0x80, then red at alpha 0x40.
+        ('#00ff0080', 0x8000FF00),
+        ('#FF000040', 0x40FF0000),
+        ('0000ffff', 0xFF0000FF),
       ]) {
         final msg = await send(ws, 'set_item_color', {
           'id': id,

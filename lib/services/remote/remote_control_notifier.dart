@@ -916,6 +916,10 @@ class RemoteControlNotifier extends _$RemoteControlNotifier {
   /// Parses a `set_item_color` colour: `#RGB`, `#RRGGBB` or `#RRGGBBAA`
   /// (the `#` optional), or a common colour name in any case, the form
   /// clients written against Surfer send.
+  ///
+  /// Eight digits put the alpha last, as CSS Color 4 hex notation does
+  /// (`#00ff0080` is green at alpha 0x80); [Color] wants it first, so the
+  /// last two digits move to the front.
   Color? _parseColor(String raw) {
     final named = _kNamedColors[raw.trim().toLowerCase()];
     if (named != null) return Color(named);
@@ -925,10 +929,10 @@ class RemoteControlNotifier extends _$RemoteControlNotifier {
       clean = [for (final c in clean.split('')) '$c$c'].join();
     }
     if (clean.length != 6 && clean.length != 8) return null;
-    final value = int.tryParse(
-      clean.length == 6 ? 'FF$clean' : clean,
-      radix: 16,
-    );
+    final argb = clean.length == 6
+        ? 'FF$clean'
+        : '${clean.substring(6)}${clean.substring(0, 6)}';
+    final value = int.tryParse(argb, radix: 16);
     if (value == null) return null;
     return Color(value);
   }
