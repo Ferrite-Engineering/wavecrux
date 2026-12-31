@@ -552,6 +552,12 @@ class WellenWasmProvider
     _allVariables = _flattenVariables(scopes);
   }
 
+  /// Sets [fileFormat] as [openBytes] does from the file's contents.
+  @visibleForTesting
+  // A method like the other inject helpers, not a setter.
+  // ignore: use_setters_to_change_properties
+  void injectFileFormat(String format) => _fileFormatCache = format;
+
   /// The packed store behind [valueAt] and [changesInRange], so a
   /// column-bounded query can read it in place ([CompactChangesSource]).
   @override

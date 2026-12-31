@@ -103,8 +103,11 @@ class WellenWasmProvider implements WaveformDataSource {
   @override
   String? get version => null;
 
-  /// Diagnostic accessor mirroring the web implementation.
-  String get fileFormat => 'Unknown';
+  String _fileFormat = 'Unknown';
+
+  /// Diagnostic accessor mirroring the web implementation: `Unknown` unless
+  /// a test set it with [injectFileFormat].
+  String get fileFormat => _fileFormat;
 
   /// Diagnostic accessor mirroring the web implementation.
   int get totalTransitions => 0;
@@ -143,4 +146,11 @@ class WellenWasmProvider implements WaveformDataSource {
 
   @visibleForTesting
   CompactChanges? compactChangesFor(String signalRef) => null;
+
+  /// Sets [fileFormat] as an open would from the file's contents, so the
+  /// File Info wiring can be tested off the web.
+  @visibleForTesting
+  // A method like the other inject helpers, not a setter.
+  // ignore: use_setters_to_change_properties
+  void injectFileFormat(String format) => _fileFormat = format;
 }
