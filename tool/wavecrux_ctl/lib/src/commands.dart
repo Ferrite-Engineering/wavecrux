@@ -45,6 +45,19 @@ abstract class WavecruxCommand extends Command<void> {
 
   void emit(String text) => _output.writeln(text);
 
+  /// The item id of the signal row showing [path], from `get_item_list`, or
+  /// a [CliException] when no row shows it.
+  Future<int> itemIdFor(WcpClient client, String path) async {
+    final listResult = await client.call('get_item_list');
+    final items = listResult['items'] as List<dynamic>? ?? [];
+    final item = items
+        .cast<Map<String, dynamic>>()
+        .where((i) => i['path'] == path)
+        .firstOrNull;
+    if (item == null) throw CliException('Signal not found in viewer: $path');
+    return item['id'] as int;
+  }
+
   void emitResult(
     Map<String, dynamic> result,
     String Function(Map<String, dynamic> r) formatter,

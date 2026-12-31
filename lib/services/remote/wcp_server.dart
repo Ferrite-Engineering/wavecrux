@@ -199,6 +199,11 @@ class WcpServer {
     'wavecrux.configureDecoder',
     'wavecrux.removeDecoder',
     'wavecrux.getTransactions',
+    'wavecrux.moveItems',
+    'wavecrux.renameItem',
+    'wavecrux.setItemHeight',
+    'wavecrux.exportImage',
+    'wavecrux.saveSession',
     'wavecrux.getHierarchy',
     'wavecrux.getState',
     'wavecrux.setActiveTab',
@@ -210,6 +215,8 @@ class WcpServer {
   static const Set<String> _specCommandsWithIdParam = {
     'focus_item',
     'set_item_color',
+    'wavecrux.renameItem',
+    'wavecrux.setItemHeight',
   };
 
   /// Deprecated spec commands dispatched as `add_items` with their

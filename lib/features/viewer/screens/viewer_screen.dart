@@ -512,14 +512,17 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
     return true;
   }
 
-  /// Undoes [_attachFileDrop]; held so [dispose] needn't touch `ref`.
+  /// Undo [_attachFileDrop] and [_attachExportHost]; held so [dispose]
+  /// needn't touch `ref`.
   late final void Function() _detachFileDrop;
+  late final void Function() _detachExportHost;
 
   @override
   void initState() {
     super.initState();
     HardwareKeyboard.instance.addHandler(_onKeyEvent);
     _detachFileDrop = _attachFileDrop();
+    _detachExportHost = _attachExportHost();
     // Each tab's CruxIdeLayout owns its own IdeController (built in the shared
     // widget's State.initState, seeded with phone-width force-hide via the
     // adapter), so there is no controller to eagerly create here.
@@ -593,6 +596,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
     HardwareKeyboard.instance.removeHandler(_onKeyEvent);
     _disabledHintTimer?.cancel();
     _detachFileDrop();
+    _detachExportHost();
     // The marker chord controller + coordinator are root-scope providers; their
     // lifecycle (and the chord timeout) is owned by Riverpod, not this State.
     // Per-tab IdeControllers are owned and disposed by each tab's
@@ -615,10 +619,6 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
   void _stopStreaming() {
     _activeTabContainer.read(streamingSourceProvider.notifier).stop();
   }
-
-  // ── session helpers ──────────────────────────────────────────────────────────
-
-  // ── file watcher ─────────────────────────────────────────────────────────────
 
   // ── pane sync ────────────────────────────────────────────────────────────────
 

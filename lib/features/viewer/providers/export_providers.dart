@@ -338,48 +338,28 @@ class ExportNotifier extends _$ExportNotifier {
         : await _pickSavePath(context, fileName: fileName, extension: 'png');
     if (path == null || !context.mounted) return;
 
-    // Annotations are widgets inside the captured RepaintBoundary, so the
-    // only way to leave them out is to hide them for the frame we capture and
-    // put them back afterwards. Restored in the finally below so a failed
-    // export never leaves the canvas silently stripped of the user's notes.
-    final visibility = ref.read(annotationsVisibleProvider.notifier);
-    final wasVisible = visibility.visible;
-    final hideForCapture = !result.includeAnnotations && wasVisible;
-
-    // Resolved before the frame wait below, so the capture cannot reach for a
-    // theme across an async gap.
+    // Resolved before the capture's frame wait, so the capture cannot reach
+    // for a theme across an async gap.
     final captureBackground = Theme.of(context).colorScheme.surface;
-    // Null unless the licence is educational; then the image says so.
-    // In English whatever the locale: the image travels.
-    final eduMark = waveCruxEduExportMark(ref.read(licenseStatusProvider));
 
     try {
-      if (hideForCapture) {
-        visibility.visible = false;
-        // One frame for the overlay to drop out before the boundary is read.
-        await WidgetsBinding.instance.endOfFrame;
-      }
-      final service = ref.read(imageExportServiceProvider);
-      // Flatten onto the viewer's own surface. The capture is transparent
-      // wherever a widget leaves its background to an ancestor outside the
-      // boundary, and those holes read as white boxes on a light ground.
       if (download != null) {
         await download(
           fileName: fileName,
-          bytes: await service.capturePng(
+          bytes: await capturePngImage(
             repaintKey,
             pixelRatio: result.pixelRatio,
             background: captureBackground,
-            eduMark: eduMark,
+            includeAnnotations: result.includeAnnotations,
           ),
         );
       } else {
-        await service.exportPng(
-          repaintKey,
+        await writePngImage(
           path,
+          repaintKey,
           pixelRatio: result.pixelRatio,
           background: captureBackground,
-          eduMark: eduMark,
+          includeAnnotations: result.includeAnnotations,
         );
       }
       _recordExportCompleted(ExportFormat.png);
@@ -405,6 +385,87 @@ class ExportNotifier extends _$ExportNotifier {
       if (context.mounted) {
         showCruxErrorSnack(context, L10N.of(context).exportErrorImage('$e'));
       }
+    }
+  }
+
+  /// The PNG File > Export Waveform… captures: [repaintKey]'s boundary at
+  /// [pixelRatio], flattened onto [background], with the educational mark
+  /// when the licence is educational, and without the annotations unless
+  /// [includeAnnotations].
+  ///
+  /// Shared by the export dialog and WCP's `wavecrux.exportImage`, so the
+  /// two produce the same image of the same view.
+  Future<Uint8List> capturePngImage(
+    GlobalKey repaintKey, {
+    required double pixelRatio,
+    required Color background,
+    required bool includeAnnotations,
+  }) {
+    final eduMark = _eduMark();
+    return _withAnnotationsFor(
+      includeAnnotations,
+      () => ref
+          .read(imageExportServiceProvider)
+          .capturePng(
+            repaintKey,
+            pixelRatio: pixelRatio,
+            background: background,
+            eduMark: eduMark,
+          ),
+    );
+  }
+
+  /// [capturePngImage], written to [path]. Throws [ImageCaptureException] on
+  /// a failed capture and [ImageWriteException] on a failed write.
+  Future<void> writePngImage(
+    String path,
+    GlobalKey repaintKey, {
+    required double pixelRatio,
+    required Color background,
+    required bool includeAnnotations,
+  }) {
+    final eduMark = _eduMark();
+    return _withAnnotationsFor(
+      includeAnnotations,
+      // Flatten onto the viewer's own surface. The capture is transparent
+      // wherever a widget leaves its background to an ancestor outside the
+      // boundary, and those holes read as white boxes on a light ground.
+      () => ref
+          .read(imageExportServiceProvider)
+          .exportPng(
+            repaintKey,
+            path,
+            pixelRatio: pixelRatio,
+            background: background,
+            eduMark: eduMark,
+          ),
+    );
+  }
+
+  /// The mark an exported image carries: null unless the licence is
+  /// educational. In English whatever the locale: the image travels.
+  String? _eduMark() => waveCruxEduExportMark(ref.read(licenseStatusProvider));
+
+  /// Runs [capture] with the annotations hidden when they are on screen and
+  /// [includeAnnotations] is false.
+  ///
+  /// Annotations are widgets inside the captured RepaintBoundary, so the
+  /// only way to leave them out is to hide them for the frame we capture and
+  /// put them back afterwards. Restored in the finally so a failed export
+  /// never leaves the canvas silently stripped of the user's notes.
+  Future<T> _withAnnotationsFor<T>(
+    bool includeAnnotations,
+    Future<T> Function() capture,
+  ) async {
+    final visibility = ref.read(annotationsVisibleProvider.notifier);
+    final hideForCapture = !includeAnnotations && visibility.visible;
+    try {
+      if (hideForCapture) {
+        visibility.visible = false;
+        // One frame for the overlay to drop out before the boundary is read.
+        await WidgetsBinding.instance.endOfFrame;
+      }
+      return await capture();
     } finally {
       if (hideForCapture) visibility.visible = true;
     }
@@ -428,74 +489,24 @@ class ExportNotifier extends _$ExportNotifier {
       final signalMap = ref.read(signalVariablesMapProvider);
       final signalGroup = _svgSignalGroup(source, result, signalMap);
       final timeMapper = _svgTimeMapper(source, result);
-
-      // Lanes cannot overlap, so the document has to grow with the signal
-      // count. Width stays fixed: an SVG is vector and the reader zooms, but
-      // a lane drawn on top of another is wrong at every zoom.
-      const laneHeight = 30.0;
-      const rulerHeight = 24.0;
-      final laneCount = _countSignalLanes(signalGroup.entries);
-      final svgHeight = math.max<double>(
-        200,
-        rulerHeight + laneCount * laneHeight + 8,
-      );
-
-      // Annotations follow the same two switches PNG does: the dialog's
-      // checkbox and the session's own visibility toggle. What you exported is
-      // what you were looking at.
-      final includeAnnotations =
-          result.includeAnnotations && ref.read(annotationsVisibleProvider);
-
-      // The document takes the viewer's own colours. A note carrying an
-      // author's session colour keeps it either way; this decides the
-      // fallback and the chrome, and a baked palette meant an export never
-      // looked like the app it came from.
-      final palette = SvgExportPalette.fromScheme(
-        Theme.of(context).colorScheme,
-      );
-      // Ruler labels as ticks alone cannot say ns from ps. The viewer's own
-      // formatter is the only thing that knows the file's timescale.
-      final formatTime = TimeFormatService(
-        timescale: ref.read(currentTimescaleProvider),
-      ).format;
-      final annotations = includeAnnotations
-          ? ref.read(annotationsProvider)
-          : const <Annotation>[];
-      final annotationStatuses = includeAnnotations
-          ? ref.read(annotationStatusesProvider)
-          : const <String, AnnotationStatus>{};
-      // Null unless the licence is educational; then the document says so.
-      // In English whatever the locale: the document travels.
-      final eduMark = waveCruxEduExportMark(ref.read(licenseStatusProvider));
-
-      final service = ref.read(imageExportServiceProvider);
+      final colorScheme = Theme.of(context).colorScheme;
       if (download != null) {
-        final document = service.generateSvg(
+        final document = renderSvgDocument(
           source: source,
           signalGroup: signalGroup,
-          signalMap: signalMap,
           timeMapper: timeMapper,
-          svgHeight: svgHeight,
-          palette: palette,
-          formatTime: formatTime,
-          annotations: annotations,
-          annotationStatuses: annotationStatuses,
-          eduMark: eduMark,
+          colorScheme: colorScheme,
+          includeAnnotations: result.includeAnnotations,
         );
         await download(fileName: fileName, bytes: utf8.encode(document));
       } else {
-        await service.exportSvg(
+        await writeSvgDocument(
+          path,
           source: source,
           signalGroup: signalGroup,
-          signalMap: signalMap,
           timeMapper: timeMapper,
-          path: path,
-          svgHeight: svgHeight,
-          palette: palette,
-          formatTime: formatTime,
-          annotations: annotations,
-          annotationStatuses: annotationStatuses,
-          eduMark: eduMark,
+          colorScheme: colorScheme,
+          includeAnnotations: result.includeAnnotations,
         );
       }
       _recordExportCompleted(ExportFormat.svg);
@@ -515,6 +526,151 @@ class ExportNotifier extends _$ExportNotifier {
         showCruxErrorSnack(context, L10N.of(context).exportErrorImage('$e'));
       }
     }
+  }
+
+  /// The SVG document File > Export Waveform… writes: [signalGroup]'s signal rows over
+  /// [timeMapper]'s window, in [colorScheme]'s colours, with the annotations
+  /// when [includeAnnotations] and the session shows them, and the
+  /// educational mark when the licence is educational. [svgWidth] null is
+  /// the dialog's width, `generateSvg`'s default.
+  ///
+  /// Shared by the export dialog and WCP's `wavecrux.exportImage`, so the
+  /// two write the same document for the same rows and window.
+  String renderSvgDocument({
+    required WaveformDataSource source,
+    required SignalGroup signalGroup,
+    required TimeMapper timeMapper,
+    required ColorScheme colorScheme,
+    required bool includeAnnotations,
+    double? svgWidth,
+  }) {
+    final a = _svgArgs(signalGroup, colorScheme, includeAnnotations);
+    final service = ref.read(imageExportServiceProvider);
+    if (svgWidth == null) {
+      return service.generateSvg(
+        source: source,
+        signalGroup: signalGroup,
+        signalMap: a.signalMap,
+        timeMapper: timeMapper,
+        svgHeight: a.svgHeight,
+        palette: a.palette,
+        formatTime: a.formatTime,
+        annotations: a.annotations,
+        annotationStatuses: a.annotationStatuses,
+        eduMark: a.eduMark,
+      );
+    }
+    return service.generateSvg(
+      source: source,
+      signalGroup: signalGroup,
+      signalMap: a.signalMap,
+      timeMapper: timeMapper,
+      svgWidth: svgWidth,
+      svgHeight: a.svgHeight,
+      palette: a.palette,
+      formatTime: a.formatTime,
+      annotations: a.annotations,
+      annotationStatuses: a.annotationStatuses,
+      eduMark: a.eduMark,
+    );
+  }
+
+  /// [renderSvgDocument], written to [path] by `exportSvg`. Throws
+  /// [ImageWriteException] on a failed write.
+  Future<void> writeSvgDocument(
+    String path, {
+    required WaveformDataSource source,
+    required SignalGroup signalGroup,
+    required TimeMapper timeMapper,
+    required ColorScheme colorScheme,
+    required bool includeAnnotations,
+    double? svgWidth,
+  }) {
+    final a = _svgArgs(signalGroup, colorScheme, includeAnnotations);
+    final service = ref.read(imageExportServiceProvider);
+    if (svgWidth == null) {
+      return service.exportSvg(
+        source: source,
+        signalGroup: signalGroup,
+        signalMap: a.signalMap,
+        timeMapper: timeMapper,
+        path: path,
+        svgHeight: a.svgHeight,
+        palette: a.palette,
+        formatTime: a.formatTime,
+        annotations: a.annotations,
+        annotationStatuses: a.annotationStatuses,
+        eduMark: a.eduMark,
+      );
+    }
+    return service.exportSvg(
+      source: source,
+      signalGroup: signalGroup,
+      signalMap: a.signalMap,
+      timeMapper: timeMapper,
+      path: path,
+      svgWidth: svgWidth,
+      svgHeight: a.svgHeight,
+      palette: a.palette,
+      formatTime: a.formatTime,
+      annotations: a.annotations,
+      annotationStatuses: a.annotationStatuses,
+      eduMark: a.eduMark,
+    );
+  }
+
+  /// What the SVG emitter is handed besides the source, the rows and the
+  /// window, decided once for the dialog and WCP alike.
+  ({
+    Map<String, Variable> signalMap,
+    double svgHeight,
+    SvgExportPalette palette,
+    String Function(int tick) formatTime,
+    List<Annotation> annotations,
+    Map<String, AnnotationStatus> annotationStatuses,
+    String? eduMark,
+  })
+  _svgArgs(
+    SignalGroup signalGroup,
+    ColorScheme colorScheme,
+    bool includeAnnotations,
+  ) {
+    // Lanes cannot overlap, so the document has to grow with the signal
+    // count. Width stays fixed: an SVG is vector and the reader zooms, but
+    // a lane drawn on top of another is wrong at every zoom.
+    const laneHeight = 30.0;
+    const rulerHeight = 24.0;
+    final laneCount = _countSignalLanes(signalGroup.entries);
+    // Annotations follow the same two switches PNG does: the dialog's
+    // checkbox and the session's own visibility toggle. What you exported is
+    // what you were looking at.
+    final withAnnotations =
+        includeAnnotations && ref.read(annotationsVisibleProvider);
+    return (
+      signalMap: ref.read(signalVariablesMapProvider),
+      svgHeight: math.max<double>(
+        200,
+        rulerHeight + laneCount * laneHeight + 8,
+      ),
+      // The document takes the viewer's own colours. A note carrying an
+      // author's session colour keeps it either way; this decides the
+      // fallback and the chrome, and a baked palette meant an export never
+      // looked like the app it came from.
+      palette: SvgExportPalette.fromScheme(colorScheme),
+      // Ruler labels as ticks alone cannot say ns from ps. The viewer's own
+      // formatter is the only thing that knows the file's timescale.
+      formatTime: TimeFormatService(
+        timescale: ref.read(currentTimescaleProvider),
+      ).format,
+      annotations: withAnnotations
+          ? ref.read(annotationsProvider)
+          : const <Annotation>[],
+      annotationStatuses: withAnnotations
+          ? ref.read(annotationStatusesProvider)
+          : const <String, AnnotationStatus>{},
+      // Null unless the licence is educational; then the document says so.
+      eduMark: _eduMark(),
+    );
   }
 
   // ── helpers ───────────────────────────────────────────────────────────────────
@@ -671,4 +827,29 @@ final vcdWriterServiceProvider = Provider<VcdWriterService>(
 /// Override in tests to avoid real dart:io file writes.
 final imageExportServiceProvider = Provider<ImageExportService>(
   (ref) => const ImageExportService(),
+);
+
+/// What WCP's `wavecrux.exportImage` reads from the screen that shows the
+/// active tab: the two things File > Export Waveform… takes from it.
+abstract interface class WaveformExportHost {
+  /// The RepaintBoundary File > Export Waveform… captures for a PNG now: the active
+  /// tab's canvas, in the pane that hosts it.
+  GlobalKey get activeTabRepaintKey;
+
+  /// The colour scheme the export dialog reads from its context: the PNG's
+  /// background and the SVG's palette.
+  ColorScheme get colorScheme;
+}
+
+/// Where the viewer screen publishes its [WaveformExportHost] while it is
+/// mounted; [host] is null otherwise, and WCP then has no view to export.
+class WaveformExportHostSlot {
+  /// The mounted viewer screen's host, or null.
+  WaveformExportHost? host;
+}
+
+/// The one [WaveformExportHostSlot] of the app, at the root: never overridden
+/// per tab, so the viewer screen and the WCP server meet in the same slot.
+final waveformExportHostProvider = Provider<WaveformExportHostSlot>(
+  (ref) => WaveformExportHostSlot(),
 );

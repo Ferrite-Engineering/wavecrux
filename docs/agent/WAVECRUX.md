@@ -148,9 +148,10 @@ bare `--input decoder_0` for its one input.
 
 A decoder row is not a WCP item: `get_item_list` lists signal rows and
 markers only. A command that acts on one row names it either by `id` (an item
-id) or by `instance` (a decoder instance id, as above), never both. Today that
-command is `set_item_color`: `{"instance": "decoder_0", "color": "#ff8800"}`
-colors a decoder row, with the same hex forms and color names a signal row
+id) or by `instance` (a decoder instance id, as above), never both: that is
+`set_item_color`, `wavecrux.renameItem` and `wavecrux.setItemHeight`.
+`{"instance": "decoder_0", "color": "#ff8800"}` colors a decoder row, with the
+same hex forms and color names a signal row
 takes, and the color `inherit` takes the row's own color back. A decoder row
 with no color of its own is drawn in the color of the signal row bound to its
 `data` input; with no input named `data`, the first bound input whose name ends
@@ -160,6 +161,43 @@ that signal row's color as it changes. An unknown `instance` is error code 6;
 `id` and `instance` together, or neither, is error code 3. From a terminal:
 `wavecrux-ctl color --decoder decoder_0 orange`, or
 `wavecrux-ctl color top.tx orange` for a signal row.
+
+A script can arrange the signal list, export an image and save the session,
+as the app's own controls and menus do:
+
+| Command | Takes | Returns |
+|---|---|---|
+| `wavecrux.moveItems` | `ids` (item ids) and `index` | `ids`: every signal row's item id, top to bottom. The rows move together, in the order given, to `index` among the top-level rows left once they are taken out (signal rows, group headers, separators and comments; 0 is the top) |
+| `wavecrux.renameItem` | `id`; `name`, or null for the signal's own name | `id` and the `name` shown |
+| `wavecrux.setItemHeight` | `id`; `height` in pixels, from 16 to 200 | `id` and `height` |
+| `wavecrux.exportImage` | `path` ending in `.png` or `.svg`; `format`, `width`, `range` (`start` and `end` in ticks), `annotations` (default true), `overwrite` (default false), each optional | `path`, `format`, `width` and `height` of the image written |
+| `wavecrux.saveSession` | `path` ending in `.wavecrux`; `overwrite` (default false) | `path` |
+
+A row inside a group is renamed and resized, but not moved: the signal list
+moves top-level rows only. A decoder row keeps its place below the signal
+rows, its decoder's name and its height, so these commands refuse one (error
+code 3). A height outside 16 to 200 is refused, never clamped.
+
+`wavecrux.exportImage` writes what File > Export Waveform… writes, from the same code.
+A PNG is the view on screen, at the dialog's 2x unless `width` asks for
+another size (at most 3 times the view); with a `range` the view moves to it
+first, as `set_viewport_range` moves it, and stays there. An SVG draws the
+tab's signal rows over the `range`, or over the view, 1200 units wide unless
+`width` says otherwise (320 to 16384). Any tier can export, as in the app; an
+educational licence adds its mark, as in the app. The app must be showing its
+viewer (error code 4 otherwise). `wavecrux.saveSession` writes the file File >
+Save Session As… writes, byte for byte, with the waveform's path relative to
+the session's folder when the waveform is inside it; the tab's session file is
+that file from then on.
+
+A path is absolute, in a folder that exists (error code 6 otherwise), and ends
+in the kind's extension. An existing file is replaced only with `overwrite`
+true (error code 4 otherwise); a folder, or a link to anything but a file of
+the same kind, is never written (error code 3). From a terminal:
+`wavecrux-ctl move top.rx --to 0`, `wavecrux-ctl rename top.tx "serial out"`,
+`wavecrux-ctl height top.rx 48`, `wavecrux-ctl export-image view.png --from 0
+--to 5000`, `wavecrux-ctl save-session view.wavecrux`; `wavecrux-ctl` makes a
+relative path absolute against its own working directory.
 
 ## advise (Pro)
 

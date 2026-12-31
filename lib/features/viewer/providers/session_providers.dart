@@ -77,7 +77,11 @@ class SessionNotifier extends _$SessionNotifier {
   ///
   /// Updates [state] to [filePath] and adds it to the recent files list.
   /// Throws [SessionSaveException] on failure.
-  Future<void> saveToPath(String filePath) async {
+  ///
+  /// [trigger] is what the audit line says asked for the save: `user` for
+  /// File > Save Session, `wcp` for a remote control client's
+  /// `wavecrux.saveSession`. The file written is the same either way.
+  Future<void> saveToPath(String filePath, {String trigger = 'user'}) async {
     final session = _snapshot();
     // Read before the await: a `Ref` is invalid across an async gap.
     final audit = ref.read(cruxAuditRecorderProvider);
@@ -98,7 +102,7 @@ class SessionNotifier extends _$SessionNotifier {
       // it must not export.
       payload: <String, Object?>{
         'file': p.basename(filePath),
-        'trigger': 'user',
+        'trigger': trigger,
       },
     );
   }

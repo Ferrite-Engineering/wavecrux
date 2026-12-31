@@ -479,6 +479,19 @@ extension _ViewerScreenTools on _ViewerScreenState {
     );
   }
 
+  /// Publishes this screen as the [WaveformExportHost] WCP's
+  /// `wavecrux.exportImage` reads: the boundary [_exportWaveform] captures
+  /// and the theme the export dialog reads its colours from. Returns the
+  /// undo, which leaves a newer screen's host in place.
+  void Function() _attachExportHost() {
+    final slot = ref.read(waveformExportHostProvider);
+    final host = _ViewerExportHost(this);
+    slot.host = host;
+    return () {
+      if (identical(slot.host, host)) slot.host = null;
+    };
+  }
+
   /// File ▸ Share Annotated Waveform… — routed through the active tab's
   /// container for exactly the reason [_exportWaveform] is: the notifier reads
   /// per-tab state (the source, the signal list, the annotations), and the
@@ -496,4 +509,18 @@ extension _ViewerScreenTools on _ViewerScreenState {
       ),
     );
   }
+}
+
+/// The viewer screen as WCP's export reads it: the same key and theme File >
+/// Export… takes, looked up when the command runs.
+class _ViewerExportHost implements WaveformExportHost {
+  _ViewerExportHost(this._screen);
+
+  final _ViewerScreenState _screen;
+
+  @override
+  GlobalKey get activeTabRepaintKey => _screen._activeTabRepaintKey();
+
+  @override
+  ColorScheme get colorScheme => Theme.of(_screen.context).colorScheme;
 }

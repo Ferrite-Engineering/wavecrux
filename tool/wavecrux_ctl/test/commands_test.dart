@@ -1129,4 +1129,177 @@ void main() {
       );
     });
   });
+
+  // ── Rows, image export, session save ───────────────────────────────────────
+
+  group('rows, export-image and save-session', () {
+    /// Runs [args] against a server whose `get_item_list` shows top.tx (4)
+    /// and top.rx (5), and whose every other command answers [reply].
+    Future<(List<Map<String, dynamic>>, String)> run(
+      List<String> args, [
+      Map<String, dynamic> reply = const {},
+    ]) async {
+      final mock = await _startMockServer((cmd) {
+        if (cmd['command'] == 'get_item_list') {
+          return _wcpResponse(cmd, {
+            'items': [
+              {'id': 4, 'path': 'top.tx'},
+              {'id': 5, 'path': 'top.rx'},
+            ],
+          });
+        }
+        return _wcpResponse(cmd, reply);
+      });
+      final out = _BufferSink();
+      await WavecruxCtlRunner(
+        output: out,
+      ).run(['--port', '${mock.server.port}', ...args]);
+      await mock.server.close();
+      return (
+        [
+          for (final c in mock.received)
+            if (c['command'] != 'get_item_list') c,
+        ],
+        out.output,
+      );
+    }
+
+    test('the commands are registered', () {
+      expect(
+        WavecruxCtlRunner().commands.keys,
+        containsAll([
+          'move',
+          'rename',
+          'height',
+          'export-image',
+          'save-session',
+        ]),
+      );
+    });
+
+    test('move finds each row and sends wavecrux.moveItems', () async {
+      final (sent, out) = await run(['move', 'top.rx', 'top.tx', '--to', '0']);
+      expect(sent.single['command'], 'wavecrux.moveItems');
+      expect(sent.single['data'], {
+        'ids': [5, 4],
+        'index': 0,
+      });
+      expect(out, 'Moved 2 row(s) to 0.\n');
+    });
+
+    test('rename sends the name, and --reset sends null', () async {
+      final (named, out) = await run(
+        ['rename', 'top.tx', 'serial out'],
+        {'id': 4, 'name': 'serial out'},
+      );
+      expect(named.single['command'], 'wavecrux.renameItem');
+      expect(named.single['data'], {'id': 4, 'name': 'serial out'});
+      expect(out, 'Renamed top.tx: serial out\n');
+
+      final (reset, _) = await run(
+        ['rename', 'top.tx', '--reset'],
+        {'id': 4, 'name': 'tx'},
+      );
+      expect(reset.single['data'], {'id': 4, 'name': null});
+    });
+
+    test('height sends wavecrux.setItemHeight', () async {
+      final (sent, out) = await run(
+        ['height', 'top.rx', '48'],
+        {'id': 5, 'height': 48.0},
+      );
+      expect(sent.single['command'], 'wavecrux.setItemHeight');
+      expect(sent.single['data'], {'id': 5, 'height': 48});
+      expect(out, 'Height of top.rx: 48.0\n');
+    });
+
+    test('export-image sends an absolute path and the options', () async {
+      final (sent, out) = await run(
+        [
+          'export-image',
+          'out/view.png',
+          '--width',
+          '1600',
+          '--from',
+          '100',
+          '--to',
+          '200',
+          '--no-annotations',
+          '--overwrite',
+        ],
+        {'path': '/abs/out/view.png', 'width': 1600, 'height': 400},
+      );
+      expect(sent.single['command'], 'wavecrux.exportImage');
+      expect(sent.single['data'], {
+        'path': File('out/view.png').absolute.path,
+        'width': 1600,
+        'range': {'start': 100, 'end': 200},
+        'annotations': false,
+        'overwrite': true,
+      });
+      expect(out, 'Exported: /abs/out/view.png (1600 x 400)\n');
+    });
+
+    test('export-image of the view sends only the path and a given '
+        'format', () async {
+      final (sent, _) = await run(
+        ['export-image', '/tmp/view.img.svg', '--format', 'svg'],
+        {'path': '/tmp/view.img.svg', 'width': 1200.0, 'height': 200.0},
+      );
+      expect(sent.single['data'], {
+        'path': '/tmp/view.img.svg',
+        'format': 'svg',
+      });
+    });
+
+    test('save-session sends an absolute path', () async {
+      final (sent, out) = await run(
+        ['save-session', 'view.wavecrux'],
+        {'path': '/abs/view.wavecrux'},
+      );
+      expect(sent.single['command'], 'wavecrux.saveSession');
+      expect(sent.single['data'], {
+        'path': File('view.wavecrux').absolute.path,
+      });
+      expect(out, 'Saved: /abs/view.wavecrux\n');
+    });
+
+    test('a signal not in the viewer is an error before anything is '
+        'sent', () async {
+      final mock = await _startMockServer(
+        (cmd) => _wcpResponse(cmd, {'items': <Object?>[]}),
+      );
+      await expectLater(
+        WavecruxCtlRunner(
+          output: _BufferSink(),
+        ).run(['--port', '${mock.server.port}', 'height', 'top.zz', '40']),
+        throwsA(isA<CliException>()),
+      );
+      await mock.server.close();
+      expect([for (final c in mock.received) c['command']], ['get_item_list']);
+    });
+
+    test('bad arguments are usage errors', () async {
+      for (final args in [
+        ['move', 'top.tx'],
+        ['move', '--to', '0'],
+        ['move', 'top.tx', '--to', 'x'],
+        ['rename', 'top.tx'],
+        ['rename', 'top.tx', 'a', '--reset'],
+        ['height', 'top.tx'],
+        ['height', 'top.tx', 'tall'],
+        ['export-image'],
+        ['export-image', 'a.png', '--from', '0'],
+        ['export-image', 'a.png', '--width', 'wide'],
+        ['export-image', 'a.png', '--format', 'gif'],
+        ['save-session'],
+      ]) {
+        await expectLater(
+          WavecruxCtlRunner(output: _BufferSink()).run(args),
+          throwsA(isA<UsageException>()),
+          reason: '$args',
+        );
+      }
+    });
+  });
 }
