@@ -26,7 +26,6 @@ class MobileMetrics {
     required this.toolbarHeight,
     required this.statusBarHeight,
     required this.panelHeaderHeight,
-    required this.splitterHitWidth,
     required this.splitterVisualWidth,
     required this.laneResizeHandle,
     required this.cursorMarkerSize,
@@ -50,7 +49,6 @@ class MobileMetrics {
       toolbarHeight = 48,
       statusBarHeight = 40,
       panelHeaderHeight = 44,
-      splitterHitWidth = 32,
       splitterVisualWidth = 6,
       laneResizeHandle = 16,
       cursorMarkerSize = 18,
@@ -80,7 +78,6 @@ class MobileMetrics {
       toolbarHeight = 40,
       statusBarHeight = 24,
       panelHeaderHeight = 32,
-      splitterHitWidth = 12,
       splitterVisualWidth = 6,
       laneResizeHandle = 4,
       cursorMarkerSize = 10,
@@ -138,12 +135,10 @@ class MobileMetrics {
   /// Height of a panel's title bar (signal tree, transaction view, etc.).
   final double panelHeaderHeight;
 
-  /// Total invisible hit zone for the panel-resize splitter line.
-  final double splitterHitWidth;
-
-  /// Visible thickness of the panel-resize splitter line. Must be ≥ 4 dp so
-  /// users can see and grab it — narrower bars are not discoverable. Per
-  /// ARCHITECTURE.md §3.1.8.6.
+  /// Visible thickness of the panel-resize splitter line, which is also its
+  /// whole hit zone (`CruxIdeLayout` never lets a resizer take clicks over
+  /// the content beside it). Must be ≥ 4 dp so users can see and grab it —
+  /// narrower bars are not discoverable. Per ARCHITECTURE.md §3.1.8.6.
   final double splitterVisualWidth;
 
   /// Height of the bottom-edge resize strip on a signal-list row.

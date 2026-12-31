@@ -334,8 +334,7 @@ All sizing, spacing, and hit-target constants are defined in `lib/core/mobile_me
 | `toolbarHeight` | 48 dp | 40 dp |
 | `statusBarHeight` | 40 dp | 24 dp |
 | `panelHeaderHeight` | 44 dp | 32 dp |
-| `splitterHitWidth` (panel resize hit zone) | 32 dp | 12 dp |
-| `splitterVisualWidth` (drawn line) | 6 dp | 6 dp |
+| `splitterVisualWidth` (drawn line, and its whole hit zone) | 6 dp | 6 dp |
 | `laneResizeHandle` (vertical resize on signal lanes) | 16 dp + visible grip | 4 dp |
 | `cursorMarkerSize` (time-ruler triangle) | 18 dp | 10 dp |
 | `namedMarkerFlag` (a–z marker) | 16 dp | 8 dp |
@@ -376,7 +375,7 @@ Anything draggable on phone or tablet must show a **visible drag affordance**. T
 
 - **Signal-list lane reorder:** a drag-handle icon (`MobileMetrics.iconSize`) at the left edge of each row inside a `dragHandleHitArea` (44 dp on touch) hit box; the row's right edge carries the remove ✕.
 - **Lane vertical resize:** a 16 dp horizontal strip at the bottom of each lane with a two-line center grip that brightens while dragging.
-- **Panel resize splitters:** a 6 dp visible bar (`splitterVisualWidth`) inside a 32 dp touch / 12 dp desktop hit zone (`splitterHitWidth`) — see §3.1.8.6.
+- **Panel resize splitters:** a 6 dp visible bar (`splitterVisualWidth`) that is also the whole hit zone — see §3.1.8.6.
 - **Time-ruler cursor markers:** the 18 dp downward triangle is fully painted (not outlined) on touch device classes.
 
 An interaction with no visible affordance is invisible to a touch user — they have no hover or right-click feedback to discover it.
@@ -402,7 +401,7 @@ Transaction table rows have no context menu; a tap jumps to the transaction. `Pl
 
 Tablet and desktop multi-pane layouts show three dock regions around the canvas — left (Signals, plus Diff while a waveform diff is active), right (Values, plus RTL Source and Cross-Probe on demand), and bottom (Transactions pinned, one tab per Stage panel, and on-demand analysis tabs such as FSM, X-Trace, switching activity, Explain Selection, and cocotb). On all device classes that show more than one pane:
 
-- **Splitters** between regions honor `splitterHitWidth` (32 dp on touch, 12 dp on desktop) and `splitterVisualWidth` (6 dp on both). The visible 6 dp bar provides the "I can grab this" affordance — narrower lines (e.g. 1 dp) are *not* discoverable; 4 dp was usable on touch but ambiguous with mouse. The splitter paints with **`resizerColor: colorScheme.outlineVariant`** at rest and **`resizerHoverColor` / `resizerFocusedColor: colorScheme.primary`** on hover and during a grab — without the hover color, mouse users can't tell a passive divider from a resizable one. `ViewerScreen` passes these through `CruxIdeLayoutTheme`, which builds the `PaneTheme` wrapping the `panes` `IdeLayout`.
+- **Splitters** between regions are `splitterVisualWidth` wide (6 dp on both), and the visible bar is the whole hit zone. The bar provides the "I can grab this" affordance — narrower lines (e.g. 1 dp) are *not* discoverable; 4 dp was usable on touch but ambiguous with mouse. `CruxIdeLayout` passes the `panes` resizer a hit-test thickness equal to the bar: `panes` hit-tests a resizer before the regions on both sides of it, so the 32 dp touch and 12 dp desktop hit zones this used to pass took clicks and taps meant for the content beside every divider (a right-click just inside the Values dock never opened the row's menu; `test/features/viewer/widgets/context_menu_opens_at_click_test.dart`). A larger grab target means a wider bar. The splitter paints with **`resizerColor: colorScheme.outlineVariant`** at rest and **`resizerHoverColor` / `resizerFocusedColor: colorScheme.primary`** on hover and during a grab — without the hover color, mouse users can't tell a passive divider from a resizable one. `ViewerScreen` passes these through `CruxIdeLayoutTheme`, which builds the `PaneTheme` wrapping the `panes` `IdeLayout`.
 - **Collapse lives on each dock's strip; reveal lives in the View menu, palette, toolbar, and the restore bars.** A collapsed region leaves a slim restore bar along its window edge (`WaveCruxDockRestoreBars`) showing the region's tab icons; clicking one reopens the region on that tab. The restore bars reuse the docks' own entry assemblers, so a bar never disagrees with its dock.
 - **Splitters remain reachable when a region is shown.** Nothing — no overlay, no scrollbar — may sit on top of a splitter's hit zone. Once a region is opened it must always be drag-resizable. The bottom region honors `bottomMinSize` (80 dp) so it cannot be re-shown at zero height.
 - **Force-hide side and bottom regions at phone widths.** The region minimums (150 dp left + 150 dp right + 120 dp centre) cannot fit a phone-width window. At `DeviceClass.phone` or `DeviceClass.phoneLandscape`, the `_WaveCruxIdePanelLayout` adapter (`lib/features/viewer/screens/viewer_screen_widgets.dart`) reports each region as hidden (`leftVisible => !isPhone && _state.signalTreeVisible`, and likewise for right and bottom) while leaving the user's preference in `PanelLayoutState` untouched, so the previous arrangement restores when the window grows back to tablet/desktop. `ViewerScreen` rebuilds the adapter from `deviceClassProvider`, and `CruxIdeLayout` pushes only visibility deltas onto its `IdeController`. `CruxIdeLayout` also clamps pixel-sized regions to the space it is given, so a narrow iPad split-screen or a resized window shrinks the regions instead of overflowing.

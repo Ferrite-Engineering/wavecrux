@@ -20,7 +20,6 @@ void main() {
           expect(m.toolbarHeight, 48);
           expect(m.statusBarHeight, 40);
           expect(m.panelHeaderHeight, 44);
-          expect(m.splitterHitWidth, 32);
           expect(m.splitterVisualWidth, 6);
           expect(m.laneResizeHandle, 16);
           expect(m.cursorMarkerSize, 18);
@@ -46,7 +45,6 @@ void main() {
         expect(m.toolbarHeight, 40);
         expect(m.statusBarHeight, 24);
         expect(m.panelHeaderHeight, 32);
-        expect(m.splitterHitWidth, 12);
         expect(m.splitterVisualWidth, 6);
         expect(m.laneResizeHandle, 4);
         expect(m.cursorMarkerSize, 10);
