@@ -11,6 +11,8 @@ import 'package:wavecrux/domain/models/variable.dart';
 import 'package:wavecrux/features/stage/widgets/boards/basys3_stage_widget.dart';
 import 'package:wavecrux/features/stage/widgets/boards/de10_lite_stage_widget.dart';
 import 'package:wavecrux/features/stage/widgets/boards/nexys_a7_stage_widget.dart';
+import 'package:wavecrux/features/stage/widgets/primitives/led_stage_widget.dart';
+import 'package:wavecrux/features/stage/widgets/primitives/toggle_switch_stage_widget.dart';
 import 'package:wavecrux/services/stage/board_auto_bind_service.dart';
 
 const _service = BoardAutoBindService();
@@ -80,7 +82,7 @@ void main() {
       }
     });
 
-    test('does not fan out when widths mismatch', () {
+    test('a narrower vector fans out over the low members only', () {
       final slots = [for (var i = 0; i < 16; i++) _slot('led$i')];
       final variables = _signalsByPath([
         _v('leds', bitWidth: 8),
@@ -89,12 +91,101 @@ void main() {
         slots: slots,
         availableSignals: variables,
       );
-      // No vector fan-out — falls through to per-slot tier which can't
-      // find anything either.
+      // leds[7:0] drives LED 0..7; LED 8..15 have no bit to show.
+      for (var i = 0; i < 8; i++) {
+        final c = result.candidates['led$i']!;
+        expect(c.confidence, BoardAutoBindConfidence.vectorFanOut);
+        expect(c.binding?.signalRef, 'top.leds');
+        expect(c.binding?.bitIndex, i);
+        expect(c.familyPrefix, 'led');
+      }
+      for (var i = 8; i < 16; i++) {
+        final c = result.candidates['led$i']!;
+        expect(c.confidence, BoardAutoBindConfidence.noMatch, reason: 'led$i');
+        expect(c.binding, isNull, reason: 'led$i');
+      }
+    });
+  });
+
+  group('BoardAutoBindService — narrow vectors on one-bit families', () {
+    // The edu pack stage-showcase-basys3 (fixtures/reference.vcd) drives
+    // four LEDs and reads four switches: led[3:0] and sw[3:0], at the top
+    // and again inside the design.
+    final packSignals = _signalsByPath([
+      _v('led', bitWidth: 4, scopePath: 'tb_basys3'),
+      _v('sw', bitWidth: 4, scopePath: 'tb_basys3'),
+      _v('btn', bitWidth: 4, scopePath: 'tb_basys3'),
+      _v('led', bitWidth: 4, scopePath: 'tb_basys3.dut'),
+      _v('sw', bitWidth: 4, scopePath: 'tb_basys3.dut'),
+      _v('btn', bitWidth: 4, scopePath: 'tb_basys3.dut'),
+    ]);
+
+    for (final prefix in ['led', 'sw']) {
+      test('Basys 3: ${prefix}0..3 take tb_basys3.$prefix bits 0..3, '
+          'the other twelve stay unbound', () {
+        final result = _service.computeBindings(
+          slots: const Basys3StageWidget().slots,
+          availableSignals: packSignals,
+        );
+        for (var i = 0; i < 4; i++) {
+          final c = result.candidates['$prefix$i']!;
+          expect(c.confidence, BoardAutoBindConfidence.vectorFanOut);
+          expect(c.binding?.signalRef, 'tb_basys3.$prefix');
+          expect(c.binding?.bitIndex, i);
+        }
+        for (var i = 4; i < 16; i++) {
+          final c = result.candidates['$prefix$i']!;
+          expect(
+            c.confidence,
+            BoardAutoBindConfidence.noMatch,
+            reason: '$prefix$i',
+          );
+          expect(c.binding, isNull, reason: '$prefix$i');
+        }
+      });
+    }
+
+    test('a one-bit slot never takes a multi-bit signal without a bit', () {
+      // lad5 is one edit from led5, but it is four bits wide: bound
+      // without a bit index the LED would show only its bit 0.
+      final slots = [for (var i = 0; i < 16; i++) _slot('led$i')];
+      final result = _service.computeBindings(
+        slots: slots,
+        availableSignals: _signalsByPath([_v('lad5', bitWidth: 4)]),
+      );
       for (var i = 0; i < 16; i++) {
+        expect(result.candidates['led$i']!.binding, isNull, reason: 'led$i');
+      }
+    });
+
+    test('a one-bit slot still takes a one-bit near miss', () {
+      final slots = [for (var i = 0; i < 16; i++) _slot('led$i')];
+      final result = _service.computeBindings(
+        slots: slots,
+        availableSignals: _signalsByPath([_v('lad5')]),
+      );
+      final c = result.candidates['led5']!;
+      expect(c.confidence, BoardAutoBindConfidence.fuzzyMatch);
+      expect(c.binding?.signalRef, 'top.lad5');
+    });
+
+    test('the one-bit child ids are the LED and switch widget ids', () {
+      expect(
+        BoardAutoBindService.oneBitChildWidgetIds,
+        {LedStageWidget.widgetId, ToggleSwitchStageWidget.widgetId},
+      );
+    });
+
+    test('digit slots are not one-bit: no narrow fan-out over them', () {
+      final result = _service.computeBindings(
+        slots: const Basys3StageWidget().slots,
+        availableSignals: _signalsByPath([_v('digit', bitWidth: 2)]),
+      );
+      for (var i = 0; i < 4; i++) {
         expect(
-          result.candidates['led$i']!.confidence,
+          result.candidates['digit$i']!.confidence,
           isNot(BoardAutoBindConfidence.vectorFanOut),
+          reason: 'digit$i',
         );
       }
     });

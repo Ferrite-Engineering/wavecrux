@@ -52,22 +52,33 @@ const Map<String, (int, int)> _pinWidths = {
   'dp': (1, 1),
 };
 
+/// True when [v] carries one bit (a VCD `wire` with no width is one bit).
+bool _isOneBit(Variable v) => (v.bitWidth ?? 1) == 1;
+
 /// Computes a best-guess auto-binding of every slot on a compound
 /// board widget against the signals available in the loaded waveform.
 ///
-/// The algorithm walks four tiers per family / slot:
+/// The algorithm walks these tiers per family / slot:
 ///
 /// - **Vector fan-out** (strongest) — find a vector signal whose
 ///   bitWidth equals the family's size and whose leaf name (or a
 ///   known alias) matches the family's prefix. Every member of the
 ///   family is bound to the matching bit of the vector. This is
 ///   what makes "drop one signal, bind 16 LEDs" feel magic.
-/// - **Exact / alias** — one 1-bit signal matched directly or via the
+/// - **Per-bit** — one 1-bit signal per family member (`led0`, `led[0]`).
+/// - **Narrow fan-out** — for a family of one-bit slots
+///   ([oneBitChildWidgetIds]) only: a matching vector narrower than the
+///   family fans out over the low members (`led0`..`led3` take
+///   `led[3:0]` on a 16-LED board) and the rest stay unbound.
+/// - **Exact / alias** — one signal matched directly or via the
 ///   alias table. Used for individual-bit signal layouts and for
 ///   non-family slots like `btnC`.
 /// - **Fuzzy** — Levenshtein distance ≤ 2 against the slot name.
 /// - **No match** — slot is left unbound; the user can still drag the
 ///   signal manually.
+///
+/// A one-bit slot never takes a multi-bit signal without a bit index in
+/// the exact, alias or fuzzy tiers: the LED would show only bit 0 of it.
 ///
 /// Pure Dart, no Flutter imports. The UI layer
 /// ([BoardAutoBindPreviewDialog]) sits on top of this.
@@ -80,6 +91,16 @@ const Map<String, (int, int)> _pinWidths = {
 /// existed.
 class BoardAutoBindService implements StageAutoBindService {
   const BoardAutoBindService();
+
+  /// The child primitives that show one bit: `LedStageWidget.widgetId` and
+  /// `ToggleSwitchStageWidget.widgetId` (kept as strings, this service is
+  /// pure Dart; a test pins them to the widgets' ids). A slot rendering one
+  /// of these binds a one-bit signal or one bit of a vector, never a whole
+  /// vector.
+  static const Set<String> oneBitChildWidgetIds = {'led', 'toggle_switch'};
+
+  static bool _isOneBitSlot(StageWidgetSlot slot) =>
+      !slot.isMultiPin && oneBitChildWidgetIds.contains(slot.childWidgetId);
 
   /// Interface adapter. Non-compound widgets have no slots to match, so they
   /// get an empty result rather than a wrong one — a non-compound widget
@@ -150,7 +171,7 @@ class BoardAutoBindService implements StageAutoBindService {
       // Vector fan-out match.
       final vectorMatch = _vectorMatchForFamily(
         family.prefix,
-        family.size,
+        (width) => width == family.size,
         variables,
       );
       if (vectorMatch != null) {
@@ -202,28 +223,76 @@ class BoardAutoBindService implements StageAutoBindService {
         }
         continue;
       }
+
+      // Narrow fan-out: a vector narrower than a family of one-bit slots
+      // drives its low members; the rest have no bit to show and stay
+      // unbound rather than falling through to a name match that would
+      // bind them to the whole vector.
+      if (family.members.every((m) => _isOneBitSlot(m.slot))) {
+        final narrow = _vectorMatchForFamily(
+          family.prefix,
+          (width) => width > 1 && width < family.size,
+          variables,
+        );
+        if (narrow != null) {
+          final width = narrow.bitWidth!;
+          for (final m in family.members) {
+            consumedSlots.add(m.slot.name);
+            if (candidates.containsKey(m.slot.name)) continue;
+            final bit = m.index - family.minIndex;
+            candidates[m.slot.name] = bit < width
+                ? BoardAutoBindCandidate(
+                    confidence: BoardAutoBindConfidence.vectorFanOut,
+                    matchReason:
+                        "vector match: '${narrow.name}' is $width bits "
+                        "wide; bit $bit → slot '${m.slot.name}'",
+                    binding: StageSignalBinding(
+                      signalRef: narrow.signalRef,
+                      bitIndex: bit,
+                    ),
+                    familyPrefix: family.prefix,
+                  )
+                : BoardAutoBindCandidate(
+                    confidence: BoardAutoBindConfidence.noMatch,
+                    matchReason:
+                        "'${narrow.name}' is $width bits wide; no bit for "
+                        "slot '${m.slot.name}'",
+                  );
+          }
+          continue;
+        }
+      }
       // Fall through to per-slot tier for individual fuzzy / alias /
       // no-match handling on the slots that the family-level tiers
       // could not resolve.
     }
 
     // ── Per-slot tier ───────────────────────────────────────────────
+    final oneBitVariables = [
+      for (final v in variables)
+        if (_isOneBit(v)) v,
+    ];
     for (final slot in slots) {
       if (candidates.containsKey(slot.name)) continue;
-      final match = _matchSingleSlot(slot.name, variables);
+      final match = _matchSingleSlot(
+        slot.name,
+        _isOneBitSlot(slot) ? oneBitVariables : variables,
+      );
       candidates[slot.name] = match;
     }
 
     return BoardAutoBindResult(candidates: candidates);
   }
 
-  /// Returns a vector signal whose bitWidth is exactly [familySize]
-  /// and whose leaf name matches [prefix] (case-insensitive, plus the
-  /// known alias table). When multiple are found, prefers the one
-  /// whose name is shorter (closer to a pure prefix match).
+  /// Returns a vector signal whose bitWidth [acceptsWidth] and whose leaf
+  /// name matches [prefix] (case-insensitive, plus the known alias table).
+  /// When several are found, prefers the widest, then the one whose leaf
+  /// name is shorter (closer to a pure prefix match), then the one nearest
+  /// the top of the hierarchy (the board's ports over the same names
+  /// inside the design).
   Variable? _vectorMatchForFamily(
     String prefix,
-    int familySize,
+    bool Function(int width) acceptsWidth,
     List<Variable> variables,
   ) {
     final lowerPrefix = prefix.toLowerCase();
@@ -234,9 +303,9 @@ class BoardAutoBindService implements StageAutoBindService {
     };
 
     Variable? best;
-    var bestNameLength = 1 << 30;
     for (final v in variables) {
-      if (v.bitWidth != familySize) continue;
+      final width = v.bitWidth;
+      if (width == null || !acceptsWidth(width)) continue;
       final leaf = v.name.toLowerCase();
       // Accept: leaf == prefix (e.g. 'leds'), or leaf endsWith prefix
       // (e.g. 'gpio_leds'), or alias variants.
@@ -246,12 +315,21 @@ class BoardAutoBindService implements StageAutoBindService {
       )) {
         continue;
       }
-      if (v.name.length < bestNameLength) {
-        bestNameLength = v.name.length;
-        best = v;
-      }
+      if (best == null || _ranksAbove(v, best)) best = v;
     }
     return best;
+  }
+
+  /// The order of [_vectorMatchForFamily]: wider, then a shorter leaf
+  /// name, then a shorter full path. A tie keeps the earlier signal.
+  static bool _ranksAbove(Variable v, Variable best) {
+    final width = v.bitWidth ?? 1;
+    final bestWidth = best.bitWidth ?? 1;
+    if (width != bestWidth) return width > bestWidth;
+    if (v.name.length != best.name.length) {
+      return v.name.length < best.name.length;
+    }
+    return v.signalRef.length < best.signalRef.length;
   }
 
   /// Looks for one 1-bit signal per requested [indices] under [prefix]
