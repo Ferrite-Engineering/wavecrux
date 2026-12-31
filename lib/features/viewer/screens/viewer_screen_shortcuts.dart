@@ -97,7 +97,8 @@ extension _ViewerScreenShortcuts on _ViewerScreenState {
       case ShortcutAction.closeFile:
         unawaited(_closeFile());
       case ShortcutAction.quit:
-        cruxExit();
+        // The window geometry first, then `cruxExit`.
+        unawaited(quitWaveCrux());
       case ShortcutAction.openAbout:
         unawaited(
           ModalGuard.run(

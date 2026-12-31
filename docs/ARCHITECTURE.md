@@ -134,7 +134,10 @@ the root builder wraps the app in `buildWindowGeometryPersister`, which
 writes through `WaveCruxWorkspaceNotifier.setWindowBounds`
 (`lib/features/workspace/providers/workspace_provider.dart`, through
 `mutate`, never `replaceWith`) 600 ms after the last resize or move, and once
-more on a window close, followed by `flushPendingSave`. macOS keeps the
+more on a window close, followed by `flushPendingSave`. **File > Quit** and
+Ctrl+Q end the process with `cruxExit`, which sends no exit request, so both
+quit paths call `quitWaveCrux`, which awaits `saveWindowGeometryBeforeQuit`
+first. macOS keeps the
 runner's frame autosave; web and mobile have no window to restore.
 
 ### 3.1 Mobile Strategy

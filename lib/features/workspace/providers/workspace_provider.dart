@@ -89,6 +89,16 @@ extension WaveCruxWorkspaceContainerX on ProviderContainer {
       read(workspaceProvider.notifier) as WaveCruxWorkspaceNotifier;
 }
 
+/// Ends WaveCrux from its own Quit (**File > Quit**, Ctrl+Q): first the
+/// window geometry is written into the workspace and flushed (Windows and
+/// Linux; at once elsewhere), because `cruxExit` sends no exit request and
+/// the geometry persister's close-time write would not run; then `cruxExit`,
+/// so the session is recorded as ended cleanly.
+Future<void> quitWaveCrux() async {
+  await saveWindowGeometryBeforeQuit();
+  cruxExit();
+}
+
 /// WaveCrux subclass of [crux.WorkspaceNotifier] adding:
 ///
 /// * Telemetry emission on workspace lifecycle and mutation events
@@ -528,6 +538,9 @@ class _LateBoundWorkspaceService
 
   @override
   Future<Workspace> load() => _live.load();
+
+  @override
+  Future<Map<String, Object?>?> peekExtras() => _live.peekExtras();
 
   @override
   Future<void> save(Workspace workspace) => _live.save(workspace);

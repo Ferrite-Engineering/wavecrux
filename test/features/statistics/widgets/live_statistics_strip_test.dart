@@ -99,6 +99,9 @@ class _StubWorkspaceService implements WorkspaceService {
   Future<Workspace> load() async => workspace;
 
   @override
+  Future<Map<String, Object?>?> peekExtras() async => workspace.extras;
+
+  @override
   Future<Workspace> loadFromPath(String path) async => workspace;
 
   @override

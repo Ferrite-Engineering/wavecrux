@@ -7518,6 +7518,7 @@ The Recent Files list holds files the user **intentionally opened**: waveform da
 3. Inspect `{appSupportDir}/workspace.json` — the top-level `extras` object contains `"windowBounds": { "width", "height", "left", "top" }`.
 4. Maximize the window, quit, relaunch. **Expected:** the window reopens maximized (`extras.windowBounds.maximized` is `true`); un-maximizing returns to a sane size.
 5. Resize the window and close it with the title bar's close button within half a second, before the live save's 600 ms debounce runs. Relaunch. **Expected:** the window reopens at the size it had at the close (the close is an exit request, and the persister writes the geometry and flushes the workspace before the app exits).
+6. Resize the window and press `Ctrl+Q` within half a second. Relaunch. **Expected:** the window reopens at the new size (Quit ends the process with `cruxExit`, which sends no exit request, so the Quit action awaits `saveWindowGeometryBeforeQuit` first).
 
 **Diagnostics-assisted verification:** with the debug console attached, confirm there is **no** `RenderFlex overflowed` from `IdeLayout` on a restored-default-or-larger window, and that the restored window respects the 800×500 minimum.
 

@@ -1882,10 +1882,12 @@ class _WaveCruxAppState extends ConsumerState<WaveCruxApp>
                               // silently no-oped (the app could only be quit
                               // from the Dock). Handle it here, with the same
                               // semantics as the viewer dispatcher's case:
+                              // the window geometry is saved, then
                               // `cruxExit`, so the session is recorded as
                               // ended cleanly before the process goes.
                               if (action == ShortcutAction.quit) {
-                                cruxExit();
+                                unawaited(quitWaveCrux());
+                                return;
                               }
                               final ctx =
                                   WidgetsBinding
@@ -2066,17 +2068,14 @@ class _WaveCruxAppState extends ConsumerState<WaveCruxApp>
         // window-close or a killed `flutter run` session — the same reason tab
         // state persists on mutation rather than only at quit. The quit flush in
         // _flushWorkspace remains a best-effort final capture on top of this.
-        // On a window close (an exit request on Windows and Linux) the
-        // persister writes the current geometry at once and then runs
-        // onClose, so a resize inside the debounce is not lost.
+        // On a window close (an exit request on Windows and Linux) or a Quit
+        // (`saveWindowGeometryBeforeQuit`) the persister writes the current
+        // geometry at once and then runs onClose, so a resize inside the
+        // debounce is not lost. No catch here: the persister catches a
+        // failed write and writes the geometry again next time, which a
+        // catch here would hide.
         return buildWindowGeometryPersister(
-          onChanged: (bounds) async {
-            try {
-              await ref.wavecruxWorkspace.setWindowBounds(bounds);
-            } on Object {
-              // Best-effort: a resize must never surface an error.
-            }
-          },
+          onChanged: (bounds) => ref.wavecruxWorkspace.setWindowBounds(bounds),
           onClose: () => ref.wavecruxWorkspace.flushPendingSave(),
           child: buildWindowFrame(droppable),
         );
