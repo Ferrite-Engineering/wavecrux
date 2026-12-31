@@ -13,6 +13,63 @@ import 'package:wavecrux/features/decoders/providers/transaction_column_layout_p
 import 'package:wavecrux/features/decoders/providers/transaction_table_provider.dart';
 import 'package:wavecrux/l10n/generated/l10n.dart';
 
+/// How one transaction row is painted: its fill (null leaves the pane's
+/// surface), its text colour (null keeps the theme's body text, which is
+/// `onSurface`) and the keyboard ring round it (null for none).
+typedef TransactionRowPaint = ({Color? fill, Color? text, Color? ring});
+
+/// The paint of a row that is [selected], the keyboard's [current] row, or a
+/// decoder [error], under [scheme].
+///
+/// The standard theme tints: the primary container at 45 % for the selected
+/// row, the error container at 35 % for an error row, and the primary colour
+/// at 24 % over either for the keyboard's row.
+///
+/// Under [highContrast] the container colours run the other way from the
+/// rows' text (light on dark, dark on light), so those tints would drop the
+/// text to about 6:1 on dark (3.7:1 for a selected keyboard row). Instead:
+///
+/// - the selected row is inverted: `onSurface` fill under `surface` text, the
+///   most contrast the scheme has;
+/// - the keyboard's row gets a 2 px ring in its own text colour, not a tint;
+/// - an error row keeps the surface, and its error icon marks it.
+TransactionRowPaint transactionRowPaint(
+  ColorScheme scheme, {
+  required bool highContrast,
+  required bool selected,
+  required bool current,
+  required bool error,
+}) {
+  if (highContrast) {
+    final text = selected ? scheme.surface : scheme.onSurface;
+    return (
+      fill: selected ? scheme.onSurface : null,
+      text: text,
+      ring: current ? text : null,
+    );
+  }
+  final Color? base;
+  if (selected) {
+    base = scheme.primaryContainer.withValues(alpha: 0.45);
+  } else if (error) {
+    base = scheme.errorContainer.withValues(alpha: 0.35);
+  } else {
+    base = null;
+  }
+  // The keyboard's row: a stronger primary tint over whatever the row
+  // already shows, so it reads as focused on selected and error rows.
+  return (
+    fill: !current
+        ? base
+        : Color.alphaBlend(
+            scheme.primary.withValues(alpha: 0.24),
+            base ?? scheme.surface,
+          ),
+    text: null,
+    ring: null,
+  );
+}
+
 /// The transaction table's column headers and rows, on the suite's shared
 /// table model (`crux_table`).
 ///
@@ -52,6 +109,11 @@ import 'package:wavecrux/l10n/generated/l10n.dart';
 ///
 /// Each row is one gesture detector, so the whole row stays clickable
 /// without putting a focus node in every cell.
+///
+/// **High contrast draws no tints.** The rows' text is the surface's
+/// (`onSurface`), and the high-contrast scheme turns the container colours
+/// the other way (light on dark, dark on light), so a container tint under
+/// that text loses contrast. See [transactionRowPaint].
 class TransactionTableBody extends ConsumerStatefulWidget {
   const TransactionTableBody({
     required this.rows,
@@ -495,29 +557,25 @@ class _TransactionTableBodyState extends ConsumerState<TransactionTableBody> {
             speakableText(message, words),
           );
 
-    final Color? base;
-    if (isSelected) {
-      base = theme.colorScheme.primaryContainer.withValues(alpha: 0.45);
-    } else if (tx.isError) {
-      base = theme.colorScheme.errorContainer.withValues(alpha: 0.35);
-    } else {
-      base = null;
-    }
-    // The keyboard's row: a stronger primary tint over whatever the row
-    // already shows, so it reads as focused on selected and error rows.
-    final color = !isCurrent
-        ? base
-        : Color.alphaBlend(
-            theme.colorScheme.primary.withValues(alpha: 0.24),
-            base ?? theme.colorScheme.surface,
-          );
+    final paint = transactionRowPaint(
+      theme.colorScheme,
+      highContrast: MediaQuery.highContrastOf(context),
+      selected: isSelected,
+      current: isCurrent,
+      error: tx.isError,
+    );
+    final rowText = paint.text;
+    final style = rowText == null
+        ? dataStyle
+        : dataStyle.copyWith(color: rowText);
+    final ring = paint.ring;
 
     int flex(TransactionSortColumn column) => layout.flexOf(column.name);
 
     Widget text(String value, {String? tooltip}) => Tooltip(
       message: tooltip ?? value,
       triggerMode: TooltipTriggerMode.manual,
-      child: Text(value, overflow: TextOverflow.ellipsis, style: dataStyle),
+      child: Text(value, overflow: TextOverflow.ellipsis, style: style),
     );
 
     final cells = <Widget>[
@@ -552,17 +610,17 @@ class _TransactionTableBodyState extends ConsumerState<TransactionTableBody> {
       CruxTableCell(
         text: row.decoderDisplayName,
         flex: flex(TransactionSortColumn.decoder),
-        style: dataStyle,
+        style: style,
       ),
       CruxTableCell(
         text: '${tx.startTime}',
         flex: flex(TransactionSortColumn.startTime),
-        style: dataStyle,
+        style: style,
       ),
       CruxTableCell(
         text: '${tx.endTime}',
         flex: flex(TransactionSortColumn.endTime),
-        style: dataStyle,
+        style: style,
       ),
       Expanded(
         flex: flex(TransactionSortColumn.label),
@@ -589,7 +647,7 @@ class _TransactionTableBodyState extends ConsumerState<TransactionTableBody> {
                     child: Text(
                       tx.label,
                       overflow: TextOverflow.ellipsis,
-                      style: dataStyle,
+                      style: style,
                     ),
                   ),
                 ],
@@ -602,7 +660,7 @@ class _TransactionTableBodyState extends ConsumerState<TransactionTableBody> {
         CruxTableCell(
           text: tx.fields[key] ?? '',
           flex: layout.flexOf(transactionFieldColumnId(key)),
-          style: dataStyle,
+          style: style,
         ),
     ];
 
@@ -616,11 +674,13 @@ class _TransactionTableBodyState extends ConsumerState<TransactionTableBody> {
       },
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: color,
-          border: Border(bottom: divider),
+          color: paint.fill,
+          border: ring == null
+              ? Border(bottom: divider)
+              : Border.all(color: ring, width: 2),
         ),
         child: DefaultTextStyle(
-          style: dataStyle,
+          style: style,
           softWrap: false,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
