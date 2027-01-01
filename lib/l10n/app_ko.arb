@@ -2352,6 +2352,8 @@
   "decoderInputStatusFailed": "입력 디코더가 오류로 중지되어 아무것도 디코딩되지 않았습니다",
   "decoderInputStatusCycle": "입력이 루프를 이룹니다",
   "decoderInputStatusIncompatible": "입력 디코더가 더 이상 일치하는 스트림을 생성하지 않습니다",
+  "decoderInputStatusTooLarge": "바인딩된 신호가 너무 커서 원격 파형에서 불러올 수 없습니다",
+  "decoderInputStatusLoadFailed": "바인딩된 신호를 불러올 수 없습니다",
   "decoderInputStatusOnInput": "{input}: {status}",
   "decoderConfigAddButton": "디코더 추가",
   "@decoderConfigAddButton": {
@@ -2820,6 +2822,22 @@
   "@xTraceErrorSignalNotFound": {
     "description": "Shown in the X-Trace panel when a trace was asked for on a signal that is not in the loaded design hierarchy"
   },
+  "xTraceErrorTooLarge": "원격 파형에서 이 신호의 변화가 너무 많아 X 발생 원인을 추적할 수 없습니다.",
+  "@xTraceErrorTooLarge": {
+    "description": "Shown in the X-Trace panel on a remote waveform when the signal has more changes up to the traced time than an analysis may load"
+  },
+  "xTraceSiblingsSkipped": "이 스코프의 다른 신호는 원격 파형에서 변화가 너무 많아 불러올 수 없으므로, 이 체인은 추적한 신호만 다룹니다.",
+  "@xTraceSiblingsSkipped": {
+    "description": "Note under the traced signal in the X-Trace panel on a remote waveform when its scope siblings could not be loaded: the chain has no co-temporal entries because they were not checked, not because there are none"
+  },
+  "remoteDisplayLoadFailed": "원격 파형의 일부 신호를 그릴 수 없습니다.",
+  "@remoteDisplayLoadFailed": {
+    "description": "Error message when the server failed to send the drawing data for some lanes of a remote waveform; those lanes stay blank until a retry"
+  },
+  "remoteDisplayRetry": "재시도",
+  "@remoteDisplayRetry": {
+    "description": "Action on the remoteDisplayLoadFailed message: asks the server for the lanes again"
+  },
   "shortcutActionAnalyzeSwitchingActivity": "스위칭 활동 분석",
   "@shortcutActionAnalyzeSwitchingActivity": {
     "description": "Command palette and settings label for the analyze switching activity action"
@@ -3007,6 +3025,15 @@
   "patternSearchToolbarNoMatches": "일치 없음",
   "@patternSearchToolbarNoMatches": {
     "description": "Pattern search toolbar label when the search found no matches"
+  },
+  "patternSearchTooManyMatches": "일치 항목이 {limit}개를 넘습니다. 식이나 시간 범위를 좁히세요",
+  "@patternSearchTooManyMatches": {
+    "description": "Pattern search toolbar label when a search on a remote waveform found more matches than one search returns",
+    "placeholders": {
+      "limit": {
+        "type": "int"
+      }
+    }
   },
   "patternSearchToolbarPrev": "이전 일치",
   "@patternSearchToolbarPrev": {
@@ -7663,5 +7690,9 @@
         "type": "String"
       }
     }
+  },
+  "shortcutActionOpenRemoteWaveform": "원격 파형 열기…",
+  "@shortcutActionOpenRemoteWaveform": {
+    "description": "Menu and command palette label for opening a waveform that lives on another host through the remote backend (Pro tier, desktop only). The ellipsis says a dialog follows."
   }
 }

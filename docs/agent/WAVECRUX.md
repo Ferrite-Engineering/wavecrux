@@ -119,7 +119,7 @@ A script can decode a bus and read the result as data, in the active tab:
 
 | Command | Takes | Returns |
 |---|---|---|
-| `wavecrux.listDecoders` | nothing | `available`: each decoder id with its signal bindings, parameters and tier, the decoders it reads (`inputs`: each with its `stream`, or `transactions_of` for a stacked decoder) and the streams it produces (`outputs`); `instances`: the decoders in the tab, a reader with its `inputs` (input name to the `instance` and `output` it reads, or null) and `input_status` (`ok`, `unbound`, `unavailable`, `withheld`, `failed`, `cycle`, `incompatible`), naming the input in `input_status_input` |
+| `wavecrux.listDecoders` | nothing | `available`: each decoder id with its signal bindings, parameters and tier, the decoders it reads (`inputs`: each with its `stream`, or `transactions_of` for a stacked decoder) and the streams it produces (`outputs`); `instances`: the decoders in the tab, a reader with its `inputs` (input name to the `instance` and `output` it reads, or null) and `input_status` (`ok`, `unbound`, `unavailable`, `withheld`, `failed`, `cycle`, `incompatible`, `too_large`: a bound signal of a remote waveform too large to load whole, `load_failed`: a bound signal could not be loaded; with either the decoder does not run), naming the input in `input_status_input` |
 | `wavecrux.addDecoder` | `decoder`; `bindings` (binding name to signal path), `parameters`, `prefix`, `auto_bind` (default true), and for a decoder that reads another decoder's output `inputs` (input name to an instance id, or to `{"instance", "output"}`) or `input` (the instance id, for a decoder with one input), each optional | `added`, the `instance` id, one row per binding with the `signal` it bound and `how` (`given` or `auto`, with the auto-bind `confidence` and `reason`), the required bindings left `missing`, the `parameters` applied; for a reader, one row per input (`input`, `instance`, `output`, `how`) and the required inputs left `missing_inputs` |
 | `wavecrux.configureDecoder` | `instance`; `bindings`, `parameters`, `inputs` (`null` unbinds an optional input), `input`, `auto_bind` (default false) | `applied` and the same rows; bindings, inputs and parameters not given are kept |
 | `wavecrux.removeDecoder` | `instance` | `removed` |
@@ -271,7 +271,14 @@ says what went wrong and `fix`, when present, what to do. The tool result's
 
 **Warnings qualify an answer.** A signal name that is not in the file is a
 `signal.not_found` warning, and the other signals are still answered. Do not
-treat a missing signal as a value.
+treat a missing signal as a value. A path more than one signal holds (a dump
+that declares each bit of a register on its own, `q [3]` and `q [1]`, names
+both `q`) is the same warning, saying the path is ambiguous and naming each
+signal's declared index and signal reference; ask again with the one you
+mean by its path and declared index, such as `tb.dut.q[3]`, or by its signal
+reference. Every answer names such a signal the same way, `tb.dut.q[3]`, in
+its body and its `wavecrux://` link. One signal declared twice under the same
+path (a scope opened twice) is one signal, and its path is answered.
 
 **Truncated lists say so.** Each list that can grow carries `returned`,
 `truncated` and a way on: `transitions` gives `next_from` per signal and

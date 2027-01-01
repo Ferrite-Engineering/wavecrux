@@ -69,3 +69,42 @@ WorkspaceRestorePlan planWorkspaceRestore({
     otherTabs: List<WorkspaceTab>.unmodifiable(others),
   );
 }
+
+/// The persisted tabs that survive a launch, and the local paths dropped
+/// because their files are gone.
+typedef SurvivingTabs = ({List<WorkspaceTab> surviving, List<String> dropped});
+
+/// Picks the persisted [tabs] that come back at launch.
+///
+/// Nothing survives when [restoreEnabled] is false. Otherwise a local tab
+/// survives when [fileExists] says its file is still there, and its path is
+/// listed in `dropped` when it is not. A remote tab (no local path, a
+/// `payload.remote` location) survives only when [remoteAvailable] is true,
+/// that is in a build whose remote backend can reconnect it; it comes back
+/// as a placeholder and nothing connects at startup. A tab bound to neither
+/// is closed, as before.
+///
+/// Pure Dart, like [planWorkspaceRestore]: the file test is injected.
+SurvivingTabs selectSurvivingTabs(
+  List<WorkspaceTab> tabs, {
+  required bool restoreEnabled,
+  required bool remoteAvailable,
+  required bool Function(String path) fileExists,
+}) {
+  final surviving = <WorkspaceTab>[];
+  final dropped = <String>[];
+  if (!restoreEnabled) return (surviving: surviving, dropped: dropped);
+  for (final t in tabs) {
+    final path = t.filePath;
+    if (path == null) {
+      if (remoteAvailable && t.payload.remote != null) surviving.add(t);
+      continue;
+    }
+    if (fileExists(path)) {
+      surviving.add(t);
+    } else {
+      dropped.add(path);
+    }
+  }
+  return (surviving: surviving, dropped: dropped);
+}

@@ -4,7 +4,7 @@
 // Resolution of the one native library behind every desktop/mobile FFI call.
 //
 // `libwellen_ffi` carries two C ABIs: wellen's waveform parser (`wellen_*`,
-// bound by `wellen_ffi_bindings.dart`) and the LXT/LXT2 → FST converter
+// bound by `wellen_ffi_bindings.g.dart`) and the LXT/LXT2 → FST converter
 // (`lxt2fst_*`, bound by `lxt2fst_bindings.dart`), which the Rust crate links
 // in as a dependency. Every platform build already compiles, bundles and signs
 // this library, so both `WellenProvider` and `Lxt2FstConverter` open it

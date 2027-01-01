@@ -15,6 +15,7 @@ import 'package:wavecrux/domain/models/variable.dart';
 import 'package:wavecrux/features/diagnostics/providers/file_stats_provider.dart';
 import 'package:wavecrux/features/viewer/providers/waveform_source_provider.dart';
 import 'package:wavecrux/services/waveform/wellen_provider.dart';
+import 'package:wavecrux/services/waveform/wellen_wasm_provider.dart';
 
 // ── fakes & mocks ─────────────────────────────────────────────────────────────
 
@@ -266,5 +267,22 @@ void main() {
         expect(stats!.formatName, 'Unknown');
       },
     );
+
+    // ── WellenWasmProvider (web) ──────────────────────────────────────────────
+
+    // On the web the file is opened from bytes and the reader (wellen in
+    // WebAssembly) detects the format from the contents. An FST saved as
+    // fstnamed.vcd is FST, whatever the name says; openFromBytes leaves no
+    // file path at all, so the name cannot help either.
+    for (final path in <String?>['fstnamed.vcd', null]) {
+      test('formatName on the web provider is the format wellen read '
+          '(path ${path ?? 'none'})', () {
+        final wasm = WellenWasmProvider()..injectFileFormat('FST');
+        final c = _container(source: wasm, filePath: path);
+
+        final stats = c.read(fileStatsProvider);
+        expect(stats!.formatName, 'FST');
+      });
+    }
   });
 }

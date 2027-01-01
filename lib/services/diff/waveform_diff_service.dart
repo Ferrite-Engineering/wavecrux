@@ -179,6 +179,33 @@ class WaveformDiffService {
     );
   }
 
+  /// The [DiffResult] of [diffed], the pairs of [matchSignals] on the same
+  /// hierarchies each run through [computeDiff]: the paths no pair matched
+  /// are reported sorted, as [computeFullDiff] reports them. For a caller
+  /// that loads and diffs one pair at a time (a remote source holds only
+  /// what its analysis budget allows).
+  DiffResult resultOf(
+    List<Scope> hierarchyA,
+    List<Scope> hierarchyB,
+    List<SignalMatch> diffed,
+  ) {
+    final matchedA = {for (final m in diffed) m.pathA};
+    final matchedB = {for (final m in diffed) m.pathB};
+    final unmatchedA = {
+      for (final v in _flattenVariables(hierarchyA))
+        if (!matchedA.contains(v.fullPath)) v.fullPath,
+    }.toList()..sort();
+    final unmatchedB = {
+      for (final v in _flattenVariables(hierarchyB))
+        if (!matchedB.contains(v.fullPath)) v.fullPath,
+    }.toList()..sort();
+    return DiffResult(
+      matchedSignals: diffed,
+      unmatchedA: unmatchedA,
+      unmatchedB: unmatchedB,
+    );
+  }
+
   /// Runs [matchSignals] + [computeDiff] for all pairs and returns a
   /// complete [DiffResult].
   DiffResult computeFullDiff(

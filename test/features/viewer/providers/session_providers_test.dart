@@ -84,6 +84,17 @@ final _echoProvider = NotifierProvider<_EchoNotifier, String?>(
   _EchoNotifier.new,
 );
 
+/// The real waveform source, counting the opens it is asked for.
+class _CountingSourceNotifier extends WaveformSourceNotifier {
+  static int opens = 0;
+
+  @override
+  Future<void> openFile(String path, {bool preserveDecoders = false}) {
+    opens++;
+    return super.openFile(path, preserveDecoders: preserveDecoders);
+  }
+}
+
 class _EchoNotifier extends Notifier<String?> {
   @override
   String? build() => null;
@@ -1028,6 +1039,52 @@ void main() {
         expect(mapper.panOffsetTicks, closeTo(200, 0.001));
       },
     );
+
+    test('two reloads started together reload the file once and keep the '
+        'rows and cursors', () async {
+      // Bringing a background tab whose file changed to the front reloads it
+      // in Auto mode, and an open path that focuses the same tab reloads it
+      // too. The open clears the rows and cursors as it starts, so a second
+      // reload that snapshot the view after that would restore it empty.
+      _CountingSourceNotifier.opens = 0;
+      final c = _container(
+        extras: [
+          waveformSourceProvider.overrideWith(_CountingSourceNotifier.new),
+        ],
+      );
+      c
+          .read(signalGroupsProvider.notifier)
+          .restoreFromSession(
+            SignalGroup(
+              entries: [
+                SignalEntry.signal(signalRef: 'top.clk', displayName: 'clk'),
+              ],
+            ),
+          );
+      c.read(cursorStateProvider.notifier)
+        ..placePrimary(200)
+        ..placeSecondary(400);
+      c.read(waveformSourceProvider.notifier).currentFilePath =
+          '/nonexistent/sim.vcd';
+
+      final notifier = c.read(sessionProvider.notifier);
+      final first = notifier.reloadCurrentFile();
+      final second = notifier.reloadCurrentFile();
+      await Future.wait([first, second]);
+
+      expect(_CountingSourceNotifier.opens, 1);
+      expect(c.read(signalGroupsProvider).signalCount, 1);
+      expect(c.read(cursorStateProvider).primaryCursorTime, 200);
+      expect(c.read(cursorStateProvider).secondaryCursorTime, 400);
+
+      // Once it has finished, a later reload is a reload of its own. (The
+      // missing file's failed open forgot the path; a real one keeps it.)
+      c.read(waveformSourceProvider.notifier).currentFilePath =
+          '/nonexistent/sim.vcd';
+      await notifier.reloadCurrentFile();
+      expect(_CountingSourceNotifier.opens, 2);
+      expect(c.read(signalGroupsProvider).signalCount, 1);
+    });
   });
 
   // ── SessionNotifier — _restore with sourceFilePath set ─────────────────────

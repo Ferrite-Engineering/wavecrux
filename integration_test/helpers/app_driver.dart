@@ -31,6 +31,7 @@ import 'dart:ui' as ui;
 
 import 'package:crux_eula/crux_eula.dart';
 import 'package:crux_ide_layout/crux_ide_layout.dart' show CruxDialog;
+import 'package:crux_ide_layout/crux_ide_layout_testing.dart';
 import 'package:crux_material/crux_material.dart';
 import 'package:crux_telemetry/crux_telemetry.dart'
     show TelemetryConsentState, kTelemetryConsentKey;
@@ -53,8 +54,6 @@ import 'package:wavecrux/features/workspace/providers/workspace_provider.dart'
 import 'package:wavecrux/services/session/restore_guard_service.dart';
 import 'package:wavecrux/services/tabs/tab_container_manager.dart';
 import 'package:wavecrux/services/workspace/wavecrux_workspace_codec.dart';
-
-import '../../test/helpers/crux_control_finders.dart';
 
 /// Suppresses the macOS embedder's mid-test "semantics enabled" signal so
 /// integration tests don't trip the framework's

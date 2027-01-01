@@ -500,6 +500,10 @@ enum ShortcutAction implements CruxAction {
   /// active workspace after a single confirmation when there are open tabs.
   openWorkspace,
 
+  /// Open a waveform that lives on another host, through the remote backend
+  /// (Pro tier, desktop only). No default binding.
+  openRemoteWaveform,
+
   /// Empty the Recent Files list shown on the welcome screen and in the
   /// File menu. No default binding.
   clearRecentFiles,
@@ -715,6 +719,7 @@ enum ShortcutAction implements CruxAction {
     ShortcutAction.newWorkspace => ActionCategory.file,
     ShortcutAction.saveWorkspaceAs => ActionCategory.file,
     ShortcutAction.openWorkspace => ActionCategory.file,
+    ShortcutAction.openRemoteWaveform => ActionCategory.file,
     ShortcutAction.clearRecentFiles => ActionCategory.file,
     ShortcutAction.exportTabAsSession => ActionCategory.file,
     // ── Pane management (split-pane) ────────────────────────
@@ -907,6 +912,7 @@ extension ShortcutActionLabel on ShortcutAction {
     ShortcutAction.newWorkspace => l10n.shortcutActionNewWorkspace,
     ShortcutAction.saveWorkspaceAs => l10n.shortcutActionSaveWorkspaceAs,
     ShortcutAction.openWorkspace => l10n.shortcutActionOpenWorkspace,
+    ShortcutAction.openRemoteWaveform => l10n.shortcutActionOpenRemoteWaveform,
     ShortcutAction.clearRecentFiles => l10n.actionClearRecentFiles,
     ShortcutAction.exportTabAsSession => l10n.shortcutActionExportTabAsSession,
     ShortcutAction.closeTab => l10n.shortcutActionCloseTab,

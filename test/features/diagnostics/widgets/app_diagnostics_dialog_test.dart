@@ -232,6 +232,32 @@ void main() {
       await _teardown(tester, boot);
     });
 
+    testWidgets('per-tab table has the suite header look', (tester) async {
+      final boot = _bootstrap(fileStats: _stats());
+      await boot.root.wavecruxWorkspace.openFile('/tmp/alpha.vcd');
+
+      await _pumpHarness(tester, boot.root);
+      await _openDialog(tester);
+
+      final finder = find.byKey(const Key('appDiagnosticsPerTabTable'));
+      final table = tester.widget<DataTable>(finder);
+      final theme = Theme.of(tester.element(finder));
+      expect(
+        table.headingRowColor!.resolve(const {}),
+        theme.colorScheme.surfaceContainerHighest,
+      );
+      expect(
+        table.headingTextStyle!.fontSize,
+        theme.textTheme.labelMedium!.fontSize,
+      );
+      expect(table.headingTextStyle!.fontWeight, FontWeight.w600);
+      expect(
+        table.headingTextStyle!.color,
+        theme.colorScheme.onSurfaceVariant,
+      );
+      await _teardown(tester, boot);
+    });
+
     testWidgets(
       'Copy Full Diagnostics Report writes structured report to clipboard',
       (tester) async {

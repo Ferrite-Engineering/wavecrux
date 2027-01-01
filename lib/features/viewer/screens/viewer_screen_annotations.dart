@@ -144,8 +144,9 @@ extension _ViewerScreenAnnotations on _ViewerScreenState {
     ref.read(activeTabIdProvider.notifier).activate(tabs[index].id);
   }
 
-  void _navigateTransition({required bool forward}) {
-    final source = _activeTabContainer.read(waveformSourceProvider).value;
+  Future<void> _navigateTransition({required bool forward}) async {
+    final container = _activeTabContainer;
+    final source = container.read(waveformSourceProvider).value;
     if (source == null) return;
 
     // Prefer the first signal selected in the signal tree, fall back to the
@@ -174,11 +175,21 @@ extension _ViewerScreenAnnotations on _ViewerScreenState {
         .primaryCursorTime;
     if (cursorTime == null) return;
 
-    final change = forward
-        ? source.nextTransition(signalRef, cursorTime)
-        : source.prevTransition(signalRef, cursorTime);
+    // A remote lane is drawn from tiles, not loaded whole: its edge comes
+    // from the tiles when they know it, else from the server, and is dropped
+    // when the tab or its file changed while the question was out.
+    bool stale() =>
+        !mounted ||
+        !identical(container.read(waveformSourceProvider).value, source) ||
+        !identical(_activeTabContainer, container);
+    final change = await source.transitionForNavigation(
+      signalRef,
+      cursorTime,
+      forward: forward,
+      isStale: stale,
+    );
 
-    if (change == null) return;
+    if (change == null || stale()) return;
     _activeTabContainer
         .read(cursorStateProvider.notifier)
         .placePrimary(change.time);

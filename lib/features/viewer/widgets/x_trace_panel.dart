@@ -19,8 +19,9 @@ import 'package:wavecrux/services/time_format/time_format_service.dart';
 /// previous value. Tapping any row jumps the primary cursor to that node's
 /// X-start time.
 ///
-/// Shows an empty-state prompt when no trace is active, and the reason when
-/// the last trace was refused.
+/// Shows an empty-state prompt when no trace is active, the reason when the
+/// last trace was refused, and a note when a remote trace covers the traced
+/// signal only ([XTraceState.siblingsSkipped]).
 class XTracePanel extends ConsumerWidget {
   const XTracePanel({super.key});
 
@@ -38,6 +39,7 @@ class XTracePanel extends ConsumerWidget {
         message: switch (failure) {
           XTraceFailure.notXAtTime => l10n.xTraceErrorNotX,
           XTraceFailure.signalNotFound => l10n.xTraceErrorSignalNotFound,
+          XTraceFailure.tooLarge => l10n.xTraceErrorTooLarge,
         },
       );
     }
@@ -76,6 +78,20 @@ class XTracePanel extends ConsumerWidget {
                     : null,
                 onTap: () => ref.read(xTraceProvider.notifier).jumpToNode(root),
               ),
+              // A remote trace whose scope siblings were too large to load:
+              // the chain covers the traced signal only, and says so.
+              if (traceState.siblingsSkipped)
+                Padding(
+                  key: const Key('xTracePanelSiblingsSkipped'),
+                  padding: const EdgeInsets.fromLTRB(8, 6, 8, 2),
+                  child: Text(
+                    l10n.xTraceSiblingsSkipped,
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
               // sibling section (only when co-temporal X signals exist)
               if (root.children.isNotEmpty) ...[
                 _SectionHeader(label: l10n.xTraceSiblingHeader),

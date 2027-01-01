@@ -27,15 +27,18 @@ import 'package:wavecrux/domain/models/scope.dart';
 import 'package:wavecrux/domain/models/signal_change.dart';
 import 'package:wavecrux/domain/models/signal_filter.dart';
 import 'package:wavecrux/domain/models/timescale.dart';
+import 'package:wavecrux/domain/models/var_index_range.dart';
 import 'package:wavecrux/domain/models/variable.dart';
-import 'package:wavecrux/native/bindings/wellen_ffi_bindings.dart';
+import 'package:wavecrux/native/bindings/wellen_ffi_bindings.g.dart';
 import 'package:wavecrux/native/wellen_ffi_library_io.dart';
 import 'package:wavecrux/services/waveform/array_element_names.dart';
 import 'package:wavecrux/services/waveform/compact_changes.dart';
 import 'package:wavecrux/services/waveform/display_changes.dart';
 import 'package:wavecrux/services/waveform/wellen_isolate_orchestrator.dart';
+import 'package:wavecrux/services/waveform/window_read.dart';
 
 part 'wellen_provider_hierarchy.dart';
+part 'wellen_provider_stream.dart';
 
 // ── Public implementation ──────────────────────────────────────────────────────
 
@@ -118,7 +121,62 @@ class WellenProvider
   // ── Lifecycle ───────────────────────────────────────────────────────────────
 
   @override
-  Future<void> openFile(String path) async {
+  Future<void> openFile(String path) => _open(path, stream: false);
+
+  /// Opens an FST file at [path] for windowed reads through wellen's stream
+  /// path ([readWindow]), the way the remote backend's server reads a dump
+  /// too large for the viewer path. The hierarchy and metadata are those
+  /// [openFile] gives (the same worker code builds them); [endTime] is the
+  /// header's end time. [loadSignal] and the value queries do not work on a
+  /// file opened this way. Throws [WaveformOpenException] for any other
+  /// format.
+  Future<void> openStream(String path) => _open(path, stream: true);
+
+  /// Reads [signalRefs] over `[start, end]` (both included) in one pass of a
+  /// file opened with [openStream]: each ref's value before `start` and its
+  /// changes inside the window, or only their count past [maxChanges]. One
+  /// [WindowRead] per ref, in order. Throws a [StateError] with wellen's
+  /// reason when the read fails.
+  Future<List<WindowRead>> readWindow(
+    List<String> signalRefs,
+    int start,
+    int end, {
+    required int maxChanges,
+  }) async {
+    final refs = <int>[];
+    for (final r in signalRefs) {
+      final ref = int.tryParse(r);
+      if (ref == null || ref < 0 || ref > _maxSignalRef) {
+        throw ArgumentError('Invalid signalRef: "$r"');
+      }
+      refs.add(ref);
+    }
+    final orch = _orchestrator;
+    if (orch == null || !orch.isRunning) {
+      throw StateError('WellenProvider.readWindow called with no file open');
+    }
+    final result = await orch.send({
+      'op': 'streamRead',
+      'refs': refs,
+      'start': start,
+      'end': end,
+      'cap': maxChanges,
+    });
+    if (!(result['ok'] as bool)) {
+      throw StateError(result['error'] as String? ?? 'The read failed');
+    }
+    return [
+      for (final r in (result['results'] as List).cast<Map<String, dynamic>>())
+        WindowRead(
+          before: r['before'] as String?,
+          changes: _compactFromCopies(r),
+          total: r['total'] as int,
+          overCap: r['overCap'] as bool,
+        ),
+    ];
+  }
+
+  Future<void> _open(String path, {required bool stream}) async {
     // Loads queued against the previous file must not land in this one; a
     // running batch stops before its next native call.
     cancelPendingLoads();
@@ -127,7 +185,7 @@ class WellenProvider
     final Map<String, dynamic> result;
     try {
       result = await orch.send(
-        {'op': 'open', 'path': path},
+        {'op': stream ? 'openStream' : 'open', 'path': path},
         timeout: timeout,
       );
     } on TimeoutException {
@@ -692,10 +750,13 @@ void _wellenWorkerEntry(SendPort mainPort) {
     try {
       switch (op) {
         case 'open':
+        case 'openStream':
           closeHandle();
 
           final path = (msg['path'] as String).toNativeUtf8();
-          final newHandle = wffi.wellen_open(path.cast<ffi.Char>());
+          final newHandle = op == 'open'
+              ? wffi.wellen_open(path.cast<ffi.Char>())
+              : wffi.wellen_open_stream(path.cast<ffi.Char>());
           malloc.free(path);
 
           if (newHandle.address == 0) {
@@ -769,6 +830,41 @@ void _wellenWorkerEntry(SendPort mainPort) {
           // again.
           wffi.wellen_unload_signal(h, ref);
           mainPort.send({'id': id, 'ok': true, ...payload});
+
+        case 'streamRead':
+          final h = handle;
+          if (h == null || h.address == 0) {
+            mainPort.send({'id': id, 'ok': false, 'error': 'No file open'});
+            break;
+          }
+          final refs = (msg['refs'] as List).cast<int>();
+          final rc = using((arena) {
+            final buf = arena<ffi.Uint32>(refs.isEmpty ? 1 : refs.length);
+            for (var i = 0; i < refs.length; i++) {
+              buf[i] = refs[i];
+            }
+            return wffi.wellen_stream_read(
+              h,
+              buf,
+              refs.length,
+              msg['start'] as int,
+              msg['end'] as int,
+              msg['cap'] as int,
+            );
+          });
+          if (rc != 0) {
+            mainPort.send({
+              'id': id,
+              'ok': false,
+              'error': _readCString(wffi.wellen_last_error(h)) ?? 'read failed',
+            });
+            break;
+          }
+          final results = [
+            for (var i = 0; i < refs.length; i++) _streamResult(wffi, h, i),
+          ];
+          wffi.wellen_stream_results_clear(h);
+          mainPort.send({'id': id, 'ok': true, 'results': results});
 
         case 'loadCallCount':
           final h = handle;
@@ -863,11 +959,14 @@ Map<int, String> _loadSignals(
 /// Reads a loaded signal's change list in the compact layout [CompactChanges]
 /// keeps, ready to send to the main isolate.
 ///
-/// The native side sizes the list first ([WellenFfi.wellen_signal_changes_size])
-/// and then writes it straight into buffers of exactly that size
-/// ([WellenFfi.wellen_signal_changes_compact]): times, an `n + 1` offsets
-/// array whose last entry is the byte total, and the value text back to back.
-/// One walk to size and one to write, however dense the signal.
+/// The native side sizes the list first
+/// ([WellenFfi.wellen_signal_changes_shape]) and then writes it straight into
+/// buffers of exactly that size ([WellenFfi.wellen_signal_changes_compact]):
+/// times, the value text back to back and, only when the widths differ, an
+/// `n + 1` offsets array whose last entry is the byte total. A signal whose
+/// values all have one width (every bit vector) gets no offsets
+/// ([CompactChanges.fixedWidth]). One walk to size and one to write, however
+/// dense the signal.
 ///
 /// The buffers are `malloc`ed and never copied: the reply carries their
 /// addresses, and [_compactFromNative] on the main isolate (the same process)
@@ -886,21 +985,23 @@ Map<String, Object> _fetchCompactChanges(
 ) {
   // Use endTime + 1 so we include any change at exactly endTime.
   final queryEnd = endTime == 0 ? 1 : endTime + 1;
-  final (count, bytes) = using((arena) {
+  final (count, bytes, width) = using((arena) {
     final countOut = arena<ffi.Uint64>();
     final bytesOut = arena<ffi.Uint64>();
-    final sized = wffi.wellen_signal_changes_size(
+    final widthOut = arena<ffi.Int64>();
+    final sized = wffi.wellen_signal_changes_shape(
       handle,
       signalRef,
       queryEnd,
       countOut,
       bytesOut,
+      widthOut,
     );
     if (sized != 0) throw StateError('Signal $signalRef is not loaded');
-    return (countOut.value, bytesOut.value);
+    return (countOut.value, bytesOut.value, widthOut.value);
   });
   final times = malloc<ffi.Uint64>(count == 0 ? 1 : count);
-  final offsets = malloc<ffi.Uint32>(count + 1);
+  final offsets = width < 0 ? malloc<ffi.Uint32>(count + 1) : ffi.nullptr;
   final values = malloc<ffi.Uint8>(bytes == 0 ? 1 : bytes);
   try {
     final written = wffi.wellen_signal_changes_compact(
@@ -918,14 +1019,18 @@ Map<String, Object> _fetchCompactChanges(
         'Reading signal $signalRef failed ($written of $count changes)',
       );
     }
-    final xIndex = buildXChangeIndex(
-      offsets.asTypedList(count + 1),
-      values.asTypedList(bytes),
-    );
+    final xIndex = width < 0
+        ? buildXChangeIndex(
+            offsets.cast<ffi.Uint32>().asTypedList(count + 1),
+            values.asTypedList(bytes),
+          )
+        : buildFixedWidthXChangeIndex(width, values.asTypedList(bytes));
     return {
       'count': count,
       'bytes': bytes,
       'times': times.address,
+      'valueWidth': width,
+      // 0 (the null pointer) for a fixed-width signal.
       'valueOffsets': offsets.address,
       'valueBuf': values.address,
       'xChangeIndex': xIndex,
@@ -933,8 +1038,8 @@ Map<String, Object> _fetchCompactChanges(
   } on Object {
     malloc
       ..free(times)
-      ..free(offsets)
       ..free(values);
+    if (width < 0) malloc.free(offsets);
     rethrow;
   }
 }
@@ -952,17 +1057,29 @@ CompactChanges _compactFromNative(Map<String, dynamic> result) {
   // An empty array has nothing to adopt: free its one-element placeholder.
   if (count == 0) malloc.free(times);
   if (bytes == 0) malloc.free(values);
+  final timeList = count == 0
+      ? Uint64List(0)
+      : times.asTypedList(count, finalizer: free);
+  final valueList = bytes == 0
+      ? Uint8List(0)
+      : values.asTypedList(bytes, finalizer: free);
+  final xChangeIndex = result['xChangeIndex'] as Uint32List;
+  final width = result['valueWidth'] as int;
+  if (width >= 0) {
+    return CompactChanges.fixedWidth(
+      times: timeList,
+      valueWidth: width,
+      valueBuf: valueList,
+      xChangeIndex: xChangeIndex,
+    );
+  }
   return CompactChanges(
-    times: count == 0
-        ? Uint64List(0)
-        : times.asTypedList(count, finalizer: free),
+    times: timeList,
     valueOffsets: ffi.Pointer<ffi.Uint32>.fromAddress(
       result['valueOffsets'] as int,
     ).asTypedList(count + 1, finalizer: free),
-    valueBuf: bytes == 0
-        ? Uint8List(0)
-        : values.asTypedList(bytes, finalizer: free),
-    xChangeIndex: result['xChangeIndex'] as Uint32List,
+    valueBuf: valueList,
+    xChangeIndex: xChangeIndex,
   );
 }
 

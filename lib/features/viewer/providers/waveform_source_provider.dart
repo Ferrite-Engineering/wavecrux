@@ -30,6 +30,7 @@ import 'package:wavecrux/features/viewer/providers/x_trace_provider.dart';
 import 'package:wavecrux/services/collaboration/waveform_content_hash.dart';
 import 'package:wavecrux/services/platform/security_scoped_bookmark_service.dart';
 import 'package:wavecrux/services/remote/cxp/cxp_workspace_link.dart';
+import 'package:wavecrux/services/remote_backend/client/remote_waveform_data_source.dart';
 import 'package:wavecrux/services/session/binding_paths.dart';
 import 'package:wavecrux/services/waveform/legacy_conversion_controller.dart';
 import 'package:wavecrux/services/waveform/legacy_format_detector.dart';
@@ -457,6 +458,31 @@ class WaveformSourceNotifier extends _$WaveformSourceNotifier {
     }
   }
 
+  /// Whether the last [openFile] failed and the file it tried, at
+  /// [lastAttemptedPath], has changed (mtime or size) since that open took
+  /// its stat, or has appeared where that open found none.
+  ///
+  /// A failed open clears [currentFilePath], so [isSourceFileReplacedOnDisk]
+  /// is false after it. [SessionNotifier.reloadCurrentFile] asks this instead
+  /// when a reload that another call joined failed: a dump the simulator was
+  /// still writing fails to parse, and the finished file must be read again.
+  /// A file still missing, or unchanged since the failed read, would fail the
+  /// same way. Returns false on web and when the last open did not fail.
+  bool isFailedFileChangedOnDisk() {
+    final path = lastAttemptedPath;
+    if (kIsWeb || path == null || currentFilePath != null) return false;
+    if (!state.hasError) return false;
+    try {
+      final stat = File(path).statSync();
+      if (stat.type == FileSystemEntityType.notFound) return false;
+      return sourceFileModifiedAt == null ||
+          stat.modified != sourceFileModifiedAt ||
+          stat.size != sourceFileSizeBytes;
+    } on Object {
+      return false;
+    }
+  }
+
   /// Cancels a pending [openFile] operation and returns to the no-file state.
   ///
   /// Safe to call when no load is in progress — it is a no-op in that case.
@@ -596,6 +622,69 @@ class WaveformSourceNotifier extends _$WaveformSourceNotifier {
         st,
       );
       state = AsyncError(e, st);
+    }
+  }
+
+  /// Opens a waveform that stays where it is: [connect] opens it through a
+  /// remote backend (the editor host's `serve --stdio` beside the file) and
+  /// returns the source; nothing is parsed here.
+  ///
+  /// The viewer state is reset exactly as [openFromBytes] resets it.
+  /// [displayName] is the tab's name and [lastAttemptedPath]. There is no
+  /// content hash: the bytes never reach this process, so the local
+  /// participant reports no waveform identity, as a stream does.
+  ///
+  /// Returns the error that stopped the open, or null once the source is
+  /// active. Never throws: a failed open is also [AsyncError], as everywhere
+  /// else in this notifier.
+  Future<Object?> openRemote(
+    Future<WaveformDataSource> Function() connect,
+    String displayName,
+  ) async {
+    ref.read(signalGroupsProvider.notifier).clear();
+    ref.read(cursorStateProvider.notifier).clearAll();
+    ref
+      ..invalidate(markerStateProvider)
+      ..invalidate(annotationsProvider);
+    ref.read(activeDecodersProvider.notifier).clearAll();
+    ref.read(xTraceProvider.notifier).clearTrace();
+    ref.read(diffProvider.notifier).clearDiff();
+    ref.read(patternSearchProvider.notifier).clearSearch();
+    ref.read(switchingActivityProvider.notifier).clear();
+    ref.read(processFilterProvider.notifier).clearAll();
+    ref.read(translateFilterProvider.notifier).clearAll();
+    ref.read(fsmProvider.notifier).clearFsm();
+    ref.read(fsmAnnotationProvider.notifier).clearAll();
+    ref.read(fsmStateNameDraftsProvider.notifier).clear();
+    ref.read(fsmKnownStateIdsProvider.notifier).clear();
+    _detachStage();
+    ref.read(unresolvedBindingsProvider.notifier).clear();
+
+    _activeSource?.close();
+    _activeSource = null;
+    currentFilePath = null;
+    lastAttemptedPath = displayName;
+    originalFormat = null;
+    convertedAt = null;
+    ref.read(waveformIdentityProvider.notifier).set(null);
+    state = const AsyncLoading();
+    try {
+      final stopwatch = Stopwatch()..start();
+      final source = await connect();
+      stopwatch.stop();
+      lastParseTime = stopwatch.elapsed;
+      _activeSource = source;
+      _rebindStage(source);
+      originalFormat = source is RemoteWaveformDataSource
+          ? WaveformFormat.fromWellenLabel(source.format)
+          : WaveformFormat.unknown;
+      state = AsyncData(source);
+      _recordFileOpened(originalFormat?.name ?? WaveformFormat.unknown.name);
+      return null;
+    } on Object catch (e, st) {
+      _log.severe('Failed to open remote waveform "$displayName": $e', e, st);
+      state = AsyncError(e, st);
+      return e;
     }
   }
 

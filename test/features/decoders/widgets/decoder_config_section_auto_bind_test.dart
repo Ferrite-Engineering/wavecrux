@@ -4,6 +4,7 @@
 import 'package:crux_dock/crux_dock.dart';
 import 'package:crux_ide_layout/crux_ide_layout.dart'
     show CruxButton, CruxButtonVariant, CruxPopUpButton;
+import 'package:crux_ide_layout/crux_ide_layout_testing.dart';
 import 'package:crux_material/crux_material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -15,7 +16,6 @@ import 'package:wavecrux/features/decoders/widgets/decoder_auto_bind_preview_dia
 import 'package:wavecrux/features/decoders/widgets/decoder_config_section.dart';
 import 'package:wavecrux/l10n/generated/l10n.dart';
 
-import '../../../helpers/crux_control_finders.dart';
 import '../../../helpers/inspector_test_host.dart';
 
 // ── fixtures ──────────────────────────────────────────────────────────────────

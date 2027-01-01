@@ -3,6 +3,8 @@
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wavecrux/domain/enums/device_class.dart';
+import 'package:wavecrux/domain/models/remote_waveform_location.dart';
+import 'package:wavecrux/domain/models/wavecrux_tab_payload.dart';
 import 'package:wavecrux/domain/models/workspace.dart';
 import 'package:wavecrux/features/workspace/workspace_restore_strategy.dart';
 
@@ -20,6 +22,76 @@ WorkspaceTab _tab(
 
 void main() {
   final paneId = PaneId.fromString('00000000-0000-0000-0000-000000000001');
+
+  group('selectSurvivingTabs', () {
+    final local = _tab(paneId, name: 'a.vcd', path: '/tmp/a.vcd');
+    final missing = _tab(paneId, name: 'gone.vcd', path: '/tmp/gone.vcd');
+    final remote = WorkspaceTab(
+      id: TabId.generate(),
+      displayName: 'top.fst',
+      paneId: paneId,
+      payload: const WaveCruxTabPayload(
+        remote: RemoteWaveformLocation(host: 'build-box', path: '/r/top.fst'),
+      ),
+    );
+    final empty = WorkspaceTab(
+      id: TabId.generate(),
+      displayName: 'New Tab',
+      paneId: paneId,
+      payload: const WaveCruxTabPayload(),
+    );
+    final all = [local, missing, remote, empty];
+    bool exists(String path) => path != '/tmp/gone.vcd';
+
+    test('keeps local files that exist and remote tabs the build can '
+        'reconnect; lists the missing paths', () {
+      final r = selectSurvivingTabs(
+        all,
+        restoreEnabled: true,
+        remoteAvailable: true,
+        fileExists: exists,
+      );
+      expect(r.surviving, [local, remote]);
+      expect(r.dropped, ['/tmp/gone.vcd']);
+    });
+
+    test('closes remote tabs in a build without a remote backend, and '
+        'does not report them as missing files', () {
+      final r = selectSurvivingTabs(
+        all,
+        restoreEnabled: true,
+        remoteAvailable: false,
+        fileExists: exists,
+      );
+      expect(r.surviving, [local]);
+      expect(r.dropped, ['/tmp/gone.vcd']);
+    });
+
+    test('a remote tab never asks whether a local file exists', () {
+      final asked = <String>[];
+      selectSurvivingTabs(
+        [remote],
+        restoreEnabled: true,
+        remoteAvailable: true,
+        fileExists: (path) {
+          asked.add(path);
+          return true;
+        },
+      );
+      expect(asked, isEmpty);
+    });
+
+    test('nothing survives with restore off', () {
+      final r = selectSurvivingTabs(
+        all,
+        restoreEnabled: false,
+        remoteAvailable: true,
+        fileExists: exists,
+      );
+      expect(r.surviving, isEmpty);
+      expect(r.dropped, isEmpty);
+    });
+  });
 
   group('planWorkspaceRestore — desktop/tablet', () {
     test('restores every surviving tab on desktop with three tabs', () {

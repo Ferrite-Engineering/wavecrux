@@ -1,6 +1,7 @@
 // Copyright 2026 Ferrite Engineering LLC
 // SPDX-License-Identifier: Apache-2.0
 
+import 'package:crux_ide_layout/crux_ide_layout.dart' show CruxIconButton;
 import 'package:crux_material/crux_material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wavecrux/domain/enums/device_class.dart';
@@ -193,7 +194,7 @@ void main() {
 
     final closeButton = find.ancestor(
       of: find.byIcon(Icons.close),
-      matching: find.byType(IconButton),
+      matching: find.byType(CruxIconButton),
     );
     final size = tester.getSize(closeButton);
     expect(size.width, greaterThanOrEqualTo(44));

@@ -83,6 +83,7 @@ extern void wellen_var_name(void);
 extern void wellen_var_type(void);
 extern void wellen_var_direction(void);
 extern void wellen_var_length(void);
+extern void wellen_var_index(void);
 extern void wellen_var_signal_ref(void);
 extern void wellen_load_signal(void);
 extern void wellen_load_signals(void);
@@ -90,10 +91,18 @@ extern void wellen_load_call_count(void);
 extern void wellen_unload_signal(void);
 extern void wellen_value_at(void);
 extern void wellen_signal_changes(void);
-extern void wellen_signal_changes_size(void);
+extern void wellen_signal_changes_shape(void);
 extern void wellen_signal_changes_compact(void);
 extern void wellen_next_transition(void);
 extern void wellen_prev_transition(void);
+extern void wellen_open_stream(void);
+extern void wellen_is_stream(void);
+extern void wellen_stream_time_range(void);
+extern void wellen_stream_read(void);
+extern void wellen_stream_result_info(void);
+extern void wellen_stream_result_copy(void);
+extern void wellen_stream_results_clear(void);
+extern void wellen_stream_read_stats(void);
 extern void lxt2fst_abi_version(void);
 extern void lxt2fst_detect_format(void);
 extern void lxt2fst_convert(void);
@@ -129,6 +138,7 @@ static const void* const volatile _wellen_ffi_keepalive[] = {
     (const void*)&wellen_var_type,
     (const void*)&wellen_var_direction,
     (const void*)&wellen_var_length,
+    (const void*)&wellen_var_index,
     (const void*)&wellen_var_signal_ref,
     (const void*)&wellen_load_signal,
     (const void*)&wellen_load_signals,
@@ -136,10 +146,18 @@ static const void* const volatile _wellen_ffi_keepalive[] = {
     (const void*)&wellen_unload_signal,
     (const void*)&wellen_value_at,
     (const void*)&wellen_signal_changes,
-    (const void*)&wellen_signal_changes_size,
+    (const void*)&wellen_signal_changes_shape,
     (const void*)&wellen_signal_changes_compact,
     (const void*)&wellen_next_transition,
     (const void*)&wellen_prev_transition,
+    (const void*)&wellen_open_stream,
+    (const void*)&wellen_is_stream,
+    (const void*)&wellen_stream_time_range,
+    (const void*)&wellen_stream_read,
+    (const void*)&wellen_stream_result_info,
+    (const void*)&wellen_stream_result_copy,
+    (const void*)&wellen_stream_results_clear,
+    (const void*)&wellen_stream_read_stats,
     (const void*)&lxt2fst_abi_version,
     (const void*)&lxt2fst_detect_format,
     (const void*)&lxt2fst_convert,

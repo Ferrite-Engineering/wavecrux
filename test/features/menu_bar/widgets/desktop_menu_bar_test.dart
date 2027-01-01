@@ -7,6 +7,7 @@ import 'package:crux_window_chrome/src/widgets/window_caption_buttons.dart';
 import 'package:crux_window_chrome/src/widgets/window_title_bar.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:wavecrux/core/providers/remote_waveform_handler_provider.dart';
 import 'package:wavecrux/core/providers/tier_gated_actions_available_provider.dart';
 import 'package:wavecrux/core/shortcuts/action_category.dart';
 import 'package:wavecrux/core/shortcuts/action_context.dart';
@@ -50,6 +51,8 @@ Widget _wrap({
       // hide every PRO/ENT action and the surface-parity assertions below
       // would compare against a truncated table. Pin the desktop answer.
       tierGatedActionsAvailableProvider.overrideWithValue(true),
+      // The same for Open Remote Waveform, offered on a desktop host only.
+      remoteWaveformAvailableProvider.overrideWithValue(true),
     ],
     child: MaterialApp(
       // The widget reads Theme.of(context).platform to decide whether to

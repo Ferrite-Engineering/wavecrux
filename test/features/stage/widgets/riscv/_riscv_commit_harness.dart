@@ -5,6 +5,7 @@ import 'dart:io';
 
 import 'package:crux_material/crux_material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wavecrux/domain/interfaces/waveform_data_source.dart';
 import 'package:wavecrux/domain/models/stage_instance.dart';
@@ -76,13 +77,17 @@ Future<ProviderContainer> pumpRiscvCommit(
   Locale locale = const Locale('en'),
   int? cursorTime,
   Size surface = const Size(720, 640),
+  List<Override> overrides = const [],
 }) async {
   await tester.binding.setSurfaceSize(surface);
   addTearDown(() => tester.binding.setSurfaceSize(null));
 
   await tester.pumpWidget(
     ProviderScope(
+      // A new scope for each set of overrides.
+      key: UniqueKey(),
       overrides: [
+        ...overrides,
         waveformSourceProvider.overrideWith(
           () => _FixtureSourceNotifier(fixture),
         ),

@@ -41,7 +41,13 @@ that the FFI bridge exposes has an equivalent here, with these conventions:
   null when the underlying field is absent.
 - Hierarchy traversal returns `Vec<u32>` which `wasm-bindgen` materializes as
   `Uint32Array` on the JS side.
-- `signalChanges()` returns `{ times: Float64Array, values: string[] }`.
+- `loadSignals(Uint32Array)` is `wellen_load_signals`: one pass over an FST
+  for the whole set. Unlike the FFI it does not fail the call on a bad ref; it
+  loads the rest and returns the refs that name no signal.
+- `signalChangesCompact(ref, end)` is `wellen_signal_changes_shape` and
+  `_compact` in one: `{ times: Float64Array, offsets: Uint32Array | null,
+  width: number, values: Uint8Array }`, with `offsets` only when the values'
+  widths differ (`width` is then -1), or `null` when the signal is not loaded.
 - `timescale()` returns `{ factor: number, unitExp: number }` or `null`.
 - `nextTransition()` / `prevTransition()` return `{ time, value }` or `null`.
 

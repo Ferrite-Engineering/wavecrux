@@ -1,13 +1,12 @@
 // Copyright 2026 Ferrite Engineering LLC
 // SPDX-License-Identifier: Apache-2.0
 
+import 'package:crux_ide_layout/crux_ide_layout_testing.dart';
 import 'package:crux_license/crux_license.dart';
 import 'package:crux_material/crux_material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wavecrux/features/beta_expiry/widgets/beta_expiry_strings.dart';
 import 'package:wavecrux/l10n/generated/l10n.dart';
-
-import '../../../helpers/crux_control_finders.dart';
 
 // The expired-beta modal is crux_license's CruxBetaExpiredOverlay (its own
 // tests cover the barrier, focus trap and actions). What WaveCrux owns is the

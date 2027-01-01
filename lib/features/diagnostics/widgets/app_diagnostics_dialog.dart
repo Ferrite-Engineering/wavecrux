@@ -492,6 +492,9 @@ class _PerTabTable extends StatelessWidget {
         ),
       );
     }
+    final theme = Theme.of(context);
+    // The suite's table header look. One row per open tab, so the table takes
+    // the look without the shared resizable model.
     return Card(
       margin: EdgeInsets.zero,
       child: Padding(
@@ -500,6 +503,13 @@ class _PerTabTable extends StatelessWidget {
           key: const Key('appDiagnosticsPerTabTable'),
           columnSpacing: 24,
           headingRowHeight: 36,
+          headingRowColor: WidgetStatePropertyAll(
+            theme.colorScheme.surfaceContainerHighest,
+          ),
+          headingTextStyle: theme.textTheme.labelMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+            fontWeight: FontWeight.w600,
+          ),
           dataRowMinHeight: 36,
           dataRowMaxHeight: 44,
           columns: [

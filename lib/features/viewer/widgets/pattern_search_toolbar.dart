@@ -37,6 +37,8 @@ class PatternSearchToolbar extends ConsumerWidget {
       label = '…';
     } else if (searchState.noWaveform) {
       label = l10n.patternSearchNoWaveform;
+    } else if (searchState.matchLimit case final limit?) {
+      label = l10n.patternSearchTooManyMatches(limit);
     } else if (searchState.error != null) {
       label = searchState.error!;
     } else if (searchState.hasMatches) {

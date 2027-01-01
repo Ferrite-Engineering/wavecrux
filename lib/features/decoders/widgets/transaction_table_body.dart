@@ -49,6 +49,7 @@ TransactionRowPaint transactionRowPaint(
     );
   }
   final Color? base;
+  // crux-hc: guarded, the highContrast branch above returns first.
   if (selected) {
     base = scheme.primaryContainer.withValues(alpha: 0.45);
   } else if (error) {

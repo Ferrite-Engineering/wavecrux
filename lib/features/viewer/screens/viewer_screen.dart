@@ -33,6 +33,7 @@ import 'package:wavecrux/core/providers/collaboration_command_handler_provider.d
 import 'package:wavecrux/core/providers/debug_advisor_panel_opener_provider.dart';
 import 'package:wavecrux/core/providers/paid_tier_actions_installed_provider.dart';
 import 'package:wavecrux/core/providers/pcap_to_vcd_dialog_opener_provider.dart';
+import 'package:wavecrux/core/providers/remote_waveform_handler_provider.dart';
 import 'package:wavecrux/core/providers/sva_panel_toggler_provider.dart';
 import 'package:wavecrux/core/providers/sva_results_loader_provider.dart';
 import 'package:wavecrux/core/providers/system_dialog_provider.dart';
@@ -1005,29 +1006,8 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
 
         final content = Column(
           children: [
-            // In-flow banner above the waveform area announcing
-            // a fresh LXT/LXT2 → FST conversion. The widget itself short-
-            // circuits to SizedBox.shrink when the suppress flag is on or
-            // no fresh-conversion event is pending, so it costs nothing on
-            // native-format opens.
-            const LegacyFormatBanner(),
-            // Saved decoder / Stage bindings the last session restore or
-            // reload of this tab could not find in the waveform. Same
-            // self-shrinking contract: nothing is drawn unless one was missing.
-            const UnresolvedBindingsBanner(),
-            // The one unsolicited capability notice a
-            // session is allowed, raised on a MEASURED slow parse. Same
-            // in-flow, self-shrinking contract as the banner above it — it
-            // renders nothing outside an editor host, nothing on the first
-            // file of an installation, and nothing at all after the session's
-            // single nudge has been spent. It also carries the parse-completed
-            // listener; see `editor_host_boundary.dart`.
-            const CapabilityNudgeBanner(),
-            // What to do with the notes a collaborative session just
-            // left behind. Same in-flow, self-shrinking contract as the two
-            // above — nothing is drawn outside the seconds after a session
-            // ends, and nothing ever in a build with no collaboration service.
-            const AnnotationAdoptionPrompt(),
+            // The in-flow, self-shrinking banners above the waveform area.
+            ..._tabInFlowBanners(paneRef, tab),
             Expanded(
               // A window narrower/shorter than the panes need no longer
               // needs a floor + clip here: `CruxIdeLayout` clamps its own

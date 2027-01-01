@@ -40,6 +40,17 @@ CompactChanges _build(List<int> times, List<String> values) {
   return CompactChanges(times: times, valueOffsets: offsets, valueBuf: buf);
 }
 
+/// The same changes, all one byte wide, as a fixed-width store.
+CompactChanges _buildFixed(List<int> times, List<String> values) {
+  final width = values.first.length;
+  assert(values.every((v) => v.length == width), 'one width');
+  return CompactChanges.fixedWidth(
+    times: times,
+    valueWidth: width,
+    valueBuf: Uint8List.fromList([for (final v in values) ...v.codeUnits]),
+  );
+}
+
 void main() {
   // The same logical change-list, expressed with two different `times`
   // backings: a Uint64List (native FFI representation) and a plain List<int>
@@ -52,10 +63,25 @@ void main() {
     'List<int> (web)': List<int>.from(rawTimes),
   };
 
-  for (final entry in backings.entries) {
-    group('CompactChanges with ${entry.key}', () {
+  final forms = {'offsets': _build, 'fixed width': _buildFixed};
+
+  for (final (form, entry) in [
+    for (final form in forms.entries)
+      for (final backing in backings.entries) (form, backing),
+  ]) {
+    group('CompactChanges with ${entry.key}, ${form.key}', () {
       late CompactChanges c;
-      setUp(() => c = _build(entry.value, rawValues));
+      setUp(() => c = form.value(entry.value, rawValues));
+
+      test('sameValue / valueContainsX', () {
+        expect(c.sameValue(1, 3), isTrue);
+        expect(c.sameValue(1, 2), isFalse);
+        expect(c.valueContainsX(0), isFalse);
+      });
+
+      test('an index past the end throws', () {
+        expect(() => c.valueAt(6), throwsRangeError);
+      });
 
       test('length / isEmpty / timeAt', () {
         expect(c.length, 6);
@@ -118,8 +144,53 @@ void main() {
       [0, 1, 2, 3, 4, 5],
       ['0', 'x', 'b10', 'b1X0', '', 'z'],
     );
-    expect(buildXChangeIndex(c.valueOffsets, c.valueBuf), [1, 3]);
+    expect(buildXChangeIndex(c.valueOffsets!, c.valueBuf), [1, 3]);
     expect(buildXChangeIndex(Uint32List(1), Uint8List(0)), isEmpty);
+  });
+
+  group('fixed width', () {
+    // Four-bit changes: 0000, 1x10, 0000, 0X00, zzzz.
+    const values = ['0000', '1x10', '0000', '0X00', 'zzzz'];
+    final c = _buildFixed([0, 1, 2, 3, 4], values);
+
+    test('each change is its own slice of the buffer', () {
+      expect(c.valueOffsets, isNull);
+      expect([for (var i = 0; i < c.length; i++) c.valueAt(i)], values);
+      expect(c.sliceToList(1, 4).map((s) => s.value), values.sublist(1, 4));
+      expect(c.sameValue(0, 2), isTrue);
+      expect(c.sameValue(0, 1), isFalse);
+      expect(
+        [for (var i = 0; i < c.length; i++) c.valueContainsX(i)],
+        [false, true, false, true, false],
+      );
+    });
+
+    test('the x index names a change once, however many x bits', () {
+      expect(buildFixedWidthXChangeIndex(c.valueWidth, c.valueBuf), [1, 3]);
+      final wide = _buildFixed([0, 1], ['xxxx', '000x']);
+      expect(buildFixedWidthXChangeIndex(4, wide.valueBuf), [0, 1]);
+      expect(buildFixedWidthXChangeIndex(0, Uint8List(0)), isEmpty);
+    });
+
+    test('a list of one width is built without offsets', () {
+      final built = buildCompactFromList(const [
+        SignalChange(time: 0, value: '0x'),
+        SignalChange(time: 5, value: '10'),
+      ]);
+      expect(built.valueOffsets, isNull);
+      expect(built.valueWidth, 2);
+      expect(built.valueAt(1), '10');
+      expect(built.xChangeIndex, [0]);
+    });
+
+    test('a list of differing widths keeps offsets', () {
+      final built = buildCompactFromList(const [
+        SignalChange(time: 0, value: '1.5'),
+        SignalChange(time: 5, value: '10.25'),
+      ]);
+      expect(built.valueOffsets, [0, 3, 8]);
+      expect(built.valueAt(1), '10.25');
+    });
   });
 
   test('buildCompactFromList carries the x index, as a load does', () {

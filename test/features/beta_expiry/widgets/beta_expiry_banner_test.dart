@@ -163,8 +163,7 @@ void main() {
     await tester.pumpWidget(_wrap(days: 3, onDownload: () => downloads++));
     await tester.pumpAndSettle();
 
-    // The banner's only TextButton is the inline "Download" action.
-    await tester.tap(find.byType(TextButton));
+    await tester.tap(find.byKey(CruxBetaExpiryBanner.downloadButtonKey));
     expect(downloads, 1);
   });
 
@@ -183,7 +182,9 @@ void main() {
     await tester.pumpWidget(_wrap(days: 3));
     await tester.pumpAndSettle();
 
-    final size = tester.getSize(find.byType(IconButton));
+    final size = tester.getSize(
+      find.byKey(CruxBetaExpiryBanner.dismissButtonKey),
+    );
     expect(size.width, greaterThanOrEqualTo(44));
     expect(size.height, greaterThanOrEqualTo(44));
   });

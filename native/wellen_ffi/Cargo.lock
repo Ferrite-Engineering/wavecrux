@@ -527,6 +527,7 @@ dependencies = [
 name = "wellen_ffi"
 version = "0.1.0"
 dependencies = [
+ "fst-reader",
  "fst-writer",
  "lxt2fst",
  "wellen",

@@ -129,9 +129,8 @@ class _AiSettingsSectionState extends ConsumerState<AiSettingsSection> {
 
     return [
       const Divider(height: 1),
-      // Stays a Material ListTile: the settings screen is also the phone
-      // settings and CruxListRow has no touch-target size
-      ListTile(
+      CruxListRow(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
         title: Text(l10n.settingsAiProviderLabel),
         trailing: CruxPopUpButton<AiProvider>(
           key: const Key('settingsAiProviderDropdown'),

@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "body of wavecrux unknowns --json and of the unknowns tool",
-  "description": "Every signal with an x or z in any bit at time, or with nothing recorded by then (value \"x\", since null), grouped by scope. Scopes are in hierarchy order, signals by path within a scope; total counts every match before the limit, among the signals read (one call reads at most 50,000; past that the walk stops, truncated is true and an unknowns.scan_budget warning says so); a signal with several names is listed once.",
+  "description": "Every signal with an x or z in any bit at time, or with nothing recorded by then (value \"x\", since null), grouped by scope. Scopes are in hierarchy order, signals by path within a scope; total counts every match before the limit, among the signals read (one call reads at most 50,000; past that the walk stops, truncated is true and an unknowns.scan_budget warning says so); a signal with several names (an alias, such as a port and the net wired to it) is listed under each name, in its own scope, with the same value and since, and total counts names; the 50,000 budget counts signals read, so a second name of a signal already read does not count against it.",
   "type": "object",
   "additionalProperties": false,
   "required": ["time", "total", "truncated", "scopes"],

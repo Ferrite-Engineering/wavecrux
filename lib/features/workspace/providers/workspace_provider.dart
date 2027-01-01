@@ -9,6 +9,7 @@ import 'package:crux_workspace/crux_workspace.dart' as crux;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:riverpod_annotation/riverpod_annotation.dart';
+import 'package:wavecrux/domain/models/remote_waveform_location.dart';
 import 'package:wavecrux/domain/models/wavecrux_tab_payload.dart';
 import 'package:wavecrux/domain/models/workspace.dart';
 import 'package:wavecrux/services/workspace/wavecrux_workspace_codec.dart';
@@ -366,6 +367,22 @@ class WaveCruxWorkspaceNotifier
     return id;
   }
 
+  /// Opens a tab for the remote waveform at [location] and activates it. The
+  /// tab carries no local file path; the remote backend binds its data
+  /// source. [paneId] defaults to the active pane. Returns the new tab's id.
+  Future<crux.TabId> openRemote(
+    RemoteWaveformLocation location, {
+    crux.PaneId? paneId,
+  }) async {
+    final id = await openTab(
+      displayName: p.posix.basename(location.path),
+      payload: WaveCruxTabPayload(remote: location),
+      paneId: paneId,
+    );
+    _emitTabOpened();
+    return id;
+  }
+
   /// Opens a session from [sessionFilePath] in a new tab and activates it.
   /// Returns the new tab's id.
   Future<crux.TabId> openSession(
@@ -409,7 +426,8 @@ class WaveCruxWorkspaceNotifier
 
   /// Updates display metadata for the tab with [id] after a file or session
   /// loads. Only non-null arguments are applied; unset payload fields are
-  /// preserved.
+  /// preserved, except that binding a local [filePath] drops a remote
+  /// location: the tab now shows a local file.
   Future<void> updateTab(
     crux.TabId id, {
     String? displayName,
@@ -423,14 +441,20 @@ class WaveCruxWorkspaceNotifier
     if (filePath != null ||
         sessionFilePath != null ||
         sessionExportPath != null) {
-      await updateTabPayload(
-        id,
-        (payload) => payload.copyWith(
+      await updateTabPayload(id, (payload) {
+        final next = payload.copyWith(
           filePath: filePath,
           sessionFilePath: sessionFilePath,
           sessionExportPath: sessionExportPath,
-        ),
-      );
+        );
+        if (filePath == null || next.remote == null) return next;
+        return WaveCruxTabPayload(
+          filePath: next.filePath,
+          sessionFilePath: next.sessionFilePath,
+          sessionExportPath: next.sessionExportPath,
+          isDetached: next.isDetached,
+        );
+      });
     }
   }
 
@@ -445,6 +469,7 @@ class WaveCruxWorkspaceNotifier
           sessionFilePath: payload.sessionFilePath,
           sessionExportPath: payload.sessionExportPath,
           isDetached: detached,
+          remote: payload.remote,
         ),
       );
 

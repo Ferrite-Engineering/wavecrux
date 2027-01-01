@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:wavecrux/core/providers/ai_model_client_provider.dart';
 import 'package:wavecrux/core/providers/collaboration_available_provider.dart';
 import 'package:wavecrux/core/providers/collaboration_service_provider.dart';
+import 'package:wavecrux/core/providers/remote_waveform_handler_provider.dart';
 import 'package:wavecrux/core/providers/tier_gated_actions_available_provider.dart';
 import 'package:wavecrux/core/shortcuts/action_context.dart';
 import 'package:wavecrux/domain/models/workspace.dart';
@@ -124,6 +125,7 @@ final actionContextProvider = Provider<ActionContext>((ref) {
     // Join Session is free, so no tier badge hides it where it cannot work:
     // it needs a real collaboration service on a desktop host.
     collaborationAvailable: ref.watch(collaborationAvailableProvider),
+    remoteWaveformAvailable: ref.watch(remoteWaveformAvailableProvider),
   );
 });
 

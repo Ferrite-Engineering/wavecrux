@@ -234,11 +234,14 @@ class _PresetSelector extends StatelessWidget {
     // `active == null` ("Custom") has no item; it is surfaced via the
     // placeholder, so the user can never *select* Custom, only land on it by
     // hand-editing.
-    // Stays a Material ListTile: the settings screen is also the phone
-    // settings and CruxListRow has no touch-target size
-    return ListTile(
+    return CruxListRow(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       title: Text(l10n.settingsShortcutsPresetLabel),
-      subtitle: Text(l10n.settingsShortcutsPresetDescription),
+      subtitle: Text(
+        l10n.settingsShortcutsPresetDescription,
+        softWrap: true,
+        maxLines: 3,
+      ),
       trailing: CruxPopUpButton<KeymapPreset>(
         value: active,
         placeholder: l10n.settingsShortcutsPresetCustom,

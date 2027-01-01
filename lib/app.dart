@@ -45,6 +45,7 @@ import 'package:wavecrux/core/mobile_metrics.dart';
 import 'package:wavecrux/core/platform/linux_desktop_identity.dart';
 import 'package:wavecrux/core/platform_utils.dart';
 import 'package:wavecrux/core/policy/wavecrux_policy_keys.dart';
+import 'package:wavecrux/core/providers/remote_waveform_handler_provider.dart';
 import 'package:wavecrux/core/router.dart';
 import 'package:wavecrux/core/shortcuts/shortcut_action.dart';
 import 'package:wavecrux/core/shortcuts/shortcut_manager_widget.dart';
@@ -73,6 +74,7 @@ import 'package:wavecrux/features/settings/open_license_settings.dart';
 import 'package:wavecrux/features/settings/providers/orientation_lock_provider.dart';
 import 'package:wavecrux/features/settings/providers/settings_providers.dart';
 import 'package:wavecrux/features/stage/bundle/custom_widget_bundle_provider.dart';
+import 'package:wavecrux/features/stage/providers/riscv_commit_column_layout_provider.dart';
 import 'package:wavecrux/features/stage/providers/stage_startup_render_gate_provider.dart';
 import 'package:wavecrux/features/stage/widgets/primitives/builtin_stage_widgets.dart';
 import 'package:wavecrux/features/stage/widgets/stage_widget_renderer_registry.dart';
@@ -80,9 +82,9 @@ import 'package:wavecrux/features/tabs/providers/tab_providers.dart';
 import 'package:wavecrux/features/telemetry/wavecrux_telemetry_overrides.dart';
 import 'package:wavecrux/features/update/providers/observed_server_time_provider.dart';
 import 'package:wavecrux/features/update/wavecrux_update_overrides.dart';
+import 'package:wavecrux/features/viewer/providers/activity_column_layout_provider.dart';
 import 'package:wavecrux/features/viewer/providers/session_providers.dart';
 import 'package:wavecrux/features/viewer/providers/unloaded_tab_load.dart';
-import 'package:wavecrux/features/viewer/providers/waveform_source_provider.dart';
 import 'package:wavecrux/features/workspace/commands/open_workspace_command.dart';
 import 'package:wavecrux/features/workspace/providers/other_tabs_from_last_session_provider.dart';
 import 'package:wavecrux/features/workspace/providers/recent_lists.dart';
@@ -591,8 +593,14 @@ Future<bool> bootstrap({
   // watch. Off the web the conditional export resolves to the stub, which
   // answers `none` without touching anything.
   final editorHostKind = HostBridgeChannel.detectHostKind();
+  // The activity report's and the commit log's column widths, so each draws
+  // its first frame at the saved widths.
+  final activityWidths = await activityColumnLayout.load();
+  final riscvCommitWidths = await riscvCommitColumnLayout.load();
   final rootContainer = ProviderContainer(
     overrides: [
+      activityColumnLayout.launchOverride(activityWidths),
+      riscvCommitColumnLayout.launchOverride(riscvCommitWidths),
       if (initialFiles.isNotEmpty)
         initialFilePathProvider.overrideWithValue(initialFiles.first),
       if (initialFiles.length > 1)
@@ -1209,22 +1217,19 @@ class _WaveCruxAppState extends ConsumerState<WaveCruxApp>
     // When tab restore is disabled the saved tabs were only hydrated to avoid
     // an empty-canvas flash; nothing survives, so the reconcile below closes
     // every chip. When enabled, the survivors are the persisted tabs whose
-    // file still exists. A tab the user is re-opening on the CLI this launch is
-    // KEPT here (with its persisted per-tab session) — the CLI open focuses it
-    // rather than opening a duplicate.
-    final surviving = <WorkspaceTab>[];
-    final dropped = <String>[];
-    if (settings.restoreTabsOnLaunch) {
-      for (final t in workspace.tabs) {
-        final path = t.filePath;
-        if (path == null) continue;
-        if (File(path).existsSync()) {
-          surviving.add(t);
-        } else {
-          dropped.add(path);
-        }
-      }
-    }
+    // file still exists, plus remote tabs when this build's remote backend can
+    // reconnect them (as placeholders: nothing connects at startup). A tab the
+    // user is re-opening on the CLI this launch is KEPT here (with its
+    // persisted per-tab session) — the CLI open focuses it rather than opening
+    // a duplicate.
+    final (:surviving, :dropped) = selectSurvivingTabs(
+      workspace.tabs,
+      restoreEnabled: settings.restoreTabsOnLaunch,
+      remoteAvailable:
+          ref.read(remoteWaveformHandlerProvider) != null &&
+          ref.read(remoteWaveformAvailableProvider),
+      fileExists: (path) => File(path).existsSync(),
+    );
 
     // Phone single-tab fallback (ARCHITECTURE.md §3.1.4).
     //
@@ -1313,8 +1318,10 @@ class _WaveCruxAppState extends ConsumerState<WaveCruxApp>
       // Installed AFTER the synchronous create + focus block above so the
       // transient per-tab activations emitted while creating the tabs don't
       // trigger eager loads.
+      // A remote tab has no local path and is not here: it stays a
+      // placeholder until the user reconnects it.
       final restoredPaths = <TabId, String>{
-        for (final t in plan.tabsToOpen) t.id: t.filePath!,
+        for (final t in plan.tabsToOpen) t.id: ?t.filePath,
       };
       final activeTabPerPane = <TabId>{resolvedActive};
       for (final pane in workspace.panes) {
@@ -1525,18 +1532,18 @@ class _WaveCruxAppState extends ConsumerState<WaveCruxApp>
     }
     if (path == null) return;
     final container = ref.read(tabContainerManagerProvider).containerFor(tabId);
-    final source = container.read(waveformSourceProvider);
-    // Already loaded or loading — nothing to defer-load (covers tabs opened
-    // through the normal open flow, which loads itself).
-    if (source.isLoading || source.value != null) return;
+    // Already loaded or loading: nothing to defer-load (covers tabs opened
+    // through the normal open flow, which loads itself). Otherwise its sidecar
+    // when it has one, else a new session offered the organization's session
+    // template. The decision is startDeferredTabLoad's, shared with the tests
+    // that prove a link or a cross-probe loads such a tab once.
+    final load = startDeferredTabLoad(container, path);
+    if (load == null) return;
     _deferredInFlight.add(tabId);
-    final filePath = path;
     unawaited(
       () async {
         try {
-          // Its sidecar when it has one, otherwise a new session offered the
-          // organization's session template.
-          await loadUnloadedTab(container, filePath);
+          await load;
         } on Object {
           // Non-fatal — the tab survives in the list as an unloaded entry so
           // the user can see the failure (empty canvas) rather than losing the

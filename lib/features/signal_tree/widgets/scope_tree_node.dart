@@ -82,6 +82,9 @@ class ScopeTreeNode extends ConsumerWidget {
     final theme = Theme.of(context);
     final expandedPaths = ref.watch(expandedScopesProvider);
     final isExpanded = expandedPaths.contains(scope.path);
+    final isSelected = ref.watch(
+      revealedScopeProvider.select((r) => r?.path == scope.path),
+    );
 
     final hasContent = ScopeTreeNode.hasContent(scope);
     final deviceClass = ref.watch(deviceClassProvider);
@@ -98,6 +101,7 @@ class ScopeTreeNode extends ConsumerWidget {
           ? l10n.signalTreeSignalCount(scope.totalVariableCount)
           : null,
       expanded: hasContent ? isExpanded : null,
+      selected: isSelected,
       focusable: onFocusRequested != null ? true : null,
       focused: onFocusRequested != null ? keyboardFocused : null,
       onFocus: theme.platform == TargetPlatform.iOS ? null : onFocusRequested,
@@ -107,6 +111,7 @@ class ScopeTreeNode extends ConsumerWidget {
         l10n: l10n,
         theme: theme,
         isExpanded: isExpanded,
+        isSelected: isSelected,
         hasContent: hasContent,
         enableLongPress: enableLongPress,
       ),
@@ -119,6 +124,7 @@ class ScopeTreeNode extends ConsumerWidget {
     required L10N l10n,
     required ThemeData theme,
     required bool isExpanded,
+    required bool isSelected,
     required bool hasContent,
     required bool enableLongPress,
   }) {
@@ -146,6 +152,7 @@ class ScopeTreeNode extends ConsumerWidget {
       // is an expensive frame.
       onTap: () {
         onTapped?.call();
+        ref.read(revealedScopeProvider.notifier).clear();
         toggle(ref, scope);
       },
       onSecondaryTapDown: (details) =>
@@ -158,7 +165,10 @@ class ScopeTreeNode extends ConsumerWidget {
       child: ExcludeSemantics(
         child: Container(
           height: _kRowHeight,
-          color: Colors.transparent,
+          // Same background as a selected signal row.
+          color: isSelected
+              ? theme.colorScheme.primary.withValues(alpha: 0.18)
+              : Colors.transparent,
           foregroundDecoration: keyboardFocused
               ? BoxDecoration(
                   border: Border.all(
@@ -460,6 +470,7 @@ IconData _iconForScopeType(ScopeType scopeType) {
     ScopeType.svInterface ||
     ScopeType.svPackage ||
     ScopeType.svProgram => Icons.code,
+    ScopeType.svArray || ScopeType.vhdlArray => Icons.data_array,
     _ => Icons.folder,
   };
 }

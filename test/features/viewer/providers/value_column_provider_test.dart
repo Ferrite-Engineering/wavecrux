@@ -1,6 +1,8 @@
 // Copyright 2026 Ferrite Engineering LLC
 // SPDX-License-Identifier: Apache-2.0
 
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -18,10 +20,14 @@ import 'package:wavecrux/features/viewer/providers/translate_filter_provider.dar
 import 'package:wavecrux/features/viewer/providers/value_column_provider.dart';
 import 'package:wavecrux/features/viewer/providers/waveform_source_provider.dart';
 import 'package:wavecrux/services/translate/translate_filter_service.dart';
+import 'package:wavecrux/services/waveform/display_changes.dart';
 
 // ── fakes & mocks ─────────────────────────────────────────────────────────────
 
 class _MockSource extends Mock implements WaveformDataSource {}
+
+class _MockDisplaySource extends Mock
+    implements WaveformDataSource, DisplayWindowSource {}
 
 class _FakeSourceNotifier extends WaveformSourceNotifier {
   _FakeSourceNotifier(this._source);
@@ -632,6 +638,72 @@ void main() {
         ),
         isNull,
       );
+    });
+
+    test('a display source shows an ellipsis while the value is on its way, '
+        'then the value', () async {
+      final source = _MockDisplaySource();
+      final updates = StreamController<void>.broadcast();
+      addTearDown(updates.close);
+      var arrived = false;
+      when(() => source.startTime).thenReturn(0);
+      when(() => source.endTime).thenReturn(1000);
+      when(() => source.rootScopes).thenReturn([
+        _scope([_v1('a', 'ref_a')]),
+      ]);
+      when(() => source.isSignalLoaded('ref_a')).thenReturn(false);
+      when(() => source.displayUpdates).thenAnswer((_) => updates.stream);
+      when(() => source.displayValueAt('ref_a', 0)).thenAnswer(
+        (_) => arrived ? const DisplayValue('1') : const DisplayValue.pending(),
+      );
+
+      final c = _container(source: source);
+      final provider = signalValueAtCursorProvider(
+        'ref_a',
+        DisplayFormat.binary,
+        null,
+      );
+      c.listen(provider, (_, _) {});
+      expect(c.read(provider), kPendingSignalValue);
+      expect(kPendingSignalValue.formatted, '\u2026');
+
+      arrived = true;
+      updates.add(null);
+      await pumpEventQueue();
+      expect(c.read(provider)?.rawValue, '1');
+    });
+
+    test('a display value whose question failed shows no value, never an '
+        'ellipsis that waits forever', () async {
+      final source = _MockDisplaySource();
+      final updates = StreamController<void>.broadcast();
+      addTearDown(updates.close);
+      var failed = false;
+      when(() => source.startTime).thenReturn(0);
+      when(() => source.endTime).thenReturn(1000);
+      when(() => source.rootScopes).thenReturn([
+        _scope([_v1('a', 'ref_a')]),
+      ]);
+      when(() => source.isSignalLoaded('ref_a')).thenReturn(false);
+      when(() => source.displayUpdates).thenAnswer((_) => updates.stream);
+      // The remote source's answer after a failed values_at: no value.
+      when(() => source.displayValueAt('ref_a', 0)).thenAnswer(
+        (_) => failed ? const DisplayValue(null) : const DisplayValue.pending(),
+      );
+
+      final c = _container(source: source);
+      final provider = signalValueAtCursorProvider(
+        'ref_a',
+        DisplayFormat.binary,
+        null,
+      );
+      c.listen(provider, (_, _) {});
+      expect(c.read(provider), kPendingSignalValue);
+
+      failed = true;
+      updates.add(null);
+      await pumpEventQueue();
+      expect(c.read(provider), isNull);
     });
 
     test('returns formatted SignalValue at cursor time when loaded', () {

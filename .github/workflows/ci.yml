@@ -79,7 +79,7 @@ jobs:
 
       - name: Install Flutter (pinned)
         id: flutter
-        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           channel: stable
           # Flutter is PINNED, not tracked. `channel: stable` alone re-resolves on
@@ -134,6 +134,13 @@ jobs:
       # classify everything as UNKNOWN.
       - name: NOTICES lists every resolved package
         run: python3 crux-shared/tool/notices-inventory.py --check .
+
+      # window_manager's native core (cnativeapi) is compiled from source by a
+      # build hook whenever `flutter test`, `dart run`, `dart test` or `dart
+      # build` runs; on Linux it reads GTK, X11 and Xi through pkg-config.
+      - name: Native window library build dependencies (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -y && sudo apt-get install -y libgtk-3-dev libx11-dev libxi-dev
 
       - name: Riverpod codegen
         run: dart run build_runner build --delete-conflicting-outputs
@@ -254,7 +261,7 @@ jobs:
 
       - name: Install Flutter (pinned)
         id: flutter
-        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           channel: stable
           flutter-version: '3.50.4'
@@ -288,6 +295,13 @@ jobs:
 
       - name: Install dependencies
         run: flutter pub get
+
+      # window_manager's native core (cnativeapi) is compiled from source by a
+      # build hook whenever `flutter test`, `dart run`, `dart test` or `dart
+      # build` runs; on Linux it reads GTK, X11 and Xi through pkg-config.
+      - name: Native window library build dependencies (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -y && sudo apt-get install -y libgtk-3-dev libx11-dev libxi-dev
 
       - name: Riverpod codegen
         run: dart run build_runner build --delete-conflicting-outputs
@@ -436,7 +450,7 @@ jobs:
 
       - name: Install Flutter (pinned)
         id: flutter
-        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           channel: stable
           flutter-version: '3.50.4'
@@ -457,6 +471,13 @@ jobs:
 
       - name: Install dependencies
         run: flutter pub get
+
+      # window_manager's native core (cnativeapi) is compiled from source by a
+      # build hook whenever `flutter test`, `dart run`, `dart test` or `dart
+      # build` runs; on Linux it reads GTK, X11 and Xi through pkg-config.
+      - name: Native window library build dependencies (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -y && sudo apt-get install -y libgtk-3-dev libx11-dev libxi-dev
 
       - name: Riverpod codegen
         run: dart run build_runner build --delete-conflicting-outputs
@@ -481,6 +502,50 @@ jobs:
         run: flutter test test/headless/cli_binary_live_test.dart --reporter github --file-reporter json:build/cli-binary-results.json
         env:
           CRUX_MCP_SERVER_BIN: ${{ github.workspace }}/build/cli/bundle/bin/wavecrux
+
+      # The remote backend over the binary's `serve --stdio`: a scripted
+      # session whose server HOME and TMPDIR stay empty. Without the variable
+      # the file declares only its process tests, which `test` runs too.
+      - name: Run the binary remote backend test
+        run: flutter test test/services/remote_backend/process_transport_test.dart --reporter github --file-reporter json:build/cli-remote-backend-results.json
+        env:
+          CRUX_MCP_SERVER_BIN: ${{ github.workspace }}/build/cli/bundle/bin/wavecrux
+
+      # With the variable set the file declares its three process tests and
+      # the two against the built server; a lost variable or a narrowed file
+      # drops the count to three, which exits 0. MIN_TESTS is the count this
+      # step ran on Linux CI on 2027-01-01 (run 53157529855): 5.
+      - name: Remote backend binary test count did not shrink
+        env:
+          TEST_REPORT: build/cli-remote-backend-results.json
+          MIN_TESTS: '5'
+        run: |
+          python3 - "$TEST_REPORT" <<'PY'
+          import json, os, sys
+          floor = int(os.environ["MIN_TESTS"])
+          ran, skipped, done = 0, 0, None
+          try:
+              lines = open(sys.argv[1], encoding="utf-8").read().splitlines()
+          except OSError as err:
+              sys.exit(f"::error::no JSON test report at {sys.argv[1]} ({err})")
+          for line in lines:
+              if not line.startswith("{"):
+                  continue
+              e = json.loads(line)
+              kind = e.get("type")
+              if kind == "testDone" and not e["hidden"]:
+                  if e["skipped"]:
+                      skipped += 1
+                  else:
+                      ran += 1
+              elif kind == "done":
+                  done = e
+          print(f"{ran} tests ran (floor {floor}), {skipped} skipped")
+          if done is None:
+              sys.exit("::error::the JSON report has no 'done' event; the run did not finish")
+          if ran < floor or skipped:
+              sys.exit(f"::error::{ran} remote backend binary tests ran (floor {floor}), {skipped} skipped. Without CRUX_MCP_SERVER_BIN the file declares only its three process tests.")
+          PY
 
       # Unset, the file declares nothing and `flutter test` exits 79 ("No tests
       # were found"); this count also catches a run that exits 0 with fewer
@@ -743,7 +808,7 @@ jobs:
           wasm-pack --version
 
       - name: Install Flutter (pinned)
-        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           channel: stable
           flutter-version: '3.50.4'
@@ -753,6 +818,13 @@ jobs:
       # resolution (.dart_tool/package_config.json) before it can run.
       - name: Install dependencies
         run: flutter pub get
+
+      # window_manager's native core (cnativeapi) is compiled from source by a
+      # build hook whenever `flutter test`, `dart run`, `dart test` or `dart
+      # build` runs; on Linux it reads GTK, X11 and Xi through pkg-config.
+      - name: Native window library build dependencies (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -y && sudo apt-get install -y libgtk-3-dev libx11-dev libxi-dev
 
       - name: Build wellen_wasm + bundle-size gate
         run: dart run tool/build_web_wasm.dart
@@ -825,7 +897,7 @@ jobs:
 
       - name: Install Flutter (pinned)
         id: flutter
-        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           channel: stable
           flutter-version: '3.50.4'
@@ -940,7 +1012,7 @@ jobs:
 
       - name: Install Flutter (pinned)
         id: flutter
-        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           channel: stable
           flutter-version: '3.50.4'
@@ -974,6 +1046,13 @@ jobs:
 
       - name: Install dependencies
         run: flutter pub get
+
+      # window_manager's native core (cnativeapi) is compiled from source by a
+      # build hook whenever `flutter test`, `dart run`, `dart test` or `dart
+      # build` runs; on Linux it reads GTK, X11 and Xi through pkg-config.
+      - name: Native window library build dependencies (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -y && sudo apt-get install -y libgtk-3-dev libx11-dev libxi-dev
 
       - name: Riverpod codegen
         run: dart run build_runner build --delete-conflicting-outputs
@@ -1040,7 +1119,7 @@ jobs:
 
       - name: Install Flutter (pinned)
         id: flutter
-        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           channel: stable
           # Same pin as every other job in the suite — see `analyze`.

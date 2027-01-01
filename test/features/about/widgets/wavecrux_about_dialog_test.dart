@@ -4,6 +4,7 @@
 import 'package:crux_about_dialog/crux_about_dialog.dart'
     show kCruxFerriteSquareLogoAsset;
 import 'package:crux_ide_layout/crux_ide_layout.dart' show CruxButton;
+import 'package:crux_ide_layout/crux_ide_layout_testing.dart';
 import 'package:crux_license/crux_license.dart';
 import 'package:crux_material/crux_material.dart';
 import 'package:crux_updates/crux_updates.dart';
@@ -18,8 +19,6 @@ import 'package:wavecrux/core/app_info/application_build_info_provider.dart';
 import 'package:wavecrux/core/updates/wavecrux_update_config.dart';
 import 'package:wavecrux/features/about/widgets/wavecrux_about_dialog.dart';
 import 'package:wavecrux/l10n/generated/l10n.dart';
-
-import '../../../helpers/crux_control_finders.dart';
 
 /// Spy notifier: records manual checks and returns a fixed "current" state
 /// without the real launch-check / timer side effects.

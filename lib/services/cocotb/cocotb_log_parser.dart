@@ -31,7 +31,10 @@ final _log = Logger('wavecrux.cocotb');
 /// ```
 ///
 /// Timestamps may carry an SI unit suffix (`fs`, `ps`, `ns`, `us`, `µs`, `ms`,
-/// `s`) or be plain integer tick counts. A [Timescale] supplied at parse
+/// `s`) or be plain integer tick counts; cocotb writes `-.--ns` on a line
+/// logged while no simulation time exists. A line whose number has no unit is
+/// a log line only when its severity is in capitals, as cocotb prints it, so
+/// that `1 error found in 2 files` is not read as tick 1. A [Timescale] supplied at parse
 /// time is used to normalise unit-suffixed timestamps to the waveform's tick
 /// unit; integer timestamps are treated as already-in-ticks. When no
 /// timescale is supplied the parser defaults to `1 ns/tick`.
@@ -53,10 +56,11 @@ class CocotbLogParser {
   ///
   /// The timestamp is a decimal number with an optional SI unit suffix that
   /// follows the digits without any whitespace (cocotb's default formatter
-  /// produces `100.00ns` rather than `100.00 ns`).
+  /// produces `100.00ns` rather than `100.00 ns`). `-.--ns` matches with no
+  /// number: the line has no time.
   static final RegExp _fullLine = RegExp(
     r'^\s*'
-    r'([0-9]+(?:\.[0-9]+)?)\s*(fs|ps|ns|us|µs|ms|s)?\s+'
+    r'(?:([0-9]+(?:\.[0-9]+)?)\s*(fs|ps|ns|us|µs|μs|ms|s)?|-\.--(?:ns)?)\s+'
     r'(DEBUG|INFO|WARNING|WARN|ERROR|CRITICAL|FATAL)\s+'
     r'(\S+)\s+'
     r'(.*)$',
@@ -97,7 +101,8 @@ class CocotbLogParser {
     'ps': -12,
     'ns': -9,
     'us': -6,
-    'µs': -6,
+    'µs': -6, // micro sign
+    'μs': -6, // Greek small letter mu
     'ms': -3,
     's': 0,
   };
@@ -143,9 +148,16 @@ class CocotbLogParser {
       if (line.trim().isEmpty) continue;
 
       // ── Stage 1: full timestamped line ──────────────────────────────────
-      final fullMatch = _fullLine.firstMatch(line);
+      var fullMatch = _fullLine.firstMatch(line);
+      // A bare number before a lower-case severity word is prose.
+      if (fullMatch != null &&
+          fullMatch.group(1) != null &&
+          fullMatch.group(2) == null &&
+          fullMatch.group(3) != fullMatch.group(3)!.toUpperCase()) {
+        fullMatch = null;
+      }
       if (fullMatch != null) {
-        final tsValue = fullMatch.group(1)!;
+        final tsValue = fullMatch.group(1);
         final tsUnit = fullMatch.group(2);
         final sevStr = fullMatch.group(3)!;
         final loggerName = fullMatch.group(4)!;
@@ -159,8 +171,10 @@ class CocotbLogParser {
           continue;
         }
 
-        final timeStr = tsUnit == null ? tsValue : '$tsValue$tsUnit';
-        final ticks = _parseTimestamp(timeStr, effectiveTimescale);
+        final timeStr = tsValue == null ? null : '$tsValue${tsUnit ?? ''}';
+        final ticks = timeStr == null
+            ? null
+            : _parseTimestamp(timeStr, effectiveTimescale);
 
         final entry = _buildEntry(
           simTimeTicks: ticks,

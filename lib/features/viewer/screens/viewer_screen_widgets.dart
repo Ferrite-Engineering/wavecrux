@@ -521,3 +521,37 @@ class _TabBottomChrome extends StatelessWidget {
     ),
   );
 }
+
+/// The in-flow banners a tab stacks above its waveform area, top to
+/// bottom. Each one shrinks to nothing when it has nothing to say.
+List<Widget> _tabInFlowBanners(WidgetRef paneRef, WorkspaceTab tab) => [
+  // In-flow banner above the waveform area announcing
+  // a fresh LXT/LXT2 → FST conversion. The widget itself short-
+  // circuits to SizedBox.shrink when the suppress flag is on or
+  // no fresh-conversion event is pending, so it costs nothing on
+  // native-format opens.
+  const LegacyFormatBanner(),
+  // Saved decoder / Stage bindings the last session restore or
+  // reload of this tab could not find in the waveform. Same
+  // self-shrinking contract: nothing is drawn unless one was missing.
+  const UnresolvedBindingsBanner(),
+  // The one unsolicited capability notice a
+  // session is allowed, raised on a MEASURED slow parse. Same
+  // in-flow, self-shrinking contract as the banner above it — it
+  // renders nothing outside an editor host, nothing on the first
+  // file of an installation, and nothing at all after the session's
+  // single nudge has been spent. It also carries the parse-completed
+  // listener; see `editor_host_boundary.dart`.
+  const CapabilityNudgeBanner(),
+  // What to do with the notes a collaborative session just
+  // left behind. Same in-flow, self-shrinking contract as the two
+  // above — nothing is drawn outside the seconds after a session
+  // ends, and nothing ever in a build with no collaboration service.
+  const AnnotationAdoptionPrompt(),
+  // A remote tab with no live connection: the file it names and a
+  // Reconnect button, supplied by the remote backend's handler.
+  // Same in-flow, self-shrinking contract; local tabs and builds
+  // without a remote backend draw nothing here.
+  if (tab.payload.remote != null)
+    ?paneRef.watch(remoteWaveformHandlerProvider)?.tabBanner(tab),
+];

@@ -4,6 +4,7 @@
 import 'package:crux_telemetry/crux_telemetry.dart';
 import 'package:meta/meta.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
+import 'package:wavecrux/domain/interfaces/waveform_data_source.dart';
 import 'package:wavecrux/domain/models/pattern_expression.dart';
 import 'package:wavecrux/domain/models/pattern_match.dart';
 import 'package:wavecrux/domain/models/pattern_search_result.dart';
@@ -31,6 +32,7 @@ class PatternSearchState {
     this.isSearching = false,
     this.error,
     this.noWaveform = false,
+    this.matchLimit,
   });
 
   /// The most recent search result, or `null` when no search has been run.
@@ -53,6 +55,11 @@ class PatternSearchState {
   /// toolbar renders a localized guidance label for this case rather than the
   /// raw [error] string.
   final bool noWaveform;
+
+  /// Set when a search on a remote waveform found more matches than one
+  /// search returns: the limit, for the toolbar's localized label ([error]
+  /// carries the engine's text).
+  final int? matchLimit;
 
   /// Whether the state has a completed result (may have zero matches).
   bool get hasResult => result != null && !isSearching;
@@ -87,6 +94,7 @@ class PatternSearchState {
     bool? isSearching,
     Object? error = _copyWithSentinel,
     bool? noWaveform,
+    Object? matchLimit = _copyWithSentinel,
     bool clearResult = false,
   }) => PatternSearchState(
     result: clearResult ? null : (result ?? this.result),
@@ -94,6 +102,9 @@ class PatternSearchState {
     isSearching: isSearching ?? this.isSearching,
     error: identical(error, _copyWithSentinel) ? this.error : error as String?,
     noWaveform: noWaveform ?? this.noWaveform,
+    matchLimit: identical(matchLimit, _copyWithSentinel)
+        ? this.matchLimit
+        : matchLimit as int?,
   );
 
   @override
@@ -105,16 +116,24 @@ class PatternSearchState {
           currentMatchIndex == other.currentMatchIndex &&
           isSearching == other.isSearching &&
           error == other.error &&
-          noWaveform == other.noWaveform;
+          noWaveform == other.noWaveform &&
+          matchLimit == other.matchLimit;
 
   @override
-  int get hashCode =>
-      Object.hash(result, currentMatchIndex, isSearching, error, noWaveform);
+  int get hashCode => Object.hash(
+    result,
+    currentMatchIndex,
+    isSearching,
+    error,
+    noWaveform,
+    matchLimit,
+  );
 
   @override
   String toString() =>
       'PatternSearchState(matches: $matchCount, index: $currentMatchIndex, '
-      'searching: $isSearching, error: $error, noWaveform: $noWaveform)';
+      'searching: $isSearching, error: $error, noWaveform: $noWaveform, '
+      'matchLimit: $matchLimit)';
 }
 
 // ── PatternSearchNotifier ─────────────────────────────────────────────────────
@@ -161,19 +180,37 @@ class PatternSearchNotifier extends _$PatternSearchNotifier {
       final variablesMap = ref.read(signalVariablesMapProvider);
       final resolved = _resolveSignalRefs(expression, variablesMap);
 
-      for (final path in resolved.signalPaths) {
-        if (!source.isSignalLoaded(path)) {
-          await source.loadSignal(path);
+      final PatternSearchResult result;
+      if (source case final RemoteSearchSource remote
+          when remote.servesSearch) {
+        // The backend searches where the dump is, over the same service, so
+        // no signal crosses the link whole. More matches than one search
+        // returns (RemoteSearchLimitException) fail into the error state
+        // below, as a signal too large does.
+        result = await remote.searchAsync(resolved, startTime, endTime);
+        if (!ref.mounted) return;
+      } else {
+        // One batch, held while the search reads it: a remote source loads
+        // the set together under its analysis budget, and a signal too
+        // large to load whole (RemoteSignalTooLargeException, or the set
+        // over the budget, RemoteAnalysisBudgetException) fails the search
+        // into the error state below instead of searching part of it.
+        final refs = resolved.signalPaths.toList();
+        source.holdSignals(refs);
+        try {
+          await source.loadSignals(refs);
+
+          // The signal loads above are async and can span a tab close.
+          // Riverpod 3 disposes the notifier eagerly, so writing `state`
+          // afterwards throws `UnmountedRefException`. Bail out instead —
+          // the result is for a tab that no longer exists.
+          if (!ref.mounted) return;
+
+          result = _service.search(resolved, source, startTime, endTime);
+        } finally {
+          source.releaseSignals(refs);
         }
       }
-
-      // The signal loads above are async and can span a tab close. Riverpod 3
-      // disposes the notifier eagerly, so writing `state` afterwards throws
-      // `UnmountedRefException`. Bail out instead — the result is for a tab
-      // that no longer exists.
-      if (!ref.mounted) return;
-
-      final result = _service.search(resolved, source, startTime, endTime);
 
       state = PatternSearchState(result: result);
 
@@ -193,6 +230,8 @@ class PatternSearchNotifier extends _$PatternSearchNotifier {
       if (result.hasMatches) {
         _jumpToMatch(0, result);
       }
+    } on RemoteSearchLimitException catch (e) {
+      state = PatternSearchState(error: e.toString(), matchLimit: e.limit);
     } on Object catch (e) {
       state = PatternSearchState(error: e.toString());
     }

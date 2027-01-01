@@ -17,9 +17,11 @@
 ///
 /// * `loadUnloadedTab` (`unloaded_tab_load.dart`), which loads a tab that is
 ///   in the workspace but was never loaded, for `app.dart`'s deferred-load
-///   listener (a tab restored at launch) and `_refreshFocusedExistingTab` in
+///   listener (a tab restored at launch), `_refreshFocusedExistingTab` in
 ///   `viewer_screen_file_io.dart` (the dedupe of a never-loaded tab that is
-///   already active):
+///   already active), and a link or a cross-probe that focuses a never-loaded
+///   tab (`loadFocusedTab`, which waits for the listener's load instead when
+///   the focus started one):
 ///
 ///   ```text
 ///   sidecar exists → sessionProvider.loadFromPath(sidecar)  → return
@@ -42,13 +44,8 @@
 /// WCP's `load` (a remote controller owns that tab's item list, and rows it
 /// never added would change what `get_item_list` answers).
 ///
-/// Not called yet: a link or cross-probe that focuses a tab already in the
-/// workspace. A loaded tab needs nothing. A never-loaded tab that the focus
-/// makes active is loaded by the deferred-load listener (sidecar, else seed).
-/// But a never-loaded tab that was already active stays invisible to that
-/// listener, and the link and cross-probe handlers load it themselves with a
-/// plain `openFile`: no sidecar restore and no template, unlike File >
-/// Open's dedupe of the same tab.
+/// A link or cross-probe that focuses a loaded tab seeds nothing: the tab is
+/// the user's.
 ///
 /// ### The guards, and why they live here and not at the call sites
 ///

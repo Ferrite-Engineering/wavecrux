@@ -18,6 +18,8 @@ import 'package:wavecrux/features/viewer/providers/waveform_source_provider.dart
 import 'package:wavecrux/features/viewer/providers/x_trace_provider.dart';
 import 'package:wavecrux/services/signal_query/x_trace_service.dart';
 
+import '../../../helpers/fake_waveform_data_source.dart';
+
 // ── Fakes & mocks ─────────────────────────────────────────────────────────────
 
 class _MockSource extends Mock implements WaveformDataSource {}
@@ -953,4 +955,187 @@ void main() {
       },
     );
   });
+
+  // ── XTraceNotifier.traceX — a remote source ───────────────────────────────
+
+  group('XTraceNotifier.traceX — a remote source', () {
+    final root = _variable('root', 'ref_r', 'top');
+    final sib = _variable('sib', 'ref_s', 'top');
+    final scopes = [
+      _scope('top', 'top', [root, sib]),
+    ];
+
+    _MockRemote remote() {
+      final src = _MockRemote();
+      when(() => src.rootScopes).thenReturn(scopes);
+      when(() => src.isSignalLoaded(any())).thenReturn(false);
+      when(() => src.startTime).thenReturn(0);
+      when(() => src.endTime).thenReturn(1000);
+      return src;
+    }
+
+    test('traces from an exact window of the signal and its scope, never '
+        'loading a signal whole', () async {
+      final src = remote();
+      final window = FakeWaveformDataSource(
+        scopes: scopes,
+        signals: {
+          'ref_r': const [
+            SignalChange(time: 0, value: '0'),
+            SignalChange(time: 200, value: 'x'),
+          ],
+          'ref_s': const [
+            SignalChange(time: 0, value: '1'),
+            SignalChange(time: 150, value: 'x'),
+          ],
+        },
+        endTime: 500,
+      );
+      when(
+        () => src.exactWindow(['ref_r', 'ref_s'], 0, 500),
+      ).thenAnswer((_) async => window);
+
+      final c = _container(source: src);
+      await c.read(xTraceProvider.notifier).traceX('ref_r', 500);
+
+      final node = c.read(xTraceProvider).rootNode!;
+      expect(node.xStartTime, 200);
+      expect(node.previousValue, '0');
+      expect(node.children.single.signalRef, 'ref_s');
+      expect(node.children.single.xStartTime, 150);
+      verifyNever(() => src.loadSignal(any()));
+    });
+
+    test('a sibling too large leaves the trace to the signal alone', () async {
+      final src = remote();
+      when(() => src.exactWindow(['ref_r', 'ref_s'], 0, 500)).thenThrow(
+        const RemoteSignalTooLargeException(
+          signalRef: 'ref_s',
+          changes: 9,
+          cap: 4,
+        ),
+      );
+      when(() => src.exactWindow(['ref_r'], 0, 500)).thenAnswer(
+        (_) async => FakeWaveformDataSource(
+          scopes: scopes,
+          signals: {
+            'ref_r': const [
+              SignalChange(time: 0, value: '0'),
+              SignalChange(time: 200, value: 'x'),
+            ],
+          },
+          endTime: 500,
+        ),
+      );
+
+      final c = _container(source: src);
+      await c.read(xTraceProvider.notifier).traceX('ref_r', 500);
+
+      final node = c.read(xTraceProvider).rootNode!;
+      expect(node.xStartTime, 200);
+      expect(node.children, isEmpty);
+      expect(c.read(xTraceProvider).siblingsSkipped, isTrue);
+    });
+
+    test('a scope over the analysis budget leaves the trace to the signal '
+        'alone, and says so', () async {
+      final src = remote();
+      when(() => src.exactWindow(['ref_r', 'ref_s'], 0, 500)).thenThrow(
+        const RemoteAnalysisBudgetException(
+          signalRefs: ['ref_r', 'ref_s'],
+          bytes: 9,
+          budgetBytes: 4,
+        ),
+      );
+      when(() => src.exactWindow(['ref_r'], 0, 500)).thenAnswer(
+        (_) async => FakeWaveformDataSource(
+          scopes: scopes,
+          signals: {
+            'ref_r': const [
+              SignalChange(time: 0, value: '0'),
+              SignalChange(time: 200, value: 'x'),
+            ],
+          },
+          endTime: 500,
+        ),
+      );
+
+      final c = _container(source: src);
+      await c.read(xTraceProvider.notifier).traceX('ref_r', 500);
+
+      final state = c.read(xTraceProvider);
+      expect(state.rootNode!.xStartTime, 200);
+      expect(state.rootNode!.children, isEmpty);
+      expect(state.siblingsSkipped, isTrue);
+    });
+
+    test('the signal alone over the analysis budget is reported, not '
+        'traced', () async {
+      final src = remote();
+      for (final refs in [
+        ['ref_r', 'ref_s'],
+        ['ref_r'],
+      ]) {
+        when(() => src.exactWindow(refs, 0, 500)).thenThrow(
+          RemoteAnalysisBudgetException(
+            signalRefs: refs,
+            bytes: 9,
+            budgetBytes: 4,
+          ),
+        );
+      }
+
+      final c = _container(source: src);
+      await c.read(xTraceProvider.notifier).traceX('ref_r', 500);
+
+      final state = c.read(xTraceProvider);
+      expect(state.isActive, isFalse);
+      expect(state.error, XTraceFailure.tooLarge);
+      verify(() => src.exactWindow(['ref_r'], 0, 500)).called(1);
+    });
+
+    test('a complete window is not marked as skipped', () async {
+      final src = remote();
+      when(() => src.exactWindow(['ref_r', 'ref_s'], 0, 500)).thenAnswer(
+        (_) async => FakeWaveformDataSource(
+          scopes: scopes,
+          signals: {
+            'ref_r': const [
+              SignalChange(time: 0, value: '0'),
+              SignalChange(time: 200, value: 'x'),
+            ],
+            'ref_s': const [SignalChange(time: 0, value: '1')],
+          },
+          endTime: 500,
+        ),
+      );
+
+      final c = _container(source: src);
+      await c.read(xTraceProvider.notifier).traceX('ref_r', 500);
+
+      expect(c.read(xTraceProvider).isActive, isTrue);
+      expect(c.read(xTraceProvider).siblingsSkipped, isFalse);
+    });
+
+    test('the signal itself too large is reported, not traced', () async {
+      final src = remote();
+      when(() => src.exactWindow(['ref_r', 'ref_s'], 0, 500)).thenThrow(
+        const RemoteSignalTooLargeException(
+          signalRef: 'ref_r',
+          changes: 9,
+          cap: 4,
+        ),
+      );
+
+      final c = _container(source: src);
+      await c.read(xTraceProvider.notifier).traceX('ref_r', 500);
+
+      final state = c.read(xTraceProvider);
+      expect(state.isActive, isFalse);
+      expect(state.error, XTraceFailure.tooLarge);
+    });
+  });
 }
+
+class _MockRemote extends Mock
+    implements WaveformDataSource, RemoteQuerySource {}

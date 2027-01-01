@@ -16,6 +16,24 @@
 // already calls. There is no parallel highlight implementation here, and adding
 // one would be the bug.
 //
+// ### WCP over the bridge
+//
+// [HostBridgeWcpCommand] (`crux.wcp_command`) carries one WCP command and is
+// answered with [HostBridgeWcpResult] (`crux.wcp_result`). It is not a second
+// implementation either: [_relayWcp] hands the command to
+// `RemoteControlNotifier`'s own dispatcher
+// ([WcpEditorHostRelay.runForEditorHost]), the same handlers a WCP client
+// reaches over TCP, so an extension can remove a displayed signal, place
+// either cursor with no signal, read a value at any time and put a displayed
+// list back; two further relayed names, which TCP does not have, say what a
+// dotted name is and reveal a scope in the signal tree. Only [kHostBridgeWcpRelayedCommands] are relayed: a webview has
+// no files to `load` or `saveSession` to, and no process to `shutdown`. A
+// `time` in the link grammar is converted with the open waveform's timescale
+// into the command's tick parameter, in this build, because only this build
+// knows the timescale. [HostItemNoticeEmitter] is the other direction: it
+// posts `crux.item_added` / `crux.item_removed` when displayed signals come
+// or go, whoever added or removed them.
+//
 // ### Untrusted input
 //
 // Frames arrive on `window.postMessage`. Everything below assumes the sender is
@@ -70,13 +88,22 @@
 // (`editorHostStemsDialogRequestsProvider`); the viewer screen opens the
 // dialog, because that needs a `BuildContext`.
 //
-// ### Two ways a waveform arrives
+// ### Three ways a waveform arrives
 //
 // The extension's `CustomEditorProvider` posts [kHostBridgeOpenWaveformKind]
 // for a file small enough to cross `postMessage` whole, and a run of
 // [kHostBridgeOpenWaveformChunkKind] frames for one that is not. Both end at
 // the same [_openWaveform]: chunking is a transport concern that ends at
 // [HostBridgeTransferAssembler], and the open path has one shape.
+//
+// The third carries no bytes. When the extension host runs the remote
+// backend (`wavecrux serve --stdio`) beside the file, it posts
+// [kHostBridgeOpenWaveformBackendKind] with the file's path, and
+// [_openBackendWaveform] opens it through a `RemoteWaveformDataSource` whose
+// frames ride `crux.backend` messages ([PostMessageTransport]). The host only
+// does that after this build advertised [kHostBridgeRemoteBackendCapability]
+// in [kHostBridgeCapabilitiesGlobal] (`host_bridge_web.dart`), so a host and
+// an app from different releases fall back to bytes.
 
 import 'dart:async';
 
@@ -88,6 +115,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:wavecrux/core/theme/editor_host_theme_synthesizer.dart';
 import 'package:wavecrux/core/theme/wavecrux_color_theme_bootstrap.dart';
 import 'package:wavecrux/domain/enums/editor_host_kind.dart';
+import 'package:wavecrux/domain/interfaces/waveform_data_source.dart';
 import 'package:wavecrux/features/viewer/providers/org_session_template_seed.dart';
 import 'package:wavecrux/features/viewer/providers/waveform_source_provider.dart';
 import 'package:wavecrux/features/workspace/providers/workspace_provider.dart';
@@ -97,8 +125,12 @@ import 'package:wavecrux/services/host_bridge/editor_host_stems_provider.dart';
 import 'package:wavecrux/services/host_bridge/host_annotation_value_service.dart';
 import 'package:wavecrux/services/host_bridge/host_bridge_messages.dart';
 import 'package:wavecrux/services/host_bridge/host_bridge_transport.dart';
+import 'package:wavecrux/services/host_bridge/host_item_notice_emitter.dart';
 import 'package:wavecrux/services/remote/cxp/cxp_inbound_handlers.dart';
 import 'package:wavecrux/services/remote/cxp/cxp_selection_emitter.dart';
+import 'package:wavecrux/services/remote/remote_control_notifier.dart';
+import 'package:wavecrux/services/remote/wcp_server.dart' show WcpException;
+import 'package:wavecrux/services/remote_backend/client/host_backend_connection.dart';
 import 'package:wavecrux/services/tabs/active_tab_container.dart';
 import 'package:wavecrux/services/tabs/tab_container_manager.dart';
 
@@ -120,14 +152,20 @@ class EditorHostBridge {
     required HostBridgeTransport channel,
     CxpSelectionEmitter Function(Ref ref, CxpSelectionSink sink)?
     selectionEmitterFactory,
+    HostBackendOpener? backendOpener,
   }) : _ref = ref,
        _channel = channel,
+       _backendOpener = backendOpener ?? openHostBackendWaveform,
        _selectionEmitterFactory =
            selectionEmitterFactory ??
            ((ref, sink) => CxpSelectionEmitter(ref: ref, sink: sink));
 
   final Ref _ref;
   final HostBridgeTransport _channel;
+
+  /// Opens a file through the host's backend. A parameter only so a test can
+  /// count the opens; production always uses [openHostBackendWaveform].
+  final HostBackendOpener _backendOpener;
   final CxpSelectionEmitter Function(Ref ref, CxpSelectionSink sink)
   _selectionEmitterFactory;
 
@@ -145,6 +183,10 @@ class EditorHostBridge {
   late final HostAnnotationValueService _annotationValues =
       HostAnnotationValueService(ref: _ref, post: postCxp);
   CxpSelectionEmitter? _emitter;
+
+  /// Posts `crux.item_added` / `crux.item_removed` as rows come and go; see
+  /// [HostItemNoticeEmitter].
+  HostItemNoticeEmitter? _itemNotices;
   int _nextMessageId = 0;
   bool _disposed = false;
 
@@ -167,6 +209,7 @@ class EditorHostBridge {
     if (hostKind == EditorHostKind.none) return;
     _inboundSub = _channel.inbound.listen(handleFrame);
     _emitter = _selectionEmitterFactory(_ref, postCxp)..start();
+    _itemNotices = HostItemNoticeEmitter(ref: _ref, post: postCxp)..start();
   }
 
   /// Releases the inbound subscription and the selection emitter. Safe to call
@@ -180,6 +223,8 @@ class EditorHostBridge {
     _assembler.clear();
     _emitter?.dispose();
     _emitter = null;
+    _itemNotices?.dispose();
+    _itemNotices = null;
     // Constructing it here if no query ever arrived is a no-op allocation; the
     // service installs nothing until its first `accept`.
     _annotationValues.dispose();
@@ -545,6 +590,31 @@ class EditorHostBridge {
       return;
     }
 
+    if (message is HostBridgeWcpCommand) {
+      // The WCP dispatcher's own handlers, reached from the host: the
+      // operations the frames above do not cover (removing a row, the
+      // secondary cursor, a cursor with no signal, a value at any time, the
+      // displayed list). Answered with the command's result or its WCP error,
+      // never an ack with a reason, because a caller reads the result.
+      postCxp(await _relayWcp(message, inReplyTo));
+      return;
+    }
+
+    if (message is HostBridgeOpenWaveformBackend) {
+      // The same acknowledgement as the byte path: `honored` says whether
+      // the file is open, `reason` why not (the backend's own message, such
+      // as a file it could not parse).
+      final result = await _openBackendWaveform(message);
+      postCxp(
+        RequestOpenArtifactAck(
+          inReplyTo: inReplyTo,
+          honored: result.honored,
+          reason: result.reason,
+        ),
+      );
+      return;
+    }
+
     // A kind this build does not act on — including one a newer host invented.
     // Answered, not ignored and not thrown on: that graceful reply is what
     // CXP's open kind vocabulary requires of every receiver.
@@ -557,6 +627,56 @@ class EditorHostBridge {
         inReplyTo: inReplyTo,
       ),
     );
+  }
+
+  /// Runs [message]'s WCP command through `RemoteControlNotifier`'s own
+  /// dispatcher ([WcpEditorHostRelay.runForEditorHost]) and shapes the answer.
+  ///
+  /// A command outside [kHostBridgeWcpRelayedCommands] is refused with WCP's
+  /// unknown-command code (2), and a `time` that is not in the link grammar
+  /// with the bad-argument code (3), before anything runs.
+  Future<HostBridgeWcpResult> _relayWcp(
+    HostBridgeWcpCommand message,
+    String inReplyTo,
+  ) async {
+    final command = message.command;
+    HostBridgeWcpResult refused(int code, String text) =>
+        HostBridgeWcpResult.error(
+          inReplyTo: inReplyTo,
+          command: command,
+          code: code,
+          message: text,
+        );
+    if (!kHostBridgeWcpRelayedCommands.contains(command)) {
+      return refused(
+        2,
+        'WaveCrux does not relay "$command" over the editor-host bridge',
+      );
+    }
+    final timeText = message.time;
+    final time = timeText == null ? null : CxpTime.tryParse(timeText);
+    if (timeText != null && time == null) {
+      return refused(3, '"time" is not a time: $timeText');
+    }
+    try {
+      final outcome = await _ref
+          .read(remoteControlProvider.notifier)
+          .runForEditorHost(
+            command,
+            Map<String, dynamic>.of(message.data),
+            time: time,
+            tickParameter: kHostBridgeWcpTickParameters[command],
+          );
+      return HostBridgeWcpResult.ok(
+        inReplyTo: inReplyTo,
+        command: command,
+        result: outcome.result ?? const <String, Object?>{},
+        tick: outcome.tick,
+        timeReason: outcome.reason,
+      );
+    } on WcpException catch (error) {
+      return refused(error.code ?? 4, error.message);
+    }
   }
 
   /// Opens the waveform the host handed over, through the same
@@ -626,7 +746,54 @@ class EditorHostBridge {
       }
     }
   }
+
+  /// Opens the waveform the host serves from its backend, through
+  /// `WaveformSourceNotifier.openRemote`, into a tab opened first for the
+  /// reason [_openWaveform] gives.
+  ///
+  /// The dump's bytes never reach this build: the backend beside the file
+  /// answers the hierarchy and the signals the viewer asks for, over the
+  /// bridge. Unlike the byte path the acknowledgement says whether the open
+  /// worked, with the backend's reason when it did not (a file it cannot
+  /// parse, a process that would not start).
+  Future<CruxCxpHandlerResult> _openBackendWaveform(
+    HostBridgeOpenWaveformBackend message,
+  ) async {
+    Future<WaveformDataSource> connect() =>
+        _backendOpener(_channel, message.path);
+    WaveformSourceNotifier notifier;
+    ProviderContainer? tab;
+    try {
+      final tabId = await _ref.wavecruxWorkspace.openFile(
+        message.displayName,
+        displayName: message.displayName,
+      );
+      if (_disposed) return CruxCxpHandlerResult.ok;
+      tab = _ref.read(tabContainerManagerProvider).containerFor(tabId);
+      notifier = tab.read(waveformSourceProvider.notifier);
+    } on Object {
+      // As in [_openWaveform]: a host with no tab machinery still gets the
+      // waveform, through the active-tab resolver.
+      notifier = readActive(_ref, waveformSourceProvider.notifier);
+    }
+    final error = await notifier.openRemote(connect, message.displayName);
+    if (error != null) {
+      return CruxCxpHandlerResult(
+        honored: false,
+        reason: 'could not open ${message.displayName}: $error',
+      );
+    }
+    if (tab != null) await seedOrgSessionTemplateLogging(tab);
+    return CruxCxpHandlerResult.ok;
+  }
 }
+
+/// Opens a file through the host's backend; see [openHostBackendWaveform].
+typedef HostBackendOpener =
+    Future<WaveformDataSource> Function(
+      HostBridgeTransport channel,
+      String path,
+    );
 
 /// One stems request awaiting the host's answer.
 class _PendingStemsRequest {

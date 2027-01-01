@@ -103,6 +103,24 @@ class NavigationNotifier extends _$NavigationNotifier {
     _mapperNotifier.panByTime((targetPan - mapper.panOffsetTicks).round());
   }
 
+  /// Centres the viewport on [time] when it is outside the visible range, and
+  /// leaves a view that already shows it where it is.
+  ///
+  /// A viewport that has not been laid out yet (a tab opened a moment ago)
+  /// has nothing to pan, and does not need it: its first layout fits the
+  /// whole waveform, which contains [time]. Used wherever another program
+  /// moves a cursor (a CXP peer's highlight, the editor host's `set_cursor`),
+  /// so the user sees where it went.
+  void revealTime(int time) {
+    final mapper = _mapper;
+    if (mapper.isEmpty) return;
+    if (!_mapperNotifier.isLaidOut) return;
+    if (time >= mapper.visibleStartTime && time <= mapper.visibleEndTime) {
+      return;
+    }
+    jumpToTime(time);
+  }
+
   // ── zoom-to-selection ────────────────────────────────────────────────────────
 
   /// Zooms to show the explicit tick range [[start], [end]].

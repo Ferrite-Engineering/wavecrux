@@ -3,13 +3,17 @@
 
 import 'package:crux_material/crux_material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wavecrux/domain/models/activity_report.dart';
 import 'package:wavecrux/domain/models/signal_activity.dart';
 import 'package:wavecrux/domain/models/time_range.dart';
+import 'package:wavecrux/features/viewer/providers/activity_column_layout_provider.dart';
 import 'package:wavecrux/features/viewer/providers/switching_activity_provider.dart';
 import 'package:wavecrux/features/viewer/widgets/activity_report_panel.dart';
 import 'package:wavecrux/l10n/generated/l10n.dart';
+
+import '../../../helpers/crux_table_guards.dart';
 
 // ── fake notifier ─────────────────────────────────────────────────────────────
 
@@ -66,8 +70,12 @@ ActivityReport _makeReport([
 Widget _wrap(
   SwitchingActivityState state, {
   Locale locale = const Locale('en'),
+  List<Override> overrides = const [],
 }) => ProviderScope(
+  // A new scope for each set of overrides.
+  key: UniqueKey(),
   overrides: [
+    ...overrides,
     switchingActivityProvider.overrideWith(() => _FakeActivityNotifier(state)),
   ],
   child: MaterialApp(
@@ -81,6 +89,37 @@ Widget _wrap(
 // ── tests ─────────────────────────────────────────────────────────────────────
 
 void main() {
+  cruxTableColumnGuards<ActivityColumn>(
+    tableId: kActivityTableId,
+    providers: activityColumnLayout,
+    secondColumnText: '200',
+    pump: (tester, {required locale, required overrides}) async {
+      await tester.pumpWidget(
+        _wrap(
+          SwitchingActivityState(report: _makeReport()),
+          locale: locale,
+          overrides: overrides,
+        ),
+      );
+      await tester.pumpAndSettle();
+    },
+  );
+
+  testWidgets('a row is read as one sentence', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await tester.pumpWidget(
+      _wrap(SwitchingActivityState(report: _makeReport())),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.bySemanticsLabel(
+        RegExp(r'^top\.data, Transitions 10, Toggle Rate [^,]+$'),
+      ),
+      findsOneWidget,
+    );
+    semantics.dispose();
+  });
+
   // ── locale sweep ─────────────────────────────────────────────────────────────
 
   group('ActivityReportPanel — locale sweep', () {
@@ -223,7 +262,7 @@ void main() {
       await tester.pump();
 
       // Sort arrow should appear (descending first tap).
-      expect(find.byIcon(Icons.arrow_downward), findsOneWidget);
+      expect(find.byIcon(Icons.arrow_drop_down), findsOneWidget);
     });
 
     testWidgets('tapping same column header toggles sort direction', (
@@ -236,11 +275,11 @@ void main() {
 
       await tester.tap(find.text('Transitions'));
       await tester.pump();
-      expect(find.byIcon(Icons.arrow_downward), findsOneWidget);
+      expect(find.byIcon(Icons.arrow_drop_down), findsOneWidget);
 
       await tester.tap(find.text('Transitions'));
       await tester.pump();
-      expect(find.byIcon(Icons.arrow_upward), findsOneWidget);
+      expect(find.byIcon(Icons.arrow_drop_up), findsOneWidget);
     });
 
     testWidgets('clear button resets state', (tester) async {
@@ -283,7 +322,7 @@ void main() {
       await tester.tap(find.text('Signal'));
       await tester.pump();
 
-      expect(find.byIcon(Icons.arrow_downward), findsOneWidget);
+      expect(find.byIcon(Icons.arrow_drop_down), findsOneWidget);
     });
 
     testWidgets('sort by signal name ascending on second tap', (tester) async {
@@ -297,7 +336,7 @@ void main() {
       await tester.tap(find.text('Signal'));
       await tester.pump();
 
-      expect(find.byIcon(Icons.arrow_upward), findsOneWidget);
+      expect(find.byIcon(Icons.arrow_drop_up), findsOneWidget);
     });
 
     testWidgets('sort by clock column', (tester) async {
@@ -309,7 +348,7 @@ void main() {
       await tester.tap(find.text('Clock'));
       await tester.pump();
 
-      expect(find.byIcon(Icons.arrow_downward), findsOneWidget);
+      expect(find.byIcon(Icons.arrow_drop_down), findsOneWidget);
     });
 
     testWidgets('sort by frequency column', (tester) async {
@@ -321,7 +360,7 @@ void main() {
       await tester.tap(find.text('Frequency'));
       await tester.pump();
 
-      expect(find.byIcon(Icons.arrow_downward), findsOneWidget);
+      expect(find.byIcon(Icons.arrow_drop_down), findsOneWidget);
     });
 
     testWidgets('sort by duty cycle column', (tester) async {
@@ -333,7 +372,7 @@ void main() {
       await tester.tap(find.text('Duty Cycle'));
       await tester.pump();
 
-      expect(find.byIcon(Icons.arrow_downward), findsOneWidget);
+      expect(find.byIcon(Icons.arrow_drop_down), findsOneWidget);
     });
 
     testWidgets('sort by toggle rate column', (tester) async {
@@ -346,7 +385,7 @@ void main() {
       await tester.tap(find.text('Toggle Rate'));
       await tester.pump();
 
-      expect(find.byIcon(Icons.arrow_upward), findsOneWidget);
+      expect(find.byIcon(Icons.arrow_drop_up), findsOneWidget);
     });
   });
 

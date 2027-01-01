@@ -65,6 +65,7 @@ import 'package:wavecrux/l10n/generated/l10n.dart';
 import 'package:wavecrux/plugins/decoder_registry.dart';
 import 'package:wavecrux/services/time_format/time_format_service.dart';
 import 'package:wavecrux/services/translate/translate_filter_service.dart';
+import 'package:wavecrux/services/value_format/analog_magnitude.dart';
 import 'package:wavecrux/services/value_format/analog_value_extractor.dart';
 import 'package:wavecrux/services/waveform/display_changes.dart';
 import 'package:wavecrux/services/waveform_geom/lane_geometry.dart';
@@ -278,6 +279,31 @@ class _WaveformCanvasState extends ConsumerState<WaveformCanvas> {
   int? _cacheEnd;
   double? _cacheTicksPerPixel;
 
+  /// Whether a lane of the cached band failed to arrive from a
+  /// [DisplayWindowSource]: the band then covers no pan.
+  bool _cacheFailed = false;
+
+  // ── display from tiles ──────────────────────────────────────────────────────
+  //
+  // A [DisplayWindowSource] (the remote backend) draws lanes from tiles it
+  // fetches per view instead of loading signals whole. Its tiles and values
+  // arrive after the refresh asked for them; each arrival rebuilds the caches
+  // of the refresh that asked, so lanes fill in as the parts land.
+
+  StreamSubscription<void>? _displaySub;
+  DisplayWindowSource? _displaySubSource;
+
+  /// What the current refresh rebuilds when display data arrives.
+  ({
+    int gen,
+    WaveformDataSource source,
+    List<String> refs,
+    DisplayWindow window,
+    Map<String, AnalogValueExtractor> magnitudes,
+    Map<String, AnalogMagnitude> served,
+  })?
+  _displayRebuild;
+
   // ── X-origin signal refs (memoized) ────────────────────────────────────────
   //
   // Resolving the X-trace's involved signal paths back to signalRefs scans the
@@ -428,6 +454,7 @@ class _WaveformCanvasState extends ConsumerState<WaveformCanvas> {
     _transactionHoverTimer?.cancel();
     _transactionHover.dispose();
     _slowLoadTimer?.cancel();
+    unawaited(_displaySub?.cancel());
     _scrollLoadSettle.dispose();
     _verticalScroll.removeListener(_onScroll);
     _ownedScroll?.dispose();
@@ -482,11 +509,17 @@ class _WaveformCanvasState extends ConsumerState<WaveformCanvas> {
     _cacheStart = null;
     _cacheEnd = null;
     _cacheTicksPerPixel = null;
+    _cacheFailed = false;
   }
 
   /// Whether the change caches already hold what [mapper] shows: built at
-  /// its zoom, over a range containing its visible one.
-  bool _cachesCover(TimeMapper mapper) {
+  /// its zoom, over a range containing its visible one, with no lane that
+  /// failed to arrive.
+  bool _cachesCover(TimeMapper mapper) => !_cacheFailed && _bandCovers(mapper);
+
+  /// Whether the caches were built at [mapper]'s zoom over a range
+  /// containing its visible one, whatever arrived.
+  bool _bandCovers(TimeMapper mapper) {
     final start = _cacheStart;
     final end = _cacheEnd;
     return start != null &&
@@ -557,11 +590,18 @@ class _WaveformCanvasState extends ConsumerState<WaveformCanvas> {
     // Refs drawn as an analog curve in at least one lane: their cache also
     // keeps each column's min and max, which the curve needs to show a spike.
     final magnitudes = <String, AnalogValueExtractor>{};
+    // The same readings in wire form, for a source that builds an analog
+    // lane's min and max itself; a lane read by a custom translator has none.
+    final specs = <String, AnalogMagnitude>{};
     for (final entry in visibleEntries) {
       final r = entry.signalRef!;
       if (!magnitudes.containsKey(r)) {
         final m = _analogMagnitudeFor(entry, variablesMap[r]);
-        if (m != null) magnitudes[r] = m;
+        if (m != null) {
+          magnitudes[r] = m;
+          final spec = _analogSpecFor(entry, variablesMap[r]);
+          if (spec != null) specs[r] = spec;
+        }
       }
       if (seenRefs.add(r)) visibleRefs.add(r);
     }
@@ -571,7 +611,48 @@ class _WaveformCanvasState extends ConsumerState<WaveformCanvas> {
         ..add(r);
     }
 
-    final toLoad = visibleRefs.where((r) => !source.isSignalLoaded(r)).toList();
+    // A source that draws from tiles fetches every visible lane in one
+    // request per view; an analog lane's tiles also carry each column's min
+    // and max by its reading. An analog lane loads whole when the source
+    // cannot build those (an older server) or its reading has no wire form
+    // (a custom translator).
+    final display = source is DisplayWindowSource
+        ? source as DisplayWindowSource
+        : null;
+    _watchDisplayUpdates(display);
+    final served = display != null && display.drawsAnalog
+        ? specs
+        : const <String, AnalogMagnitude>{};
+    bool viaDisplay(String r) =>
+        !magnitudes.containsKey(r) || served.containsKey(r);
+    final displayRefs = display == null
+        ? const <String>[]
+        : [
+            for (final r in visibleRefs)
+              if (viaDisplay(r)) r,
+          ];
+    final loadRefs = display == null
+        ? visibleRefs
+        : [
+            for (final r in visibleRefs)
+              if (!viaDisplay(r)) r,
+          ];
+    final toShow = [
+      for (final r in displayRefs)
+        if (!display!.isDisplayReady(r, window, magnitude: served[r])) r,
+    ];
+    final toLoad = loadRefs.where((r) => !source.isSignalLoaded(r)).toList();
+    final pendingCount = toLoad.length + toShow.length;
+    _displayRebuild = display == null
+        ? null
+        : (
+            gen: gen,
+            source: source,
+            refs: visibleRefs,
+            window: window,
+            magnitudes: magnitudes,
+            served: served,
+          );
 
     final progress = ref.read(signalLoadProgressProvider.notifier);
     // Shown at once for a big batch, or when "Add All in Scope" is holding its
@@ -580,11 +661,11 @@ class _WaveformCanvasState extends ConsumerState<WaveformCanvas> {
     // has run past _kProgressDelay.
     final handOff = _isAddingHold(ref.read(signalLoadProgressProvider));
     var showProgress =
-        toLoad.isNotEmpty && (toLoad.length >= _kProgressThreshold || handOff);
-    if (toLoad.isNotEmpty && _slowLoadOverdue) showProgress = true;
+        pendingCount > 0 && (pendingCount >= _kProgressThreshold || handOff);
+    if (pendingCount > 0 && _slowLoadOverdue) showProgress = true;
     var loadedCount = 0;
-    if (showProgress) progress.begin(toLoad.length);
-    if (showProgress || toLoad.isEmpty) {
+    if (showProgress) progress.begin(pendingCount);
+    if (showProgress || pendingCount == 0) {
       _cancelSlowLoadTimer();
     } else {
       _showSlowLoad = () {
@@ -599,7 +680,7 @@ class _WaveformCanvasState extends ConsumerState<WaveformCanvas> {
         }
         showProgress = true;
         progress
-          ..begin(toLoad.length)
+          ..begin(pendingCount)
           ..setLoaded(loadedCount);
         return true;
       };
@@ -640,12 +721,30 @@ class _WaveformCanvasState extends ConsumerState<WaveformCanvas> {
         if (showProgress) progress.advance();
         if (++loadedSincePaint >= _kIncrementalPaintBatch) {
           loadedSincePaint = 0;
-          _rebuildVisibleCaches(gen, source, visibleRefs, window, magnitudes);
+          _rebuildVisibleCaches(
+            gen,
+            source,
+            visibleRefs,
+            window,
+            magnitudes,
+            served,
+          );
         }
       }
     }
 
+    // The tiles of every lane the display draws, in one request per view;
+    // the caches rebuild as each part lands (_onDisplayUpdate).
+    Future<void> showDisplay() async {
+      if (display == null || displayRefs.isEmpty) return;
+      await display.ensureDisplay(displayRefs, window, magnitudes: served);
+      if (!_isCurrent(gen) || toShow.isEmpty) return;
+      loadedCount += toShow.length;
+      if (showProgress) progress.setLoaded(loadedCount);
+    }
+
     await Future.wait(<Future<void>>[
+      showDisplay(),
       for (var w = 0; w < _kLoadConcurrency; w++) worker(),
     ]);
 
@@ -670,12 +769,15 @@ class _WaveformCanvasState extends ConsumerState<WaveformCanvas> {
 
     // Final paint with everything that loaded, then trim the loaded set back
     // toward budget by unloading the least-recently-visible off-screen signals.
-    _rebuildVisibleCaches(gen, source, visibleRefs, window, magnitudes);
-    _evictBeyondBudget(source, visibleRefs.toSet());
+    _rebuildVisibleCaches(gen, source, visibleRefs, window, magnitudes, served);
+    // A tile source bounds its own memory (its tile cache and analysis set).
+    if (display == null) _evictBeyondBudget(source, visibleRefs.toSet());
 
     // The view may have moved while the loads ran. A pan that looked covered
-    // against the previous caches may be outside the band just built.
-    if (!_cachesCover(ref.read(timeMapperProvider))) _throttledRefresh();
+    // against the previous caches may be outside the band just built. (The
+    // band alone: a lane that failed is asked for again on the next view
+    // change or Retry, never in a loop here.)
+    if (!_bandCovers(ref.read(timeMapperProvider))) _throttledRefresh();
 
     // Publish that sample data is now readable. Providers that derive values
     // from the source (annotation drift, and anything like it) cannot see this
@@ -760,6 +862,22 @@ class _WaveformCanvasState extends ConsumerState<WaveformCanvas> {
   /// How an analog lane for [entry] turns a raw value into a number, or null
   /// when the lane is drawn digitally. Mirrors the extractor choice in
   /// [_materializeLanes].
+  /// The wire form of [_analogMagnitudeFor]'s reading, or null when the
+  /// lane is digital or read by a custom translator.
+  static AnalogMagnitude? _analogSpecFor(
+    SignalEntry entry,
+    Variable? variable,
+  ) {
+    final isReal = variable?.isReal ?? false;
+    if (!isReal && !entry.renderAsAnalog) return null;
+    return AnalogValueExtractors.servable(
+      isReal: isReal,
+      bitWidth: variable?.bitWidth ?? 1,
+      format: entry.format,
+      config: entry.translatorConfig,
+    );
+  }
+
   static AnalogValueExtractor? _analogMagnitudeFor(
     SignalEntry entry,
     Variable? variable,
@@ -790,11 +908,45 @@ class _WaveformCanvasState extends ConsumerState<WaveformCanvas> {
     List<String> refs,
     ({int start, int end, double ticksPerPixel, double origin}) window,
     Map<String, AnalogValueExtractor> magnitudes,
+    Map<String, AnalogMagnitude> served,
   ) {
     if (!_isCurrent(gen)) return;
     final newChanges = <String, List<SignalChange>>{};
     final newInitial = <String, String?>{};
+    final display = source is DisplayWindowSource
+        ? source as DisplayWindowSource
+        : null;
+    var failed = false;
     for (final r in refs) {
+      if (display != null &&
+          (!magnitudes.containsKey(r) || served.containsKey(r))) {
+        final changes = display.displayChanges(
+          r,
+          window.start,
+          window.end + 1,
+          ticksPerColumn: window.ticksPerPixel,
+          columnOrigin: window.origin,
+          magnitude: served[r],
+        );
+        if (changes == null) {
+          if (display.displayFailed(r, window, magnitude: served[r])) {
+            failed = true;
+          }
+          // Its tiles are still on the way (or failed): keep what the lane
+          // showed.
+          final old = _changesCache[r];
+          if (old != null) {
+            newChanges[r] = old;
+            newInitial[r] = _initialValueCache[r];
+          }
+          continue;
+        }
+        newChanges[r] = changes;
+        // Pending draws nothing before the first change until the value
+        // arrives (_onDisplayUpdate rebuilds then).
+        newInitial[r] = display.displayValueAt(r, window.start).value;
+        continue;
+      }
       if (!source.isSignalLoaded(r)) continue;
       // Extend end by 1 tick so a transition exactly at the range's end is
       // included (TimeMapper.fitAll rounding can land visibleEnd one tick
@@ -819,7 +971,60 @@ class _WaveformCanvasState extends ConsumerState<WaveformCanvas> {
       _cacheStart = window.start;
       _cacheEnd = window.end;
       _cacheTicksPerPixel = window.ticksPerPixel;
+      // A band with a lane that failed to arrive covers no pan: the next
+      // pan or zoom refreshes, and so asks for it again.
+      _cacheFailed = failed;
     });
+    if (failed) _reportDisplayFailure(gen);
+  }
+
+  /// The refresh generation whose display failure was last reported, so one
+  /// refresh reports once however many arrivals rebuild it.
+  int? _displayFailureReported;
+
+  /// Says that lanes of the remote waveform could not be drawn, with a
+  /// Retry that refreshes (asking for them again). A failure is never left
+  /// as a blank lane that looks drawn.
+  void _reportDisplayFailure(int gen) {
+    if (!mounted || _displayFailureReported == gen) return;
+    _displayFailureReported = gen;
+    final l10n = L10N.of(context);
+    showCruxErrorSnack(
+      context,
+      l10n.remoteDisplayLoadFailed,
+      key: const Key('remoteDisplayLoadFailed'),
+      action: CruxToastAction(
+        label: l10n.remoteDisplayRetry,
+        onPressed: () {
+          if (mounted) _scheduleRefresh();
+        },
+      ),
+    );
+  }
+
+  /// Follows [display]'s arrivals (tiles, values) while it is the source.
+  void _watchDisplayUpdates(DisplayWindowSource? display) {
+    if (identical(display, _displaySubSource)) return;
+    unawaited(_displaySub?.cancel());
+    _displaySub = null;
+    _displaySubSource = display;
+    if (display != null) {
+      _displaySub = display.displayUpdates.listen((_) => _onDisplayUpdate());
+    }
+  }
+
+  /// Display data arrived: the current refresh's lanes redraw with it.
+  void _onDisplayUpdate() {
+    final r = _displayRebuild;
+    if (!mounted || r == null || !_isCurrent(r.gen)) return;
+    _rebuildVisibleCaches(
+      r.gen,
+      r.source,
+      r.refs,
+      r.window,
+      r.magnitudes,
+      r.served,
+    );
   }
 
   /// Unloads the least-recently-visible off-screen signals once the loaded set

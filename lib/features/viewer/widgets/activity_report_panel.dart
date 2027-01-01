@@ -7,30 +7,22 @@ import 'dart:typed_data';
 
 import 'package:crux_ide_layout/crux_ide_layout.dart';
 import 'package:crux_material/crux_material.dart';
+import 'package:crux_table/crux_table.dart';
 import 'package:crux_theme/crux_theme.dart'
     show kCruxMonoFontFamily, kCruxMonoFontFamilyFallback;
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:wavecrux/core/providers/browser_download_provider.dart';
 import 'package:wavecrux/core/providers/system_dialog_provider.dart';
+import 'package:wavecrux/core/utils/speakable_text.dart';
 import 'package:wavecrux/domain/models/signal_activity.dart';
 import 'package:wavecrux/domain/models/timescale.dart';
 import 'package:wavecrux/features/signal_tree/providers/signal_tree_providers.dart';
+import 'package:wavecrux/features/viewer/providers/activity_column_layout_provider.dart';
 import 'package:wavecrux/features/viewer/providers/switching_activity_provider.dart';
 import 'package:wavecrux/features/viewer/providers/time_providers.dart';
 import 'package:wavecrux/l10n/generated/l10n.dart';
-import 'package:wavecrux/services/time_format/time_format_service.dart';
-
-// ── Column sort state ─────────────────────────────────────────────────────────
-
-enum _SortColumn {
-  signal,
-  transitions,
-  toggleRate,
-  clock,
-  frequency,
-  dutyCycle,
-}
+import 'package:wavecrux/widgets/table_width_floor.dart';
 
 // ── ActivityReportPanel ───────────────────────────────────────────────────────
 
@@ -49,10 +41,10 @@ class ActivityReportPanel extends ConsumerStatefulWidget {
 }
 
 class _ActivityReportPanelState extends ConsumerState<ActivityReportPanel> {
-  _SortColumn _sortColumn = _SortColumn.toggleRate;
+  ActivityColumn _sortColumn = ActivityColumn.toggleRate;
   bool _ascending = false;
 
-  void _setSort(_SortColumn col) {
+  void _setSort(ActivityColumn col) {
     setState(() {
       if (_sortColumn == col) {
         _ascending = !_ascending;
@@ -68,21 +60,21 @@ class _ActivityReportPanelState extends ConsumerState<ActivityReportPanel> {
       ..sort((a, b) {
         int cmp;
         switch (_sortColumn) {
-          case _SortColumn.signal:
+          case ActivityColumn.signal:
             cmp = a.signalPath.compareTo(b.signalPath);
-          case _SortColumn.transitions:
+          case ActivityColumn.transitions:
             cmp = a.transitionCount.compareTo(b.transitionCount);
-          case _SortColumn.toggleRate:
+          case ActivityColumn.toggleRate:
             cmp = a.toggleRate.compareTo(b.toggleRate);
-          case _SortColumn.clock:
+          case ActivityColumn.clock:
             cmp = (a.isClockCandidate ? 1 : 0).compareTo(
               b.isClockCandidate ? 1 : 0,
             );
-          case _SortColumn.frequency:
+          case ActivityColumn.frequency:
             final af = a.estimatedFrequency ?? -1;
             final bf = b.estimatedFrequency ?? -1;
             cmp = af.compareTo(bf);
-          case _SortColumn.dutyCycle:
+          case ActivityColumn.dutyCycle:
             final ad = a.dutyCycle ?? -1;
             final bd = b.dutyCycle ?? -1;
             cmp = ad.compareTo(bd);
@@ -160,7 +152,6 @@ class _ActivityReportPanelState extends ConsumerState<ActivityReportPanel> {
     final colorScheme = Theme.of(context).colorScheme;
     final activityState = ref.watch(switchingActivityProvider);
     final timescale = ref.watch(currentTimescaleProvider);
-    final formatter = TimeFormatService(timescale: timescale);
 
     if (activityState.isAnalyzing) {
       return _buildAnalyzing(context, l10n, colorScheme);
@@ -172,6 +163,7 @@ class _ActivityReportPanelState extends ConsumerState<ActivityReportPanel> {
     }
 
     final sorted = _sorted(report.signals);
+    final layout = ref.watch(activityColumnLayout.layout);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -183,31 +175,59 @@ class _ActivityReportPanelState extends ConsumerState<ActivityReportPanel> {
           onExportCsv: () => _exportCsv(context, sorted, l10n, timescale),
           totalTransitions: report.totalTransitions,
         ),
-        _ColumnHeaderRow(
-          l10n: l10n,
-          colorScheme: colorScheme,
-          sortColumn: _sortColumn,
-          ascending: _ascending,
-          onSort: _setSort,
-        ),
         Expanded(
-          child: ListView.builder(
-            padding: EdgeInsets.zero,
-            itemCount: sorted.length,
-            itemExtent: 28,
-            itemBuilder: (_, i) => _SignalRow(
-              activity: sorted[i],
-              colorScheme: colorScheme,
-              l10n: l10n,
-              formatter: formatter,
-              timescale: timescale,
-              onTap: () => ref
-                  .read(selectedVariablesProvider.notifier)
-                  .selectOnly(sorted[i].signalPath),
+          child: TableWidthFloor(
+            floor:
+                activityColumns.columns.length * activityColumns.minColumnWidth,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                CruxTableHeader<ActivityColumn>(
+                  tableId: kActivityTableId,
+                  layout: layout,
+                  controller: ref.read(activityColumnLayout.layout.notifier),
+                  cellBuilder: (context, column) => _headerCell(l10n, column),
+                ),
+                Expanded(
+                  child: ListView.builder(
+                    padding: EdgeInsets.zero,
+                    itemCount: sorted.length,
+                    itemExtent: kCruxTableRowHeight,
+                    itemBuilder: (_, i) => _SignalRow(
+                      activity: sorted[i],
+                      layout: layout,
+                      l10n: l10n,
+                      timescale: timescale,
+                      onTap: () => ref
+                          .read(selectedVariablesProvider.notifier)
+                          .selectOnly(sorted[i].signalPath),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ),
       ],
+    );
+  }
+
+  Widget _headerCell(L10N l10n, ActivityColumn column) {
+    final sorted = column == _sortColumn;
+    return SizedBox(
+      height: kCruxTableRowHeight,
+      child: CruxSortableHeaderCell(
+        key: cruxTableHeaderKey(kActivityTableId, column),
+        label: _columnLabel(l10n, column),
+        sorted: sorted,
+        ascending: _ascending,
+        semanticsValue: !sorted
+            ? null
+            : _ascending
+            ? l10n.transactionTableSortedAscending
+            : l10n.transactionTableSortedDescending,
+        onTap: () => _setSort(column),
+      ),
     );
   }
 
@@ -306,280 +326,131 @@ class _PanelHeader extends StatelessWidget {
   );
 }
 
-// ── _ColumnHeaderRow ──────────────────────────────────────────────────────────
-
-class _ColumnHeaderRow extends StatelessWidget {
-  const _ColumnHeaderRow({
-    required this.l10n,
-    required this.colorScheme,
-    required this.sortColumn,
-    required this.ascending,
-    required this.onSort,
-  });
-
-  final L10N l10n;
-  final ColorScheme colorScheme;
-  final _SortColumn sortColumn;
-  final bool ascending;
-  final void Function(_SortColumn) onSort;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: 24,
-      color: colorScheme.surfaceContainerHigh,
-      child: Row(
-        children: [
-          _HeaderCell(
-            label: l10n.activityColumnSignalPath,
-            col: _SortColumn.signal,
-            flex: 3,
-            sortColumn: sortColumn,
-            ascending: ascending,
-            onSort: onSort,
-            colorScheme: colorScheme,
-          ),
-          _HeaderCell(
-            label: l10n.activityColumnTransitions,
-            col: _SortColumn.transitions,
-            flex: 2,
-            sortColumn: sortColumn,
-            ascending: ascending,
-            onSort: onSort,
-            colorScheme: colorScheme,
-          ),
-          _HeaderCell(
-            label: l10n.activityColumnToggleRate,
-            col: _SortColumn.toggleRate,
-            flex: 2,
-            sortColumn: sortColumn,
-            ascending: ascending,
-            onSort: onSort,
-            colorScheme: colorScheme,
-          ),
-          _HeaderCell(
-            label: l10n.activityColumnClock,
-            col: _SortColumn.clock,
-            flex: 1,
-            sortColumn: sortColumn,
-            ascending: ascending,
-            onSort: onSort,
-            colorScheme: colorScheme,
-          ),
-          _HeaderCell(
-            label: l10n.activityColumnFrequency,
-            col: _SortColumn.frequency,
-            flex: 2,
-            sortColumn: sortColumn,
-            ascending: ascending,
-            onSort: onSort,
-            colorScheme: colorScheme,
-          ),
-          _HeaderCell(
-            label: l10n.activityColumnDutyCycle,
-            col: _SortColumn.dutyCycle,
-            flex: 2,
-            sortColumn: sortColumn,
-            ascending: ascending,
-            onSort: onSort,
-            colorScheme: colorScheme,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _HeaderCell extends StatelessWidget {
-  const _HeaderCell({
-    required this.label,
-    required this.col,
-    required this.flex,
-    required this.sortColumn,
-    required this.ascending,
-    required this.onSort,
-    required this.colorScheme,
-  });
-
-  final String label;
-  final _SortColumn col;
-  final int flex;
-  final _SortColumn sortColumn;
-  final bool ascending;
-  final void Function(_SortColumn) onSort;
-  final ColorScheme colorScheme;
-
-  @override
-  Widget build(BuildContext context) {
-    final isActive = sortColumn == col;
-    return Expanded(
-      flex: flex,
-      child: InkWell(
-        onTap: () => onSort(col),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.4,
-                    color: isActive
-                        ? colorScheme.primary
-                        : colorScheme.onSurfaceVariant,
-                  ),
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              if (isActive)
-                Icon(
-                  ascending ? Icons.arrow_upward : Icons.arrow_downward,
-                  size: 10,
-                  color: colorScheme.primary,
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 // ── _SignalRow ─────────────────────────────────────────────────────────────────
+
+String _columnLabel(L10N l10n, ActivityColumn column) => switch (column) {
+  ActivityColumn.signal => l10n.activityColumnSignalPath,
+  ActivityColumn.transitions => l10n.activityColumnTransitions,
+  ActivityColumn.toggleRate => l10n.activityColumnToggleRate,
+  ActivityColumn.clock => l10n.activityColumnClock,
+  ActivityColumn.frequency => l10n.activityColumnFrequency,
+  ActivityColumn.dutyCycle => l10n.activityColumnDutyCycle,
+};
 
 class _SignalRow extends StatelessWidget {
   const _SignalRow({
     required this.activity,
-    required this.colorScheme,
+    required this.layout,
     required this.l10n,
-    required this.formatter,
     required this.timescale,
     required this.onTap,
   });
 
   final SignalActivity activity;
-  final ColorScheme colorScheme;
+  final CruxColumnLayout<ActivityColumn> layout;
   final L10N l10n;
-  final TimeFormatService formatter;
   final Timescale? timescale;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final text = theme.textTheme.bodySmall!.copyWith(
+      color: colorScheme.onSurface,
+    );
+    final mono = text.copyWith(
+      fontFamily: kCruxMonoFontFamily,
+      fontFamilyFallback: kCruxMonoFontFamilyFallback,
+    );
     final freq = activity.estimatedFrequency != null
         ? _formatFreq(activity.estimatedFrequency!)
         : '—';
     final dc = activity.dutyCycle != null
         ? '${(activity.dutyCycle! * 100).toStringAsFixed(1)}%'
         : '—';
+    final rate = _formatToggleRate(activity.toggleRate, timescale);
+    final words = SpeakableGlyphWords.of(l10n);
+    // The row's one announcement. A column with no value is left out.
+    final spoken = <String>[
+      activity.signalPath,
+      '${l10n.activityColumnTransitions} ${activity.transitionCount}',
+      '${l10n.activityColumnToggleRate} $rate',
+      if (activity.isClockCandidate) l10n.activityClockLabel,
+      if (activity.estimatedFrequency != null)
+        '${l10n.activityColumnFrequency} $freq',
+      if (activity.dutyCycle != null) '${l10n.activityColumnDutyCycle} $dc',
+    ].map((part) => speakableText(part, words)).join(', ');
 
-    return InkWell(
-      onTap: onTap,
-      child: Row(
-        children: [
-          // Signal Path (flex 3) — leaf name shown, full path in tooltip
-          Expanded(
-            flex: 3,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6),
-              child: Tooltip(
-                message: activity.signalPath,
-                child: Text(
-                  activity.signalPath.contains('.')
-                      ? activity.signalPath.split('.').last
-                      : activity.signalPath,
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontFamily: kCruxMonoFontFamily,
-                    fontFamilyFallback: kCruxMonoFontFamilyFallback,
-                    color: colorScheme.onSurface,
+    int flex(ActivityColumn column) => layout.flexOf(column);
+
+    return Semantics(
+      container: true,
+      button: true,
+      label: spoken,
+      child: InkWell(
+        onTap: onTap,
+        child: Row(
+          children: [
+            // The leaf name; the full path is its tooltip.
+            CruxTableCell(
+              text: activity.signalPath.contains('.')
+                  ? activity.signalPath.split('.').last
+                  : activity.signalPath,
+              tooltip: activity.signalPath,
+              flex: flex(ActivityColumn.signal),
+              style: mono,
+            ),
+            CruxTableCell(
+              text: '${activity.transitionCount}',
+              flex: flex(ActivityColumn.transitions),
+              style: text,
+            ),
+            CruxTableCell(
+              text: rate,
+              flex: flex(ActivityColumn.toggleRate),
+              style: mono,
+            ),
+            Expanded(
+              flex: flex(ActivityColumn.clock),
+              child: ExcludeSemantics(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: kCruxTableCellPadding,
                   ),
-                  overflow: TextOverflow.ellipsis,
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: activity.isClockCandidate
+                        ? Tooltip(
+                            message: l10n.activityClockLabel,
+                            triggerMode: TooltipTriggerMode.manual,
+                            child: Icon(
+                              Icons.access_time,
+                              size: 16,
+                              color: colorScheme.tertiary,
+                            ),
+                          )
+                        : const SizedBox.shrink(),
+                  ),
                 ),
               ),
             ),
-          ),
-          // Transitions (flex 2)
-          Expanded(
-            flex: 2,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6),
-              child: Text(
-                '${activity.transitionCount}',
-                style: TextStyle(fontSize: 11, color: colorScheme.onSurface),
+            CruxTableCell(
+              text: freq,
+              flex: flex(ActivityColumn.frequency),
+              style: mono.copyWith(
+                color: activity.isClockCandidate
+                    ? colorScheme.tertiary
+                    : colorScheme.onSurfaceVariant,
               ),
             ),
-          ),
-          // Toggle Rate (flex 2)
-          Expanded(
-            flex: 2,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6),
-              child: Text(
-                _formatToggleRate(activity.toggleRate, timescale),
-                style: TextStyle(
-                  fontSize: 11,
-                  fontFamily: kCruxMonoFontFamily,
-                  fontFamilyFallback: kCruxMonoFontFamilyFallback,
-                  color: colorScheme.onSurface,
-                ),
-              ),
+            CruxTableCell(
+              text: dc,
+              flex: flex(ActivityColumn.dutyCycle),
+              style: mono,
             ),
-          ),
-          // Clock? (flex 1)
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6),
-              child: activity.isClockCandidate
-                  ? Tooltip(
-                      message: l10n.activityClockLabel,
-                      child: Icon(
-                        Icons.access_time,
-                        size: 14,
-                        color: colorScheme.tertiary,
-                      ),
-                    )
-                  : const SizedBox.shrink(),
-            ),
-          ),
-          // Frequency (flex 2)
-          Expanded(
-            flex: 2,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6),
-              child: Text(
-                freq,
-                style: TextStyle(
-                  fontSize: 11,
-                  fontFamily: kCruxMonoFontFamily,
-                  fontFamilyFallback: kCruxMonoFontFamilyFallback,
-                  color: activity.isClockCandidate
-                      ? colorScheme.tertiary
-                      : colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ),
-          ),
-          // Duty Cycle (flex 2)
-          Expanded(
-            flex: 2,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6),
-              child: Text(
-                dc,
-                style: TextStyle(
-                  fontSize: 11,
-                  fontFamily: kCruxMonoFontFamily,
-                  fontFamilyFallback: kCruxMonoFontFamilyFallback,
-                  color: colorScheme.onSurface,
-                ),
-              ),
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

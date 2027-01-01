@@ -10,7 +10,7 @@ import 'dart:io'
         FileSystemException,
         stderr,
         stdout;
-import 'package:crux_cxp/crux_cxp.dart' show CxpPathContainment;
+import 'package:crux_cxp/crux_cxp.dart' show CxpPathContainment, CxpTime;
 import 'package:crux_license/crux_license.dart';
 import 'package:crux_material/crux_material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -39,9 +39,11 @@ import 'package:wavecrux/domain/models/variable.dart';
 import 'package:wavecrux/features/cursors/providers/cursor_providers.dart';
 import 'package:wavecrux/features/decoders/providers/active_decoders_provider.dart';
 import 'package:wavecrux/features/settings/providers/settings_providers.dart';
+import 'package:wavecrux/features/signal_tree/providers/signal_tree_providers.dart';
 import 'package:wavecrux/features/tabs/providers/tab_providers.dart';
 import 'package:wavecrux/features/viewer/providers/export_providers.dart';
 import 'package:wavecrux/features/viewer/providers/navigation_provider.dart';
+import 'package:wavecrux/features/viewer/providers/panel_layout_provider.dart';
 import 'package:wavecrux/features/viewer/providers/session_providers.dart';
 import 'package:wavecrux/features/viewer/providers/signal_group_providers.dart';
 import 'package:wavecrux/features/viewer/providers/time_providers.dart';
@@ -52,7 +54,13 @@ import 'package:wavecrux/plugins/decoder_registry.dart';
 import 'package:wavecrux/services/decoders/decoder_auto_bind_service.dart';
 import 'package:wavecrux/services/decoders/decoder_chain.dart';
 import 'package:wavecrux/services/export/image_export_service.dart';
+import 'package:wavecrux/services/host_bridge/host_bridge_messages.dart'
+    show
+        kHostBridgeLookupNamesCommand,
+        kHostBridgeMaxLookupNames,
+        kHostBridgeRevealScopeCommand;
 import 'package:wavecrux/services/policy/org_decoder_settings.dart';
+import 'package:wavecrux/services/remote/cxp/cxp_time_landing.dart';
 import 'package:wavecrux/services/remote/wcp_server.dart';
 import 'package:wavecrux/services/session/session_service.dart';
 import 'package:wavecrux/services/tabs/tab_container_manager.dart';
@@ -62,6 +70,7 @@ import 'package:wavecrux/services/waveform_geom/time_mapper.dart';
 part 'remote_control_notifier.g.dart';
 part 'wcp_decoders.dart';
 part 'wcp_displayed_items.dart';
+part 'wcp_editor_host.dart';
 part 'wcp_export.dart';
 part 'wcp_load.dart';
 part 'wcp_rows.dart';
@@ -70,6 +79,10 @@ part 'wcp_transitions.dart';
 
 /// The same logger the WCP server reports its own faults on.
 final _log = Logger('wavecrux.wcp');
+
+/// The values of `set_cursor`'s `cursor` parameter.
+const String _kPrimaryCursor = 'primary';
+const String _kSecondaryCursor = 'secondary';
 
 // ── SelectedSignal ─────────────────────────────────────────────────────────────
 
@@ -246,10 +259,15 @@ class RemoteControlNotifier extends _$RemoteControlNotifier {
 
   // ── command dispatch ───────────────────────────────────────────────────────
 
+  /// Runs one WCP [command]. [fromPeer] marks a primary cursor the command
+  /// places as placed on another program's behalf, so the CXP selection
+  /// emitter does not announce it as the user's own move: the editor-host
+  /// relay sets it (`wcp_editor_host.dart`); the TCP server does not.
   Future<Map<String, dynamic>?> _handleCommand(
     String command,
-    Map<String, dynamic> data,
-  ) async {
+    Map<String, dynamic> data, {
+    bool fromPeer = false,
+  }) async {
     switch (command) {
       case 'load':
         return await _handleLoad(data);
@@ -268,7 +286,7 @@ class RemoteControlNotifier extends _$RemoteControlNotifier {
       case 'get_item_info':
         return await _handleGetItemInfo(data);
       case 'set_cursor':
-        return await _handleSetCursor(data);
+        return await _handleSetCursor(data, fromPeer: fromPeer);
       case 'set_viewport_range':
         return await _handleSetViewportRange(data);
       case 'set_viewport_to':
@@ -396,10 +414,13 @@ class RemoteControlNotifier extends _$RemoteControlNotifier {
 
     final recursive = data['recursive'] == true;
     final allVars = source.findVariables(const SignalFilter());
+    final index = WaveSignalIndex.fromVariables(allVars);
 
     final toAdd = <Variable>[];
     for (final path in paths) {
-      toAdd.addAll(_resolveItemPath(path, allVars, recursive: recursive));
+      toAdd.addAll(
+        _resolveItemPath(path, allVars, index, recursive: recursive),
+      );
     }
 
     final before = {
@@ -425,7 +446,7 @@ class RemoteControlNotifier extends _$RemoteControlNotifier {
       final item = _registry.register(
         row.id,
         v.name,
-        v.fullPath,
+        index.nameOf(v),
         type: _kTypeVariable,
       );
       addedItems.add(_itemToJson(item));
@@ -434,15 +455,18 @@ class RemoteControlNotifier extends _$RemoteControlNotifier {
   }
 
   /// Resolves one `add_items` entry to the variables it denotes, throwing
-  /// [WcpException] code 6 when nothing matches. Never mutates state.
+  /// [WcpException] code 6 when nothing matches, or when the entry is a path
+  /// more than one variable holds (it is ambiguous, and none of them is
+  /// added for it). Never mutates state.
   List<Variable> _resolveItemPath(
     String path,
-    List<Variable> allVars, {
+    List<Variable> allVars,
+    WaveSignalIndex index, {
     required bool recursive,
   }) {
-    for (final v in allVars) {
-      if (v.signalRef == path || v.fullPath == path) return [v];
-    }
+    final variable = index.resolve(path);
+    if (variable != null) return [variable];
+    if (index.ambiguous.containsKey(path)) throw _itemNotFound(index, path);
     final prefix = '$path.';
     final scopeVars = allVars.where((v) {
       if (!v.fullPath.startsWith(prefix)) return false;
@@ -521,14 +545,31 @@ class RemoteControlNotifier extends _$RemoteControlNotifier {
     'type': item.type,
   };
 
+  /// `set_cursor`: places the primary cursor at `timestamp`, or, with the
+  /// WaveCrux parameter `cursor: "secondary"`, the secondary (measurement)
+  /// cursor. A client written against the standard sends no `cursor` and
+  /// gets the primary, as before.
   Future<Map<String, dynamic>?> _handleSetCursor(
-    Map<String, dynamic> data,
-  ) async {
+    Map<String, dynamic> data, {
+    bool fromPeer = false,
+  }) async {
     final timestamp = data['timestamp'];
     if (timestamp is! int) {
       throw const WcpException('"timestamp" must be an integer', code: 3);
     }
-    _activeTab.read(cursorStateProvider.notifier).placePrimary(timestamp);
+    final which = data['cursor'] ?? _kPrimaryCursor;
+    if (which != _kPrimaryCursor && which != _kSecondaryCursor) {
+      throw const WcpException(
+        '"cursor" must be "$_kPrimaryCursor" or "$_kSecondaryCursor"',
+        code: 3,
+      );
+    }
+    final cursor = _activeTab.read(cursorStateProvider.notifier);
+    if (which == _kSecondaryCursor) {
+      cursor.placeSecondary(timestamp);
+    } else {
+      cursor.placePrimary(timestamp, fromPeer: fromPeer);
+    }
     return null;
   }
 
@@ -766,17 +807,13 @@ class RemoteControlNotifier extends _$RemoteControlNotifier {
     // handle before querying. loadSignal/isSignalLoaded/valueAt key off
     // Variable.signalRef, not the path string; accept either the ref or the
     // full path so callers can pass whichever they hold (mirrors the
-    // add_items resolution above).
-    Variable? variable;
-    for (final v in source.findVariables(const SignalFilter())) {
-      if (v.signalRef == signalPath || v.fullPath == signalPath) {
-        variable = v;
-        break;
-      }
-    }
-    if (variable == null) {
-      throw WcpException('Item not found: $signalPath', code: 6);
-    }
+    // add_items resolution above). A path more than one variable holds
+    // names no value: it is refused as ambiguous, never read as one of them.
+    final index = WaveSignalIndex.fromVariables(
+      source.findVariables(const SignalFilter()),
+    );
+    final variable = index.resolve(signalPath);
+    if (variable == null) throw _itemNotFound(index, signalPath);
     final signalRef = variable.signalRef;
     if (!source.isSignalLoaded(signalRef)) {
       await source.loadSignal(signalRef);
@@ -916,6 +953,10 @@ class RemoteControlNotifier extends _$RemoteControlNotifier {
   /// Parses a `set_item_color` colour: `#RGB`, `#RRGGBB` or `#RRGGBBAA`
   /// (the `#` optional), or a common colour name in any case, the form
   /// clients written against Surfer send.
+  ///
+  /// Eight digits put the alpha last, as CSS Color 4 hex notation does
+  /// (`#00ff0080` is green at alpha 0x80); [Color] wants it first, so the
+  /// last two digits move to the front.
   Color? _parseColor(String raw) {
     final named = _kNamedColors[raw.trim().toLowerCase()];
     if (named != null) return Color(named);
@@ -925,10 +966,10 @@ class RemoteControlNotifier extends _$RemoteControlNotifier {
       clean = [for (final c in clean.split('')) '$c$c'].join();
     }
     if (clean.length != 6 && clean.length != 8) return null;
-    final value = int.tryParse(
-      clean.length == 6 ? 'FF$clean' : clean,
-      radix: 16,
-    );
+    final argb = clean.length == 6
+        ? 'FF$clean'
+        : '${clean.substring(6)}${clean.substring(0, 6)}';
+    final value = int.tryParse(argb, radix: 16);
     if (value == null) return null;
     return Color(value);
   }

@@ -31,6 +31,7 @@ List<Scope> _buildRootScopes(
     // because every fill is copied into a Dart list before the walk recurses.
     final scopeBuf = arena<ffi.Uint64>(totalScopes);
     final varBuf = arena<ffi.Uint64>(totalVars == 0 ? 1 : totalVars);
+    final indexBuf = arena<ffi.Int64>(2);
     final count = wffi.wellen_root_scopes(handle, scopeBuf, totalScopes);
     if (count <= 0) return const <Scope>[];
     // Copy the root indices out before recursing — _buildScope reuses
@@ -47,6 +48,7 @@ List<Scope> _buildRootScopes(
           totalScopes,
           varBuf,
           totalVars,
+          indexBuf,
         ),
     ];
   });
@@ -63,11 +65,12 @@ List<Scope> _buildRootLevelVarScope(
   if (totalVars == 0) return const [];
   return using((arena) {
     final buf = arena<ffi.Uint64>(totalVars);
+    final indexBuf = arena<ffi.Int64>(2);
     final count = wffi.wellen_root_vars(handle, buf, totalVars);
     if (count <= 0) return const <Scope>[];
     final vars = List.generate(
       count,
-      (i) => _buildVariable(wffi, handle, buf[i], ''),
+      (i) => _buildVariable(wffi, handle, buf[i], '', indexBuf),
     );
     return [
       Scope(name: '', type: ScopeType.module, path: '', variables: vars),
@@ -78,6 +81,8 @@ List<Scope> _buildRootLevelVarScope(
 /// Builds one [Scope] subtree. [scopeBuf] / [varBuf] are the walk-wide
 /// scratch index buffers allocated once in [_buildRootScopes] — each fill
 /// below is copied into a Dart list before recursing, so reuse is safe.
+/// [indexBuf] holds two `int64`s for each variable's declared range, read
+/// out before the next variable's.
 Scope _buildScope(
   WellenFfi wffi,
   ffi.Pointer<WellenHandle> handle,
@@ -87,6 +92,7 @@ Scope _buildScope(
   int totalScopes,
   ffi.Pointer<ffi.Uint64> varBuf,
   int totalVars,
+  ffi.Pointer<ffi.Int64> indexBuf,
 ) {
   final namePtr = wffi.wellen_scope_name(handle, idx);
   final name = namePtr.address != 0
@@ -127,10 +133,12 @@ Scope _buildScope(
           totalScopes,
           varBuf,
           totalVars,
+          indexBuf,
         ),
     ],
     variables: [
-      for (final vi in childVarIndices) _buildVariable(wffi, handle, vi, path),
+      for (final vi in childVarIndices)
+        _buildVariable(wffi, handle, vi, path, indexBuf),
     ],
   );
 }
@@ -140,6 +148,7 @@ Variable _buildVariable(
   ffi.Pointer<WellenHandle> handle,
   int idx,
   String scopePath,
+  ffi.Pointer<ffi.Int64> indexBuf,
 ) {
   final namePtr = wffi.wellen_var_name(handle, idx);
   final name = namePtr.address != 0
@@ -149,6 +158,9 @@ Variable _buildVariable(
   final dirInt = wffi.wellen_var_direction(handle, idx);
   final length = wffi.wellen_var_length(handle, idx);
   final signalRef = wffi.wellen_var_signal_ref(handle, idx);
+  // 1: the declaration gives a range; 0: none; -1: an error, read as none.
+  final hasIndex =
+      wffi.wellen_var_index(handle, idx, indexBuf, indexBuf + 1) == 1;
 
   return Variable(
     name: name,
@@ -158,6 +170,7 @@ Variable _buildVariable(
     signalRef: signalRef.toString(),
     scopePath: scopePath,
     bitWidth: length > 0 ? length : null,
+    indexRange: hasIndex ? VarIndexRange(indexBuf[0], indexBuf[1]) : null,
   );
 }
 
@@ -200,6 +213,7 @@ ScopeType _toScopeType(int v) => switch (v) {
   WELLEN_SCOPE_INTERFACE => ScopeType.svInterface,
   WELLEN_SCOPE_PACKAGE => ScopeType.svPackage,
   WELLEN_SCOPE_PROGRAM => ScopeType.svProgram,
+  WELLEN_SCOPE_SV_ARRAY => ScopeType.svArray,
   WELLEN_SCOPE_VHDL_ARCH => ScopeType.vhdlArchitecture,
   WELLEN_SCOPE_VHDL_PROC => ScopeType.vhdlProcedure,
   WELLEN_SCOPE_VHDL_FUNC => ScopeType.vhdlFunction,

@@ -91,7 +91,7 @@ AiTool _searchSignalTool() => AiTool(
         for (final r in answer.returned)
           AiCoordinate(
             signalRef: r.variable.signalRef,
-            signalPath: r.variable.fullPath,
+            signalPath: answer.index.nameOf(r.variable),
           ),
       ],
     );
@@ -130,10 +130,9 @@ AiTool _getTransitionsInWindowTool() => AiTool(
 
     final signalArg = _asString(args['signal']);
     if (signalArg == null) return AiToolResult.failure('Missing "signal".');
-    final variable = _resolveVariable(ref, signalArg);
-    if (variable == null) {
-      return AiToolResult.failure('Unknown signal: "$signalArg".');
-    }
+    final index = WaveSignalIndex(source.rootScopes);
+    final variable = index.resolve(signalArg);
+    if (variable == null) return _signalNotFound(index, signalArg);
 
     final start = _asInt(args['startTime']);
     final end = _asInt(args['endTime']);
@@ -149,6 +148,7 @@ AiTool _getTransitionsInWindowTool() => AiTool(
       start: lo,
       end: hi,
       limit: limit,
+      name: index.nameOf(variable),
     );
 
     return AiToolResult.ok(
@@ -157,7 +157,7 @@ AiTool _getTransitionsInWindowTool() => AiTool(
         for (final c in answer.returned)
           AiCoordinate(
             signalRef: variable.signalRef,
-            signalPath: variable.fullPath,
+            signalPath: answer.name,
             time: c.time,
           ),
       ],
@@ -262,7 +262,11 @@ AiTool _getSelectionContextTool() => AiTool(
     final source = _source(ref);
     if (source == null) return AiToolResult.failure('No waveform loaded.');
 
-    final signals = _selectionSignals(ref, args)
+    final index = WaveSignalIndex(source.rootScopes);
+    for (final s in _asStringList(args['signals']) ?? const <String>[]) {
+      if (index.ambiguous.containsKey(s)) return _signalNotFound(index, s);
+    }
+    final signals = _selectionSignals(ref, args, index)
       ..sort((a, b) => a.fullPath.compareTo(b.fullPath));
     final (lo, hi) = _selectionWindow(ref, args, source);
     final maxPerSignal = _asInt(args['maxTransitionsPerSignal']) ?? 32;
@@ -276,21 +280,14 @@ AiTool _getSelectionContextTool() => AiTool(
       final valueAtStart = source.valueAt(v.signalRef, lo);
       final changes = source.changesInRange(v.signalRef, lo, hi);
       final limited = changes.take(maxPerSignal).toList();
+      final name = index.nameOf(v);
 
       citations.add(
-        AiCoordinate(
-          signalRef: v.signalRef,
-          signalPath: v.fullPath,
-          time: lo,
-        ),
+        AiCoordinate(signalRef: v.signalRef, signalPath: name, time: lo),
       );
       for (final c in limited) {
         citations.add(
-          AiCoordinate(
-            signalRef: v.signalRef,
-            signalPath: v.fullPath,
-            time: c.time,
-          ),
+          AiCoordinate(signalRef: v.signalRef, signalPath: name, time: c.time),
         );
       }
 
@@ -307,7 +304,7 @@ AiTool _getSelectionContextTool() => AiTool(
           citations.add(
             AiCoordinate(
               signalRef: v.signalRef,
-              signalPath: v.fullPath,
+              signalPath: name,
               time: origin.originTime,
             ),
           );
@@ -315,7 +312,7 @@ AiTool _getSelectionContextTool() => AiTool(
       }
 
       signalEntries.add(<String, Object?>{
-        'path': v.fullPath,
+        'path': name,
         'signalRef': v.signalRef,
         'bitWidth': v.bitWidth,
         'valueAtStart': valueAtStart,
@@ -447,21 +444,32 @@ const int _kMaxSelectionTransactions = 64;
 
 WaveformDataSource? _source(Ref ref) => ref.read(waveformSourceProvider).value;
 
-/// Resolves a signal argument that may be either a [Variable.signalRef] or a
-/// full hierarchical path.
-Variable? _resolveVariable(Ref ref, String signal) => resolveSignal(
-  ref.read(signalVariablesByPathProvider),
-  ref.read(signalVariablesMapProvider),
-  signal,
-);
+/// The failure for a signal argument [index] resolves to no variable. A
+/// path more than one variable holds is refused with the command line's
+/// `signal.not_found` message and fix, naming it ambiguous and each holder,
+/// never read as one of them.
+AiToolResult _signalNotFound(WaveSignalIndex index, String signal) {
+  if (!index.ambiguous.containsKey(signal)) {
+    return AiToolResult.failure('Unknown signal: "$signal".');
+  }
+  return AiToolResult.failure(
+    '${index.notFoundMessage(signal, null)}; '
+    '${index.notFoundFix(signal, otherwise: '')}',
+  );
+}
 
 /// The signals a selection-context call applies to: an explicit list (resolved
-/// from refs/paths) or the current tree selection.
-List<Variable> _selectionSignals(Ref ref, Map<String, Object?> args) {
+/// from refs/paths through [WaveSignalIndex]; the handler has already refused
+/// a path more than one variable holds) or the current tree selection.
+List<Variable> _selectionSignals(
+  Ref ref,
+  Map<String, Object?> args,
+  WaveSignalIndex index,
+) {
   final explicit = _asStringList(args['signals']);
   if (explicit != null && explicit.isNotEmpty) {
     return <Variable>[
-      for (final s in explicit) ?_resolveVariable(ref, s),
+      for (final s in explicit) ?index.resolve(s),
     ];
   }
   // The tree selection is keyed by fullPath (row identity), so resolve

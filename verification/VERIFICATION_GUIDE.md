@@ -3420,7 +3420,9 @@ register it.
      the same. With the window minimised or behind another, run the binary
      with no arguments: the running window comes to the front and nothing
      else starts. Run it with `--no-restore`: a second window starts, as
-     before. Use installed release builds: a debug or profile build hands
+     before. Quit WaveCrux, start it with `--no-restore`, then run the binary
+     with no arguments: the first window comes to the front and no second
+     window starts. Use installed release builds: a debug or profile build hands
      over links only.
    - These per-OS link checks are **MANUAL** and are Martin's, at a Windows
      machine and a Linux machine (the hand-off crosses real processes and the
@@ -5083,7 +5085,10 @@ widget that builds its state in steps, its preparation) with Cancel and Retry
 | Synthetic 1000/500/100 signal load and add | **HYBRID** (`perf.yml` runs `test/perf/engine_bench.dart` and `test/benchmarks/waveform_paint_benchmark.dart` weekly); perceptual 60 fps **MANUAL** |
 | Size-scaled open watchdog arithmetic (base, per-MB, cap) | **UNIT** (`test/services/waveform/wellen_provider_failure_paths_test.dart` — "scaledOpenTimeout" group) |
 | Batched loading: signals asked for together take one native load call; a 1M-change clock, a 7-change signal and a counter equal their generator's definition; FST values equal the per-signal path; a bad ref fails alone; refs outside u32 are refused; cancel stops a batch between native calls; close cancels | **UNIT** (`test/services/waveform/wellen_provider_batch_load_test.dart`) |
-| Native batch load and compact change list on a synthetic FST (2M-change clock): one load call for three signals, values equal the generator's definition and `wellen_signal_changes`, short buffers refused untouched | **UNIT** (Rust, `native/wellen_ffi/src/lib.rs` — `batch_load` module, `cargo test`) |
+| Native batch load and compact change list on a synthetic FST (2M-change clock): one load call for three signals, values equal the generator's definition and `wellen_signal_changes`, short buffers refused untouched; bit vectors report their width and are written without offsets, values of differing width are not | **UNIT** (Rust, `native/wellen_ffi/src/lib.rs` — `batch_load` module, `cargo test`) |
+| Fixed-width change lists: the store answers every query as the offsets form does, from the FFI provider, the display queries and the x index | **UNIT** (`test/services/waveform/compact_changes_test.dart`, `display_changes_test.dart`, `wellen_provider_batch_load_test.dart`) |
+| Web batched loading: one WASM load call for signals asked for together, both list forms read, an unknown ref fails alone, close cancels | **WIDGET, browser** (`test/services/waveform/wellen_wasm_provider_batch_web_test.dart`, fake module; `tool/run_web_widget_tests.sh`) |
+| The same against the real WASM module: one load call, values equal to loading one at a time | **INTEGRATION** (`integration_test/web/web_batch_load_test.dart`, CI's `integration-web.yml`) |
 | Session load time and peak RSS on a real capture | **HYBRID** (`test/perf/session_load_bench.dart`, runs only with `PERF_SESSION`; perf.yml runs it report-only on a generated FST) |
 | Closing a tab (disposing its container) cancels pending and in-flight loads, kills the worker and clears the cache; a busy worker is killed at once; chosen loads cancel alone; one tab's blocked worker does not hold up another's load | **UNIT** (`test/services/waveform/wellen_provider_cancel_test.dart`) |
 | Stage overlay: loaded of bound with a determinate bar, Cancel gives the canceled state, Retry reloads, Tab reaches Cancel, each change announced, build percentage and its Cancel and Retry | **WIDGET** (`test/features/stage/widgets/stage_instance_progress_overlay_test.dart`) |
@@ -7592,7 +7597,7 @@ The Recent Files list holds files the user **intentionally opened**: waveform da
 
 **What it does (plain language):** the top-level application window's size, on-screen position, and maximized state are saved **as you resize / move / maximize the window** (debounced, written live during the session) — and again as a best-effort capture at quit — then restored on the next launch, so WaveCrux reopens exactly where you left it (VS Code-style). The geometry is stored in the auto-managed workspace document (`workspace.json`) under `extras.windowBounds` — it is *window*-level, not per-tab, so it rides along with the same session restore the tabs use. Desktop only, and specifically the platforms that drive `window_manager`: **Windows and Linux** (macOS keeps its native title bar and is out of scope for this increment; web has no OS window).
 
-> **Why live, not quit-only:** a quit-time-only flush is unreliable on desktop — a hard window-close, an OS kill, or stopping a `flutter run` debug session terminates the process before the async write lands (the original symptom: `workspace.json` never updated and the window reverted to default every launch). Persisting on each resize/move via a `window_manager` `WindowListener` — the same "save on change" model tabs use — is what makes restore dependable. Verify by resizing, then **killing the process hard** (e.g. stop the debugger) and relaunching: the size must still restore.
+> **Why live, not quit-only:** a quit-time-only flush is unreliable on desktop — a hard window-close, an OS kill, or stopping a `flutter run` debug session terminates the process before the async write lands (the original symptom: `workspace.json` never updated and the window reverted to default every launch). Persisting on each resize/move, from the window's moved, resized, maximized and restored events that the window chrome listens to — the same "save on change" model tabs use — is what makes restore dependable. Verify by resizing, then **killing the process hard** (e.g. stop the debugger) and relaunching: the size must still restore.
 
 **Setup:** A Windows or Linux build. `AppSettings.restoreTabsOnLaunch` must be ON (geometry is part of session restore; with restore disabled, the quit-time flush is skipped and geometry is not persisted).
 
@@ -7620,11 +7625,11 @@ The Recent Files list holds files the user **intentionally opened**: waveform da
 
 | Test | Automation Assessment |
 |---|---|
-| `WindowBounds` JSON round-trip, sanitize/clamp (off-screen, degenerate, maximized) | **AUTOMATED — UNIT** (`test/domain/models/window_bounds_test.dart`) |
+| `WindowBounds` JSON round-trip, sanitize/clamp (off-screen, degenerate, maximized), `fittedToDisplays` multi-display fit | **AUTOMATED — UNIT** (shared with every product: `crux_window_chrome`'s `window_bounds_test.dart` in crux-shared) |
 | Workspace `extras` read/write helpers + side-effect-free `peekPersistedWindowBounds` (temp-dir); platform gating of `initDesktopWindowChrome`; persister debounce and close-time write | **AUTOMATED — UNIT** (shared with every product: `crux_window_chrome`'s `window_bounds_store_test.dart`, `window_chrome_bootstrap_test.dart`, `window_geometry_persister_test.dart` in crux-shared) |
 | `setWindowBounds` records into extras, persists to disk, preserves tabs/panes; the launch-time peek reads back what a save wrote | **AUTOMATED — UNIT** (`test/features/workspace/providers/workspace_provider_test.dart`) |
 | A resize (and add-tab / split-pane) keeps every live per-tab and per-pane `ProviderContainer` identical, while `reset()` / `replaceFromNamed` still evict them | **AUTOMATED — UNIT** (`test/features/workspace/providers/window_bounds_scope_preservation_test.dart`) |
-| `readCurrentWindowBounds` fails soft (no live window channel → null); geometry persister mounts/disposes the window listener cleanly | **AUTOMATED — WIDGET** (`test/features/window_chrome/window_chrome_test.dart`) |
+| `readCurrentWindowBounds` fails soft (no native window library → null); geometry persister mounts/disposes the window listener cleanly | **AUTOMATED — WIDGET** (shared: `crux_window_chrome`'s `window_chrome_test.dart` in crux-shared) |
 | Live persist on resize/move + survive a hard kill; end-to-end restore-before-show with no flash; real multi-monitor off-screen recovery; maximized round-trip on the actual OS | **MANUAL** (needs a real `window_manager` window; the resize→save→reload loop and cross-OS / cross-monitor UX feel can't run headless) |
 
 ### 22.9.3b Closing a tab while work is still in flight

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import 'package:crux_ide_layout/crux_ide_layout.dart';
+import 'package:crux_ide_layout/crux_ide_layout_testing.dart';
 import 'package:crux_material/crux_material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wavecrux/domain/enums/display_format.dart';
@@ -11,7 +12,6 @@ import 'package:wavecrux/domain/models/named_enum_config.dart';
 import 'package:wavecrux/features/settings/widgets/custom_translator_editor_dialog.dart';
 import 'package:wavecrux/l10n/generated/l10n.dart';
 import 'package:wavecrux/shared/widgets/named_enum_table_form.dart';
-import '../../../helpers/crux_control_finders.dart';
 
 Future<CustomTranslatorDef?> _open(
   WidgetTester tester, {

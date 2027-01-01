@@ -22,6 +22,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
+import 'package:wavecrux/domain/models/scope.dart';
 import 'package:wavecrux/domain/models/signal_filter.dart';
 import 'package:wavecrux/headless/wavecrux_cli.dart';
 import 'package:wavecrux/services/waveform/wellen_provider_io.dart';
@@ -183,6 +184,26 @@ void main() {
         );
       },
     );
+  });
+
+  group('wavecrux#139: an SV_ARRAY scope is an array', () {
+    // fst2vcd prints `$scope sv_array` for the fixture's array scopes
+    // (PROVENANCE.md); `type.name` is what wavecrux.getHierarchy sends.
+    test("Verilator's FST: the array scopes read as arrays", () async {
+      final provider = WellenProvider();
+      addTearDown(provider.close);
+      await provider.openFile(_fixture('verilator_unpacked_array.fst'));
+      final types = <String, String>{};
+      void visit(Scope scope) {
+        types[scope.path] = scope.type.name;
+        scope.childScopes.forEach(visit);
+      }
+
+      provider.rootScopes.forEach(visit);
+      expect(types['TOP.top'], 'module');
+      expect(types['TOP.top.cam_dphy_dat'], 'svArray');
+      expect(types['TOP.top.m'], 'svArray');
+    });
   });
 
   group('GHW is never rewritten', () {

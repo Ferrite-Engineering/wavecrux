@@ -18,6 +18,7 @@ import 'package:wavecrux/domain/models/variable.dart';
 import 'package:wavecrux/features/signal_tree/providers/signal_tree_providers.dart';
 import 'package:wavecrux/features/viewer/providers/pattern_search_provider.dart';
 import 'package:wavecrux/features/viewer/providers/waveform_source_provider.dart';
+import 'package:wavecrux/services/signal_query/pattern_search_service.dart';
 
 import '../../../helpers/product_telemetry_config.dart';
 
@@ -846,9 +847,128 @@ void main() {
       },
     );
   });
+
+  group('PatternSearchNotifier over a source that searches itself', () {
+    ProviderContainer containerFor(_SearchingSource source) {
+      final c = ProviderContainer(
+        overrides: [
+          productTelemetryConfig,
+          waveformSourceProvider.overrideWith(
+            () => _StubSourceNotifier(source),
+          ),
+          signalVariablesMapProvider.overrideWithValue({
+            for (final ref in source.signalRefs)
+              ref: Variable(
+                name: ref,
+                varType: VarType.wire,
+                direction: VarDirection.unknown,
+                signalRef: ref,
+                scopePath: '',
+              ),
+          }),
+        ],
+      );
+      addTearDown(c.dispose);
+      return c;
+    }
+
+    const expr = SignalCondition(
+      signalPath: 'top.a',
+      operator: ConditionOperator.eq,
+      value: '1',
+    );
+    final changes = {
+      'top.a': [
+        const SignalChange(time: 0, value: '0'),
+        const SignalChange(time: 10, value: '1'),
+        const SignalChange(time: 20, value: '0'),
+      ],
+    };
+
+    test('asks the source to search and loads no signal', () async {
+      final source = _SearchingSource(changes, servesSearch: true);
+      final c = containerFor(source);
+
+      await c.read(patternSearchProvider.notifier).search(expr, 0, 100);
+
+      expect(source.searches, ['top.a == 1 over [0, 100)']);
+      expect(source.loads, isEmpty);
+      final s = c.read(patternSearchProvider);
+      expect(s.matchCount, 1);
+      expect(s.currentMatch?.time, 10);
+    });
+
+    test('more matches than one search returns is an error, not a partial '
+        'list', () async {
+      final source = _SearchingSource(
+        changes,
+        servesSearch: true,
+        failWith: const RemoteSearchLimitException(limit: 4),
+      );
+      final c = containerFor(source);
+
+      await c.read(patternSearchProvider.notifier).search(expr, 0, 100);
+
+      final s = c.read(patternSearchProvider);
+      expect(s.hasResult, isFalse);
+      expect(s.error, contains('more than 4 matches'));
+      expect(s.matchLimit, 4, reason: 'the toolbar localizes it');
+    });
+
+    test(
+      'a source that does not serve search loads and searches here',
+      () async {
+        final source = _SearchingSource(changes, servesSearch: false);
+        final c = containerFor(source);
+
+        await c.read(patternSearchProvider.notifier).search(expr, 0, 100);
+
+        expect(source.searches, isEmpty);
+        expect(source.loads, ['top.a']);
+        expect(c.read(patternSearchProvider).matchCount, 1);
+      },
+    );
+  });
 }
 
 // ── test doubles ──────────────────────────────────────────────────────────────
+
+/// A [_FakeSource] that also searches on its own, the way the remote source
+/// asks its server: it records each search and answers from the local
+/// service over its changes (or fails with [failWith]).
+class _SearchingSource extends _FakeSource implements RemoteSearchSource {
+  _SearchingSource(
+    super._changes, {
+    required this.servesSearch,
+    this.failWith,
+  });
+
+  @override
+  final bool servesSearch;
+
+  final Exception? failWith;
+  final List<String> searches = [];
+  final List<String> loads = [];
+
+  @override
+  bool isSignalLoaded(String signalRef) => loads.contains(signalRef);
+
+  @override
+  Future<void> loadSignal(String signalRef) async => loads.add(signalRef);
+
+  @override
+  Future<PatternSearchResult> searchAsync(
+    PatternExpression expression,
+    int start,
+    int end,
+  ) async {
+    final c = expression as SignalCondition;
+    searches.add('${c.signalPath} == ${c.value} over [$start, $end)');
+    final failure = failWith;
+    if (failure != null) throw failure;
+    return const PatternSearchService().search(expression, this, start, end);
+  }
+}
 
 /// Stub [WaveformSourceNotifier] that returns a pre-built [WaveformDataSource].
 class _StubSourceNotifier extends WaveformSourceNotifier {

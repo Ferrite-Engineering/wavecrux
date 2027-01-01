@@ -483,6 +483,26 @@ kWavecruxEventCatalog = <TelemetryCatalogEvent>[
       'phy': <String>['mii', 'rmii', 'gmii', 'rgmii', 'axis'],
     },
   ),
+  TelemetryCatalogEvent(
+    // Recorded once per remote waveform that opens, from Open Remote
+    // Waveform or a tab's Reconnect. Never the host, the path or a signal:
+    // only how the backend was reached and how long it took, in the same
+    // coarse buckets as the MCP tool durations, so no value can narrow down
+    // whose machine it was.
+    'remote_backend.opened',
+    enumeratedValues: <String, List<String>>{
+      // The transport that carried the protocol. `ssh` is the only one the
+      // desktop app starts today.
+      'transport': <String>['ssh'],
+      // From the start of the request to the server's `hello`, and from
+      // `hello` to the file's hierarchy; `connect` is `lt_1s` for a
+      // connection that was already open.
+      'connect': kMcpDurationBuckets,
+      'open': kMcpDurationBuckets,
+    },
+    // Whether the host's connection was already open (a second tab on it).
+    boolProperties: <String>['reused'],
+  ),
 ];
 
 /// The closed `feature` vocabulary of [kWavecruxEventCatalog]'s `tier.gate_hit`
@@ -524,6 +544,9 @@ const List<String> kWavecruxGateFeatureIds = <String>[
   // Joining is free in every edition, so this id means "tried to host" and
   // never fires for a guest.
   'collaboration',
+  // Open Remote Waveform and a remote tab's Reconnect: reaching a waveform
+  // on another host through the remote backend.
+  'remote_backend',
 ];
 
 /// `DebugAdvisorRuleId.values` after [telemetryEnumToken]. Named because both

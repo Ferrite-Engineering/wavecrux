@@ -2,8 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:wavecrux/domain/interfaces/waveform_data_source.dart';
 import 'package:wavecrux/domain/models/signal_change.dart';
 import 'package:wavecrux/services/waveform/compact_changes.dart';
 import 'package:wavecrux/services/waveform/display_changes.dart';
@@ -24,23 +26,41 @@ Map<int, List<String>> _byColumn(List<SignalChange> changes, double tpc) {
   return out;
 }
 
+/// [changes] as a store that keeps offsets, whatever their widths.
+CompactChanges _withOffsets(List<SignalChange> changes) {
+  final offsets = Uint32List(changes.length + 1);
+  final bytes = <int>[];
+  for (var i = 0; i < changes.length; i++) {
+    offsets[i] = bytes.length;
+    bytes.addAll(changes[i].value.codeUnits);
+  }
+  offsets[changes.length] = bytes.length;
+  return CompactChanges(
+    times: [for (final c in changes) c.time],
+    valueOffsets: offsets,
+    valueBuf: Uint8List.fromList(bytes),
+  );
+}
+
+/// [changes], all of one width, as a fixed-width store.
+CompactChanges _fixedWidth(List<SignalChange> changes) =>
+    CompactChanges.fixedWidth(
+      times: [for (final c in changes) c.time],
+      valueWidth: changes.first.value.length,
+      valueBuf: Uint8List.fromList([
+        for (final c in changes) ...c.value.codeUnits,
+      ]),
+    );
+
 /// A packed source whose stores carry no precomputed x index, so the column
 /// queries build it lazily.
 class _UnindexedPackedSource extends FakeWaveformDataSource
     implements CompactChangesSource {
-  _UnindexedPackedSource(Map<String, List<SignalChange>> signals)
-    : _stores = {
-        for (final e in signals.entries)
-          e.key: () {
-            final c = buildCompactFromList(e.value);
-            return CompactChanges(
-              times: c.times,
-              valueOffsets: c.valueOffsets,
-              valueBuf: c.valueBuf,
-            );
-          }(),
-      },
-      super(signals: signals);
+  _UnindexedPackedSource(
+    Map<String, List<SignalChange>> signals, {
+    CompactChanges Function(List<SignalChange>) form = _withOffsets,
+  }) : _stores = {for (final e in signals.entries) e.key: form(e.value)},
+       super(signals: signals);
 
   final Map<String, CompactChanges> _stores;
 
@@ -185,8 +205,10 @@ void main() {
     // production runs the first, every fake-backed test the second.
     test('the packed store and changesInRange give identical results', () {
       final random = Random(7);
-      const alphabet = ['0', '1', 'x', 'z', '1', '0', '0', '1'];
+      const bits = ['0', '1', 'x', 'z', '1', '0', '0', '1'];
+      const buses = ['0000', '0001', '0x10', 'zzzz', '1111', '0000'];
       for (var trial = 0; trial < 40; trial++) {
+        final alphabet = trial.isEven ? bits : buses;
         var t = 0;
         final changes = <SignalChange>[];
         final n = 1 + random.nextInt(4000);
@@ -204,33 +226,31 @@ void main() {
         for (final c in changes) {
           if (deduped.isEmpty || c.time > deduped.last.time) deduped.add(c);
         }
-        final packed = WellenProvider()..injectLoadedSignal('3', deduped);
         final fake = FakeWaveformDataSource(signals: {'3': deduped});
         final start = random.nextInt(t + 1);
         final end = start + random.nextInt(t + 1);
         final tpc = 0.5 + random.nextDouble() * 60;
         final origin = random.nextDouble() * 50;
-        expect(
-          _pairs(
-            packed.changesForDisplay(
-              '3',
-              start,
-              end,
-              ticksPerColumn: tpc,
-              columnOrigin: origin,
-            ),
+        List<(int, String)> view(WaveformDataSource source) => _pairs(
+          source.changesForDisplay(
+            '3',
+            start,
+            end,
+            ticksPerColumn: tpc,
+            columnOrigin: origin,
           ),
-          _pairs(
-            fake.changesForDisplay(
-              '3',
-              start,
-              end,
-              ticksPerColumn: tpc,
-              columnOrigin: origin,
-            ),
-          ),
-          reason: 'trial $trial',
         );
+        for (final form in [_withOffsets, _fixedWidth]) {
+          final packed = _UnindexedPackedSource({'3': deduped}, form: form);
+          expect(view(packed), view(fake), reason: 'trial $trial');
+        }
+        final injected = WellenProvider()..injectLoadedSignal('3', deduped);
+        expect(
+          injected.compactChangesFor('3')!.valueOffsets,
+          isNull,
+          reason: 'one width, so the store a load builds holds no offsets',
+        );
+        expect(view(injected), view(fake), reason: 'trial $trial');
       }
     });
 
@@ -243,23 +263,25 @@ void main() {
           ),
       ];
       final indexed = WellenProvider()..injectLoadedSignal('3', changes);
-      final unindexed = _UnindexedPackedSource({'3': changes});
-      expect(unindexed.compactChangesFor('3')!.xChangeIndex, isNull);
-      for (final tpc in [1.0, 7.5, 40.0, 300.0]) {
-        final got = unindexed.changesForDisplay(
-          '3',
-          0,
-          6000,
-          ticksPerColumn: tpc,
-        );
-        expect(
-          _pairs(got),
-          _pairs(
-            indexed.changesForDisplay('3', 0, 6000, ticksPerColumn: tpc),
-          ),
-          reason: '$tpc',
-        );
-        expect(got.map((c) => c.value), contains('x'), reason: '$tpc');
+      for (final form in [_withOffsets, _fixedWidth]) {
+        final unindexed = _UnindexedPackedSource({'3': changes}, form: form);
+        expect(unindexed.compactChangesFor('3')!.xChangeIndex, isNull);
+        for (final tpc in [1.0, 7.5, 40.0, 300.0]) {
+          final got = unindexed.changesForDisplay(
+            '3',
+            0,
+            6000,
+            ticksPerColumn: tpc,
+          );
+          expect(
+            _pairs(got),
+            _pairs(
+              indexed.changesForDisplay('3', 0, 6000, ticksPerColumn: tpc),
+            ),
+            reason: '$tpc',
+          );
+          expect(got.map((c) => c.value), contains('x'), reason: '$tpc');
+        }
       }
     });
 

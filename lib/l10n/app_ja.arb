@@ -2352,6 +2352,8 @@
   "decoderInputStatusFailed": "入力デコーダーがエラーで停止したため、何もデコードされていません",
   "decoderInputStatusCycle": "入力がループしています",
   "decoderInputStatusIncompatible": "入力デコーダーが一致するストリームを生成しなくなりました",
+  "decoderInputStatusTooLarge": "割り当てられた信号が大きすぎて、リモート波形から読み込めません",
+  "decoderInputStatusLoadFailed": "割り当てられた信号を読み込めませんでした",
   "decoderInputStatusOnInput": "{input}: {status}",
   "decoderConfigAddButton": "デコーダーを追加",
   "@decoderConfigAddButton": {
@@ -2820,6 +2822,22 @@
   "@xTraceErrorSignalNotFound": {
     "description": "Shown in the X-Trace panel when a trace was asked for on a signal that is not in the loaded design hierarchy"
   },
+  "xTraceErrorTooLarge": "リモート波形上のこの信号は変化が多すぎるため、X 発生源を追跡できません。",
+  "@xTraceErrorTooLarge": {
+    "description": "Shown in the X-Trace panel on a remote waveform when the signal has more changes up to the traced time than an analysis may load"
+  },
+  "xTraceSiblingsSkipped": "このスコープの他の信号はリモート波形上の変化が多すぎて読み込めないため、このチェーンは追跡した信号のみを対象としています。",
+  "@xTraceSiblingsSkipped": {
+    "description": "Note under the traced signal in the X-Trace panel on a remote waveform when its scope siblings could not be loaded: the chain has no co-temporal entries because they were not checked, not because there are none"
+  },
+  "remoteDisplayLoadFailed": "リモート波形の一部の信号を描画できませんでした。",
+  "@remoteDisplayLoadFailed": {
+    "description": "Error message when the server failed to send the drawing data for some lanes of a remote waveform; those lanes stay blank until a retry"
+  },
+  "remoteDisplayRetry": "再試行",
+  "@remoteDisplayRetry": {
+    "description": "Action on the remoteDisplayLoadFailed message: asks the server for the lanes again"
+  },
   "shortcutActionAnalyzeSwitchingActivity": "スイッチング活性度を分析",
   "@shortcutActionAnalyzeSwitchingActivity": {
     "description": "Command palette and settings label for the analyze switching activity action"
@@ -3007,6 +3025,15 @@
   "patternSearchToolbarNoMatches": "一致なし",
   "@patternSearchToolbarNoMatches": {
     "description": "Pattern search toolbar label when the search found no matches"
+  },
+  "patternSearchTooManyMatches": "一致が {limit} 件を超えました。式または時間範囲を絞り込んでください",
+  "@patternSearchTooManyMatches": {
+    "description": "Pattern search toolbar label when a search on a remote waveform found more matches than one search returns",
+    "placeholders": {
+      "limit": {
+        "type": "int"
+      }
+    }
   },
   "patternSearchToolbarPrev": "前の一致",
   "@patternSearchToolbarPrev": {
@@ -7663,5 +7690,9 @@
         "type": "String"
       }
     }
+  },
+  "shortcutActionOpenRemoteWaveform": "リモート波形を開く…",
+  "@shortcutActionOpenRemoteWaveform": {
+    "description": "Menu and command palette label for opening a waveform that lives on another host through the remote backend (Pro tier, desktop only). The ellipsis says a dialog follows."
   }
 }

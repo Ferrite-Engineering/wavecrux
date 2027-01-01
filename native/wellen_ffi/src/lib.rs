@@ -36,7 +36,7 @@ pub const FORMAT_GHW: i32 = 3;
 // ── opaque handle ─────────────────────────────────────────────────────────────
 
 pub struct WellenHandle {
-    waveform: simple::Waveform,
+    body: Body,
     last_error: CString,
     date: CString,
     version: CString,
@@ -54,9 +54,34 @@ pub struct WellenHandle {
     in_memory_bytes: u64,
 }
 
+/// What a handle reads signal data through: wellen's viewer path (the whole
+/// time table, signals loaded into memory, every query) or its stream path
+/// (the remote backend's windowed FST reads; see `stream_read.rs`).
+enum Body {
+    Viewer(Box<simple::Waveform>),
+    Stream(Box<stream_read::StreamBody>),
+}
+
+impl Body {
+    fn hierarchy(&self) -> &Hierarchy {
+        match self {
+            Body::Viewer(w) => w.hierarchy(),
+            Body::Stream(s) => s.hierarchy(),
+        }
+    }
+}
+
 impl WellenHandle {
     fn new(waveform: simple::Waveform, file_format: i32, in_memory_bytes: u64) -> Box<Self> {
-        let h = waveform.hierarchy();
+        Self::with_body(
+            Body::Viewer(Box::new(waveform)),
+            file_format,
+            in_memory_bytes,
+        )
+    }
+
+    fn with_body(body: Body, file_format: i32, in_memory_bytes: u64) -> Box<Self> {
+        let h = body.hierarchy();
         let date = CString::new(h.date()).unwrap_or_default();
         let version = CString::new(h.version()).unwrap_or_default();
         // Indexed by `ScopeRef::index()` / `VarRef::index()`, which is what the
@@ -82,7 +107,7 @@ impl WellenHandle {
             var_names[i] = CString::new(h[v].name(h)).unwrap_or_default();
         }
         Box::new(WellenHandle {
-            waveform,
+            body,
             last_error: CString::new("").unwrap(),
             date,
             version,
@@ -101,7 +126,24 @@ impl WellenHandle {
     }
 
     fn hier(&self) -> &Hierarchy {
-        self.waveform.hierarchy()
+        self.body.hierarchy()
+    }
+
+    /// The viewer-path waveform. A stream handle has none: the loading and
+    /// query functions fail on it (the panic is caught by `ffi_guard`, which
+    /// returns the function's error value).
+    fn viewer(&self) -> &simple::Waveform {
+        match &self.body {
+            Body::Viewer(w) => w,
+            Body::Stream(_) => panic!("a stream handle loads no signals"),
+        }
+    }
+
+    fn viewer_mut(&mut self) -> &mut simple::Waveform {
+        match &mut self.body {
+            Body::Viewer(w) => w,
+            Body::Stream(_) => panic!("a stream handle loads no signals"),
+        }
     }
 
     fn scope_ref(&self, idx: u64) -> Option<ScopeRef> {
@@ -125,19 +167,19 @@ impl WellenHandle {
         let mut to_load = Vec::with_capacity(refs.len());
         for &r in refs {
             let sr = Self::signal_ref(r);
-            if seen.insert(r) && self.waveform.get_signal(sr).is_none() {
+            if seen.insert(r) && self.viewer().get_signal(sr).is_none() {
                 to_load.push(sr);
             }
         }
         if !to_load.is_empty() {
             self.load_calls += 1;
-            self.waveform.load_signals(&to_load);
+            self.viewer_mut().load_signals(&to_load);
         }
         // Update total_transitions once per unique signal ref.
         for &r in refs {
             if self.loaded_refs.insert(r) {
                 let count = self
-                    .waveform
+                    .viewer()
                     .get_signal(Self::signal_ref(r))
                     .map(|s| s.iter_changes().count() as u64)
                     .unwrap_or(0);
@@ -168,6 +210,14 @@ macro_rules! ffi_guard {
     }};
 }
 
+// Windowed FST reads for the remote backend; after `ffi_guard`, which it uses.
+mod stream_read;
+pub use stream_read::{
+    wellen_is_stream, wellen_open_stream, wellen_stream_read, wellen_stream_read_stats,
+    wellen_stream_result_copy, wellen_stream_result_info, wellen_stream_results_clear,
+    wellen_stream_time_range,
+};
+
 fn scope_type_to_int(st: ScopeType) -> i32 {
     match st {
         ScopeType::Module => 0,
@@ -194,6 +244,8 @@ fn scope_type_to_int(st: ScopeType) -> i32 {
         ScopeType::VhdlPackage => 29,
         ScopeType::GhwGeneric => 30,
         ScopeType::VhdlArray => 31,
+        // FST SV_ARRAY and VCD `sv_array`: Verilator's unpacked arrays.
+        ScopeType::SvArray => 12,
         // ScopeType is #[non_exhaustive] — map any future variants to Module.
         _ => 0,
     }
@@ -476,7 +528,10 @@ pub extern "C" fn wellen_get_timescale(
 pub extern "C" fn wellen_time_end(handle: *const WellenHandle) -> u64 {
     ffi_guard!(handle, 0, {
         let h = unsafe { &*handle };
-        h.waveform.time_table().last().copied().unwrap_or(0)
+        match &h.body {
+            Body::Viewer(w) => w.time_table().last().copied().unwrap_or(0),
+            Body::Stream(s) => s.end_time,
+        }
     })
 }
 
@@ -693,6 +748,43 @@ pub extern "C" fn wellen_var_length(handle: *const WellenHandle, var_idx: u64) -
     })
 }
 
+/// Write the declared index range of a variable to `out_msb` and `out_lsb`:
+/// the left (most significant) and right index as declared, so `[15:8]`
+/// gives 15 and 8 and an ascending `[0:7]` gives 0 and 7. A bit declared on
+/// its own (`q [3]`) gives 3 and 3. Returns 1 when the reader knows the
+/// range, 0 when the declaration gives none (nothing is written), and -1 on
+/// error (a null pointer or an index out of range).
+#[unsafe(no_mangle)]
+pub extern "C" fn wellen_var_index(
+    handle: *const WellenHandle,
+    var_idx: u64,
+    out_msb: *mut i64,
+    out_lsb: *mut i64,
+) -> i32 {
+    if out_msb.is_null() || out_lsb.is_null() {
+        return -1;
+    }
+    ffi_guard!(handle, -1, {
+        let h = unsafe { &*handle };
+        if var_idx >= h.var_names.len() as u64 {
+            return -1;
+        }
+        match h.var_ref(var_idx) {
+            Some(vr) => match h.hier()[vr].index() {
+                Some(index) => {
+                    unsafe {
+                        *out_msb = index.msb();
+                        *out_lsb = index.lsb();
+                    }
+                    1
+                }
+                None => 0,
+            },
+            _ => -1,
+        }
+    })
+}
+
 /// Return the signal reference (opaque u32) used for loading / querying
 /// this variable's signal data. Returns `u32::MAX` on error.
 #[unsafe(no_mangle)]
@@ -765,7 +857,7 @@ pub extern "C" fn wellen_unload_signal(handle: *mut WellenHandle, signal_ref: u3
     ffi_guard!(handle, -1, {
         let h = unsafe { &mut *handle };
         let sr = WellenHandle::signal_ref(signal_ref);
-        h.waveform.unload_signals(&[sr]);
+        h.viewer_mut().unload_signals(&[sr]);
         0
     })
 }
@@ -789,11 +881,11 @@ pub extern "C" fn wellen_value_at(
     ffi_guard!(handle, -1, {
         let h = unsafe { &*handle };
         let sr = WellenHandle::signal_ref(signal_ref);
-        let signal = match h.waveform.get_signal(sr) {
+        let signal = match h.viewer().get_signal(sr) {
             Some(s) => s,
             None => return -1,
         };
-        let time_table = h.waveform.time_table();
+        let time_table = h.viewer().time_table();
         let tbl_idx = match find_time_table_idx(time_table, time) {
             Some(i) => i,
             None => return -1,
@@ -836,11 +928,11 @@ pub extern "C" fn wellen_signal_changes(
     ffi_guard!(handle, -1, {
         let h = unsafe { &*handle };
         let sr = WellenHandle::signal_ref(signal_ref);
-        let signal = match h.waveform.get_signal(sr) {
+        let signal = match h.viewer().get_signal(sr) {
             Some(s) => s,
             None => return -1,
         };
-        let time_table = h.waveform.time_table();
+        let time_table = h.viewer().time_table();
 
         // Collect matching changes first to check capacity.
         let mut entries: Vec<(u64, String)> = Vec::new();
@@ -915,42 +1007,70 @@ fn write_value_text(val: &wellen::SignalValueRef<'_>, out: &mut [u8]) -> usize {
     }
 }
 
+/// The shape of a signal's changes before `end_time`.
+struct ChangeShape {
+    count: u64,
+    value_bytes: u64,
+    /// The text length every change shares, when they share one.
+    value_width: Option<u64>,
+}
+
+/// One walk over the signal, with no allocation per change.
+fn change_shape(signal: &wellen::Signal, time_table: &[u64], end_time: u64) -> ChangeShape {
+    let mut shape = ChangeShape {
+        count: 0,
+        value_bytes: 0,
+        value_width: None,
+    };
+    let mut one_width = true;
+    for (tbl_idx, val) in signal.iter_changes() {
+        if time_table[tbl_idx as usize] >= end_time {
+            break;
+        }
+        let len = value_text_len(&val) as u64;
+        if shape.count == 0 {
+            shape.value_width = Some(len);
+        } else if shape.value_width != Some(len) {
+            one_width = false;
+        }
+        shape.count += 1;
+        shape.value_bytes += len;
+    }
+    if !one_width {
+        shape.value_width = None;
+    }
+    shape
+}
+
 /// Size the compact change list of a loaded signal: the number of changes
-/// before `end_time` (written to `*out_count`) and the total bytes of their
-/// value text (written to `*out_value_bytes`), the exact capacities
-/// `wellen_signal_changes_compact` needs. One walk over the signal, with no
-/// allocation per change. Returns 0 on success, -1 if the signal is not
-/// loaded or an out pointer is null.
+/// before `end_time`, the total bytes of their value text, and the width of
+/// that text when every change has the same one (-1 when the widths differ or
+/// there is no change). These are the capacities
+/// `wellen_signal_changes_compact` needs. Returns 0 on success, -1 if the
+/// signal is not loaded or an out pointer is null.
 #[unsafe(no_mangle)]
-pub extern "C" fn wellen_signal_changes_size(
+pub extern "C" fn wellen_signal_changes_shape(
     handle: *const WellenHandle,
     signal_ref: u32,
     end_time: u64,
     out_count: *mut u64,
     out_value_bytes: *mut u64,
+    out_value_width: *mut i64,
 ) -> c_int {
     ffi_guard!(handle, -1, {
-        if out_count.is_null() || out_value_bytes.is_null() {
+        if out_count.is_null() || out_value_bytes.is_null() || out_value_width.is_null() {
             return -1;
         }
         let h = unsafe { &*handle };
-        let signal = match h.waveform.get_signal(WellenHandle::signal_ref(signal_ref)) {
+        let signal = match h.viewer().get_signal(WellenHandle::signal_ref(signal_ref)) {
             Some(s) => s,
             None => return -1,
         };
-        let time_table = h.waveform.time_table();
-        let mut count = 0u64;
-        let mut bytes = 0u64;
-        for (tbl_idx, val) in signal.iter_changes() {
-            if time_table[tbl_idx as usize] >= end_time {
-                break;
-            }
-            count += 1;
-            bytes += value_text_len(&val) as u64;
-        }
+        let shape = change_shape(signal, h.viewer().time_table(), end_time);
         unsafe {
-            *out_count = count;
-            *out_value_bytes = bytes;
+            *out_count = shape.count;
+            *out_value_bytes = shape.value_bytes;
+            *out_value_width = shape.value_width.map_or(-1, |w| w as i64);
         }
         0
     })
@@ -963,14 +1083,16 @@ pub extern "C" fn wellen_signal_changes_size(
 /// - `out_times`: `max_count` `u64`s, the tick of each change
 /// - `out_offsets`: `max_count + 1` `u32`s, where change `i`'s text is
 ///   `out_values[out_offsets[i] .. out_offsets[i + 1]]`; the last entry is the
-///   total byte count
+///   total byte count. May be null for a signal whose changes all have one
+///   width `w`: change `i`'s text is then `out_values[i * w .. (i + 1) * w]`
 /// - `out_values`: `value_cap` bytes of value text, back to back, with no
 ///   terminators
 ///
-/// Size the buffers with `wellen_signal_changes_size`. Returns the number of
+/// Size the buffers with `wellen_signal_changes_shape`. Returns the number of
 /// changes written, or -1 if the signal is not loaded or a pointer is null,
 /// -2 if a buffer is too small (nothing is written), -3 if the value text
-/// exceeds the 4 GiB a `u32` offset can address.
+/// exceeds the 4 GiB a `u32` offset can address, -4 if `out_offsets` is null
+/// and the widths differ.
 #[unsafe(no_mangle)]
 pub extern "C" fn wellen_signal_changes_compact(
     handle: *const WellenHandle,
@@ -983,36 +1105,37 @@ pub extern "C" fn wellen_signal_changes_compact(
     value_cap: u64,
 ) -> i64 {
     ffi_guard!(handle, -1, {
-        if out_times.is_null() || out_offsets.is_null() {
+        if out_times.is_null() {
             return -1;
         }
         let h = unsafe { &*handle };
-        let signal = match h.waveform.get_signal(WellenHandle::signal_ref(signal_ref)) {
+        let signal = match h.viewer().get_signal(WellenHandle::signal_ref(signal_ref)) {
             Some(s) => s,
             None => return -1,
         };
-        let time_table = h.waveform.time_table();
+        let time_table = h.viewer().time_table();
         // Check capacity first so a short buffer is never partly written.
-        let mut count = 0u64;
-        let mut bytes = 0u64;
-        for (tbl_idx, val) in signal.iter_changes() {
-            if time_table[tbl_idx as usize] >= end_time {
-                break;
-            }
-            count += 1;
-            bytes += value_text_len(&val) as u64;
-        }
+        let shape = change_shape(signal, time_table, end_time);
+        let (count, bytes) = (shape.count, shape.value_bytes);
         if count > max_count || bytes > value_cap {
             return -2;
         }
-        if bytes > u32::MAX as u64 {
+        if out_offsets.is_null() {
+            if count > 0 && shape.value_width.is_none() {
+                return -4;
+            }
+        } else if bytes > u32::MAX as u64 {
             return -3;
         }
         if bytes > 0 && out_values.is_null() {
             return -1;
         }
         let times = unsafe { std::slice::from_raw_parts_mut(out_times, count as usize) };
-        let offsets = unsafe { std::slice::from_raw_parts_mut(out_offsets, count as usize + 1) };
+        let mut offsets: Option<&mut [u32]> = if out_offsets.is_null() {
+            None
+        } else {
+            Some(unsafe { std::slice::from_raw_parts_mut(out_offsets, count as usize + 1) })
+        };
         let values: &mut [u8] = if bytes == 0 {
             &mut []
         } else {
@@ -1021,10 +1144,14 @@ pub extern "C" fn wellen_signal_changes_compact(
         let mut pos = 0usize;
         for (i, (tbl_idx, val)) in signal.iter_changes().take(count as usize).enumerate() {
             times[i] = time_table[tbl_idx as usize];
-            offsets[i] = pos as u32;
+            if let Some(offsets) = offsets.as_mut() {
+                offsets[i] = pos as u32;
+            }
             pos += write_value_text(&val, &mut values[pos..]);
         }
-        offsets[count as usize] = pos as u32;
+        if let Some(offsets) = offsets {
+            offsets[count as usize] = pos as u32;
+        }
         count as i64
     })
 }
@@ -1046,11 +1173,11 @@ pub extern "C" fn wellen_next_transition(
     ffi_guard!(handle, -1, {
         let h = unsafe { &*handle };
         let sr = WellenHandle::signal_ref(signal_ref);
-        let signal = match h.waveform.get_signal(sr) {
+        let signal = match h.viewer().get_signal(sr) {
             Some(s) => s,
             None => return -1,
         };
-        let time_table = h.waveform.time_table();
+        let time_table = h.viewer().time_table();
         for (tbl_idx, val) in signal.iter_changes() {
             let t = time_table[tbl_idx as usize];
             if t > after_time {
@@ -1081,11 +1208,11 @@ pub extern "C" fn wellen_prev_transition(
     ffi_guard!(handle, -1, {
         let h = unsafe { &*handle };
         let sr = WellenHandle::signal_ref(signal_ref);
-        let signal = match h.waveform.get_signal(sr) {
+        let signal = match h.viewer().get_signal(sr) {
             Some(s) => s,
             None => return -1,
         };
-        let time_table = h.waveform.time_table();
+        let time_table = h.viewer().time_table();
         let mut found_time: Option<u64> = None;
         let mut found_val: Option<String> = None;
         for (tbl_idx, val) in signal.iter_changes() {
@@ -1141,7 +1268,7 @@ pub extern "C" fn wellen_signal_transition_count(
     ffi_guard!(handle, 0, {
         let h = unsafe { &*handle };
         let sr = WellenHandle::signal_ref(signal_ref);
-        match h.waveform.get_signal(sr) {
+        match h.viewer().get_signal(sr) {
             Some(signal) => signal.iter_changes().count() as u64,
             None => 0,
         }
@@ -1159,7 +1286,12 @@ pub extern "C" fn wellen_signal_transition_count(
 pub extern "C" fn wellen_memory_usage_bytes(handle: *const WellenHandle) -> u64 {
     ffi_guard!(handle, 0, {
         let h = unsafe { &*handle };
-        let time_bytes = h.waveform.time_table().len() as u64 * 8;
+        // A stream handle's time table lives inside the reader, where its
+        // size cannot be read; it holds no loaded signals either.
+        let time_bytes = match &h.body {
+            Body::Viewer(w) => w.time_table().len() as u64 * 8,
+            Body::Stream(_) => 0,
+        };
         let hier_bytes = h.scope_names.len() as u64 * 200 + h.var_names.len() as u64 * 100;
         let signal_bytes = h.total_transitions * 16;
         time_bytes + hier_bytes + signal_bytes + h.in_memory_bytes
@@ -1264,6 +1396,65 @@ mod tests {
 
         assert_eq!(wellen_var_length(h, child_vars[0]), 1);
         assert_eq!(wellen_var_length(h, child_vars[1]), 8);
+        wellen_close(h);
+    }
+
+    /// The declared range of each vector, as `declared_ranges.vcd` writes it
+    /// (`hi [15:8]`, `asc [0:7]`, and `plain` with no range): read from the
+    /// fixture's `$var` lines, not from this library.
+    #[test]
+    fn var_index_gives_the_declared_range() {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../test/fixtures/cxp_signal_values/declared_ranges.vcd"
+        );
+        let cpath = CString::new(path).unwrap();
+        let h = wellen_open(cpath.as_ptr());
+        assert!(!h.is_null());
+
+        let mut roots = [0u64; 4];
+        assert_eq!(wellen_root_scopes(h, roots.as_mut_ptr(), 4), 1);
+        let mut scopes = [0u64; 4];
+        assert_eq!(
+            wellen_scope_child_scopes(h, roots[0], scopes.as_mut_ptr(), 4),
+            1
+        );
+        let mut vars = [0u64; 8];
+        assert_eq!(
+            wellen_scope_child_vars(h, scopes[0], vars.as_mut_ptr(), 8),
+            3
+        );
+
+        let mut got = Vec::new();
+        for &v in &vars[..3] {
+            let name = unsafe { CStr::from_ptr(wellen_var_name(h, v)) }
+                .to_str()
+                .unwrap()
+                .to_string();
+            let (mut msb, mut lsb) = (i64::MIN, i64::MIN);
+            let known = wellen_var_index(h, v, &mut msb, &mut lsb);
+            got.push((name, known, msb, lsb));
+        }
+        assert_eq!(
+            got,
+            vec![
+                ("hi".to_string(), 1, 15, 8),
+                ("asc".to_string(), 1, 0, 7),
+                // No range declared: nothing is written.
+                ("plain".to_string(), 0, i64::MIN, i64::MIN),
+            ]
+        );
+
+        let (mut msb, mut lsb) = (0i64, 0i64);
+        assert_eq!(wellen_var_index(h, 999, &mut msb, &mut lsb), -1);
+        assert_eq!(
+            wellen_var_index(h, vars[0], std::ptr::null_mut(), &mut lsb),
+            -1
+        );
+        assert_eq!(
+            wellen_var_index(std::ptr::null(), vars[0], &mut msb, &mut lsb),
+            -1
+        );
         wellen_close(h);
     }
 
@@ -1965,7 +2156,7 @@ mod fst_in_memory {
 }
 
 /// Batch loading (`wellen_load_signals`) and the compact change list
-/// (`wellen_signal_changes_size` / `wellen_signal_changes_compact`), on a
+/// (`wellen_signal_changes_shape` / `wellen_signal_changes_compact`), on a
 /// synthetic FST shaped like the dense captures that made per-signal loading
 /// slow: a clock with two million changes next to a signal with seven.
 ///
@@ -2084,9 +2275,9 @@ mod batch_load {
     /// The compact change list of a loaded signal, as (time, text) pairs.
     fn compact(h: *const WellenHandle, r: u32) -> Vec<(u64, String)> {
         let end = query_end(h);
-        let (mut count, mut bytes) = (0u64, 0u64);
+        let (mut count, mut bytes, mut width) = (0u64, 0u64, 0i64);
         assert_eq!(
-            wellen_signal_changes_size(h, r, end, &mut count, &mut bytes),
+            wellen_signal_changes_shape(h, r, end, &mut count, &mut bytes, &mut width),
             0
         );
         let mut times = vec![0u64; count as usize];
@@ -2216,9 +2407,9 @@ mod batch_load {
         let [clk, _, _] = refs(h);
         assert_eq!(wellen_load_signals(h, [clk, u32::MAX].as_ptr(), 2), -1);
         assert_eq!(wellen_load_call_count(h), 0);
-        let (mut count, mut bytes) = (0u64, 0u64);
+        let (mut count, mut bytes, mut width) = (0u64, 0u64, 0i64);
         assert_eq!(
-            wellen_signal_changes_size(h, clk, query_end(h), &mut count, &mut bytes),
+            wellen_signal_changes_shape(h, clk, query_end(h), &mut count, &mut bytes, &mut width),
             -1,
             "clk was not loaded"
         );
@@ -2263,12 +2454,114 @@ mod batch_load {
         // An end before the last change leaves it out, as the half-open
         // interval of `wellen_signal_changes` does.
         let last = expected_vsync().last().unwrap().0;
-        let (mut count, mut bytes) = (0u64, 0u64);
+        let (mut count, mut bytes, mut width) = (0u64, 0u64, 0i64);
         assert_eq!(
-            wellen_signal_changes_size(h, vsync, last, &mut count, &mut bytes),
+            wellen_signal_changes_shape(h, vsync, last, &mut count, &mut bytes, &mut width),
             0
         );
-        assert_eq!((count, bytes), (6, 6));
+        assert_eq!((count, bytes, width), (6, 6, 1));
         wellen_close(h);
+    }
+
+    /// A signal's shape and its change list written without offsets, as the
+    /// viewer reads a fixed-width signal.
+    fn fixed(h: *const WellenHandle, r: u32) -> (i64, Vec<(u64, String)>) {
+        let end = query_end(h);
+        let (mut count, mut bytes, mut width) = (0u64, 0u64, 0i64);
+        assert_eq!(
+            wellen_signal_changes_shape(h, r, end, &mut count, &mut bytes, &mut width),
+            0
+        );
+        let mut times = vec![0u64; count as usize];
+        let mut values = vec![0u8; bytes as usize];
+        let n = wellen_signal_changes_compact(
+            h,
+            r,
+            end,
+            times.as_mut_ptr(),
+            std::ptr::null_mut(),
+            values.as_mut_ptr(),
+            count,
+            bytes,
+        );
+        assert_eq!(n, count as i64);
+        let w = width as usize;
+        let list = (0..count as usize)
+            .map(|i| {
+                let text = &values[i * w..(i + 1) * w];
+                (times[i], String::from_utf8(text.to_vec()).unwrap())
+            })
+            .collect();
+        (width, list)
+    }
+
+    #[test]
+    fn bit_vectors_report_their_width_and_need_no_offsets() {
+        let h = open();
+        let [clk, _, cnt] = refs(h);
+        assert_eq!(wellen_load_signals(h, [clk, cnt].as_ptr(), 2), 0);
+        let (width, list) = fixed(h, clk);
+        assert_eq!(width, 1);
+        assert!(list.into_iter().eq(expected_clk()), "clk");
+        let (width, list) = fixed(h, cnt);
+        assert_eq!(width, 8);
+        assert!(list.into_iter().eq(expected_cnt()), "cnt");
+        wellen_close(h);
+    }
+
+    #[test]
+    fn values_of_differing_width_report_none_and_need_offsets() {
+        // Two reals whose text differs in length.
+        let path = std::env::temp_dir().join(format!(
+            "wellen_ffi_variable_width_{}.vcd",
+            std::process::id()
+        ));
+        std::fs::write(
+            &path,
+            "$timescale 1ns $end\n$scope module top $end\n$var real 64 ! r $end\n\
+             $upscope $end\n$enddefinitions $end\n#0\nr1.5 !\n#10\nr10.25 !\n",
+        )
+        .unwrap();
+        let c = CString::new(path.to_str().unwrap()).unwrap();
+        let h = wellen_open(c.as_ptr());
+        assert!(!h.is_null());
+        let mut scopes = [0u64; 2];
+        assert_eq!(wellen_root_scopes(h, scopes.as_mut_ptr(), 2), 1);
+        let mut vars = [0u64; 2];
+        assert_eq!(
+            wellen_scope_child_vars(h, scopes[0], vars.as_mut_ptr(), 2),
+            1
+        );
+        let r = wellen_var_signal_ref(h, vars[0]);
+        assert_eq!(wellen_load_signal(h, r), 0);
+        let (mut count, mut bytes, mut width) = (0u64, 0u64, 0i64);
+        assert_eq!(
+            wellen_signal_changes_shape(h, r, query_end(h), &mut count, &mut bytes, &mut width),
+            0
+        );
+        assert_eq!((count, bytes, width), (2, 8, -1));
+        assert_eq!(compact(h, r), [(0, "1.5".into()), (10, "10.25".into())]);
+        let mut times = [u64::MAX; 2];
+        let mut values = [0xAAu8; 8];
+        let n = wellen_signal_changes_compact(
+            h,
+            r,
+            query_end(h),
+            times.as_mut_ptr(),
+            std::ptr::null_mut(),
+            values.as_mut_ptr(),
+            2,
+            8,
+        );
+        assert_eq!(n, -4);
+        assert_eq!((times, values), ([u64::MAX; 2], [0xAA; 8]));
+        // No change in the range: no width to report.
+        assert_eq!(
+            wellen_signal_changes_shape(h, r, 0, &mut count, &mut bytes, &mut width),
+            0
+        );
+        assert_eq!((count, bytes, width), (0, 0, -1));
+        wellen_close(h);
+        let _ = std::fs::remove_file(path);
     }
 }

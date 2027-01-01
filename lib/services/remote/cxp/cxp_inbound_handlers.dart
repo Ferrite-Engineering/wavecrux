@@ -27,7 +27,7 @@ import 'package:wavecrux/features/tabs/providers/tab_providers.dart';
 import 'package:wavecrux/features/viewer/providers/navigation_provider.dart';
 import 'package:wavecrux/features/viewer/providers/org_session_template_seed.dart';
 import 'package:wavecrux/features/viewer/providers/panel_layout_provider.dart';
-import 'package:wavecrux/features/viewer/providers/time_providers.dart';
+import 'package:wavecrux/features/viewer/providers/unloaded_tab_load.dart';
 import 'package:wavecrux/features/viewer/providers/waveform_source_provider.dart';
 import 'package:wavecrux/features/workspace/providers/workspace_provider.dart';
 import 'package:wavecrux/l10n/generated/l10n.dart';
@@ -41,6 +41,7 @@ import 'package:wavecrux/services/riscv/riscv_retire_stream_service.dart';
 import 'package:wavecrux/services/riscv/rvfi_detection_service.dart';
 import 'package:wavecrux/services/tabs/active_tab_container.dart';
 import 'package:wavecrux/services/tabs/tab_container_manager.dart';
+import 'package:wavecrux/services/wave_session/wave_queries.dart';
 
 part 'cxp_inbound_handlers.g.dart';
 
@@ -215,13 +216,10 @@ const Set<KnownElementKind?> _timedKinds = <KnownElementKind?>{
 ///
 /// [tab], when given, is the tab to pan instead of the active one.
 void _scrollTimeIntoView(Ref ref, int tick, {ProviderContainer? tab}) {
-  T read<T>(ProviderListenable<T> provider) =>
-      tab != null ? tab.read(provider) : readActive(ref, provider);
-  final mapper = read(timeMapperProvider);
-  if (mapper.isEmpty) return;
-  if (!read(timeMapperProvider.notifier).isLaidOut) return;
-  if (tick >= mapper.visibleStartTime && tick <= mapper.visibleEndTime) return;
-  read(navigationProvider.notifier).jumpToTime(tick);
+  (tab != null
+          ? tab.read(navigationProvider.notifier)
+          : readActive(ref, navigationProvider.notifier))
+      .revealTime(tick);
 }
 
 /// Applies the inbound `request_highlight`'s optional semantic stream
@@ -667,18 +665,27 @@ Future<({bool loaded, bool openedTab})> _openDesignWaveformFromWorkspace(
   if (designId is! String || designId.isEmpty) return nothing;
   final path = resolveWaveformArtifactPath(ref, designId);
   if (path == null) return nothing;
-  return await _openWaveformInNewTab(ref, path);
+  final opened = await _openWaveformInNewTab(ref, path);
+  return (loaded: opened.loaded, openedTab: opened.openedTab);
 }
 
 /// Opens the waveform at absolute [path] via the same workspace-then-source
 /// path File→Open and the SimCrux handoff use, and returns whether the source
-/// is loaded without error (`loaded`) and whether a **new tab was created for
-/// it** (`openedTab`).
+/// is loaded without error (`loaded`), whether a **new tab was created for
+/// it** (`openedTab`), and whether the tab now holds a **new session** with
+/// nothing of the user's in it (`newSession`).
 ///
-/// The two are deliberately separate answers. Activating a tab that already
-/// held the file loads a source without creating anything, and a caller that
-/// conflated the two would treat the user's own arranged tab as fair game for
-/// rearrangement.
+/// The first two are deliberately separate answers. Activating a tab that
+/// already held the file loads a source without creating anything, and a
+/// caller that conflated the two would treat the user's own arranged tab as
+/// fair game for rearrangement.
+///
+/// `newSession` is true for a new tab, and for a tab that was in the
+/// workspace but never loaded and had no sidecar: it was opened as a new
+/// session here, and whatever it shows came from the organization's session
+/// template, not from the user. A caller fills such a tab in as it fills a
+/// new one. A never-loaded tab that had a sidecar is the user's saved session
+/// again, and a loaded tab is the user's: both are false.
 ///
 /// P21 dedupe: BEFORE opening a new tab, check whether [path] is already open
 /// in ANY tab — active or not. If it is, ACTIVATE that existing tab (rather
@@ -687,7 +694,7 @@ Future<({bool loaded, bool openedTab})> _openDesignWaveformFromWorkspace(
 /// open a fresh tab. File identity is matched on the tab's recorded
 /// [WavecruxTab.filePath] via [tabListProvider] — the same "is this file open"
 /// lookup File→Open's `_openOrFocusFile` uses — not an ad-hoc string compare.
-Future<({bool loaded, bool openedTab})> _openWaveformInNewTab(
+Future<({bool loaded, bool openedTab, bool newSession})> _openWaveformInNewTab(
   Ref ref,
   String path,
 ) async {
@@ -704,16 +711,19 @@ Future<({bool loaded, bool openedTab})> _openWaveformInNewTab(
     await ref.wavecruxWorkspace.setActiveTab(tabId);
     final container = ref.read(tabContainerManagerProvider).containerFor(tabId);
     // A restored-but-deferred tab may not have loaded its source yet; load it
-    // so the follow-up highlight has variables to match against. A tab that is
-    // already loaded is left untouched (no needless reload).
-    if (container.read(waveformSourceProvider).value == null) {
-      await container.read(waveformSourceProvider.notifier).openFile(path);
-    }
+    // so the follow-up highlight has variables to match against, as File >
+    // Open's dedupe does: its sidecar, else a new session offered the
+    // template. When the activation started the deferred-load listener's load
+    // of it, this waits for that load instead of starting a second one. A tab
+    // that is already loaded is left untouched (no needless reload).
+    final load = await loadFocusedTab(container, path);
     final loaded = container.read(waveformSourceProvider);
-    // Reused, not created: the user arranged this tab.
+    // Reused, not created: the user arranged this tab, unless it only just
+    // got its first session here.
     return (
       loaded: loaded is! AsyncError && loaded.value != null,
       openedTab: false,
+      newSession: load == UnloadedTabLoad.newSession,
     );
   }
   final tabId = await ref.wavecruxWorkspace.openFile(path);
@@ -722,16 +732,14 @@ Future<({bool loaded, bool openedTab})> _openWaveformInNewTab(
   // A new tab with no saved session, as from File > Open, so it is offered the
   // organization's session template, and before the follow-up highlight adds
   // its signal: the template replaces the signal list, so seeding after the
-  // highlight would drop the signal the peer asked for. A reused tab above is
-  // not offered it. A loaded one is the user's. A never-loaded one the
-  // activation made active is loaded by the deferred-load listener (its
-  // sidecar, else the template); one that was already active is loaded by the
-  // plain `openFile` above, with no sidecar restore and no template.
+  // highlight would drop the signal the peer asked for. A loaded tab reused
+  // above is not offered it; a never-loaded one was offered it by its load.
   await seedOrgSessionTemplateLogging(container);
   final loaded = container.read(waveformSourceProvider);
   return (
     loaded: loaded is! AsyncError && loaded.value != null,
     openedTab: true,
+    newSession: true,
   );
 }
 
@@ -752,12 +760,24 @@ Future<CruxCxpHandlerResult> _highlightSignalLike(
     );
   }
   final allVars = source.findVariables(const SignalFilter());
-  final match = _resolveSignalLike(path, allVars);
-  if (match == null) {
-    return const CruxCxpHandlerResult(
-      honored: false,
-      reason: 'element not found',
-    );
+  final index = WaveSignalIndex.fromVariables(allVars);
+  final Variable match;
+  switch (_resolveSignalLike(path, allVars, index)) {
+    case null:
+      return const CruxCxpHandlerResult(
+        honored: false,
+        reason: 'element not found',
+      );
+    case _SignalLikeAmbiguous(:final name):
+      // More than one wire holds the path the request names: highlighting
+      // one of them would show the peer's element on another wire. Declined,
+      // naming the holders, as the command line refuses the path.
+      return CruxCxpHandlerResult(
+        honored: false,
+        reason: index.notFoundMessage(name, null),
+      );
+    case _SignalLikeFound(:final variable):
+      match = variable;
   }
   // Add the signal if it's not already in the viewer; focus it either way.
   final entries = readActive(ref, signalGroupsProvider).entries;
@@ -845,10 +865,21 @@ const String _noWaveformReason = 'no waveform file loaded';
 ///
 /// Note what did NOT change: zero misses either way. The old matcher always
 /// found *something*; it just sometimes found the wrong thing.
-Variable? _resolveSignalLike(String path, List<Variable> allVars) {
-  for (final v in allVars) {
-    if (v.fullPath == path || v.signalRef == path) return v;
-  }
+///
+/// **A path more than one wire holds** (a dump declaring each bit of a
+/// register on its own: wellen names `q [3]` and `q [1]` both `q`) is
+/// [_SignalLikeAmbiguous] at either tier, never one of its holders: they
+/// tie exactly on every score above, so any pick would be arbitrary. Each
+/// holder is matched by its path and declared index instead (`tb.dut.q[3]`),
+/// the name [WaveSignalIndex] gives it. Null when nothing matches.
+_SignalLikeResolution? _resolveSignalLike(
+  String path,
+  List<Variable> allVars,
+  WaveSignalIndex index,
+) {
+  if (index.ambiguous.containsKey(path)) return _SignalLikeAmbiguous(path);
+  final exact = index.resolve(path);
+  if (exact != null) return _SignalLikeFound(exact);
   final leaf = _signalLikeLeaf(path);
   if (leaf.isEmpty) return null;
   final suffix = '.$leaf';
@@ -876,7 +907,29 @@ Variable? _resolveSignalLike(String path, List<Variable> allVars) {
       bestAgreement = agreement;
     }
   }
-  return best;
+  if (best == null) return null;
+  // The winner's path is held by several wires: they all scored the same.
+  if (index.ambiguous.containsKey(best.fullPath)) {
+    return _SignalLikeAmbiguous(best.fullPath);
+  }
+  return _SignalLikeFound(best);
+}
+
+/// What [_resolveSignalLike] made of an inbound signal-like path.
+sealed class _SignalLikeResolution {
+  const _SignalLikeResolution();
+}
+
+/// The one variable the path names.
+final class _SignalLikeFound extends _SignalLikeResolution {
+  const _SignalLikeFound(this.variable);
+  final Variable variable;
+}
+
+/// The path resolved to [name], which more than one variable holds.
+final class _SignalLikeAmbiguous extends _SignalLikeResolution {
+  const _SignalLikeAmbiguous(this.name);
+  final String name;
 }
 
 /// [name] without the leading `\` of a Verilog escaped identifier.
@@ -1055,7 +1108,10 @@ const CxpPathContainment _kSourceHandoffFloor = CxpPathContainment();
 /// against the freshly-loaded source and placed on the new tab's canvas. A
 /// formal trace that arrives with no such hint gets every signal instead
 /// ([_applyDefaultFormalSignals]). An existing tab that already shows signals
-/// keeps them.
+/// keeps them, unless it was never loaded and this hand-off gave it a new
+/// session: then the rows it shows are the organization's session template,
+/// and the suggestions go on top of them, as on a new tab. A never-loaded tab
+/// with a sidecar is the user's saved session again and keeps its rows.
 ///
 /// Any other source path is an RTL source citation (e.g. a `.v:line:col` lint
 /// location a LintCrux cross-probe sends, or RTL source-code navigation). The
@@ -1133,12 +1189,16 @@ Future<_ElementOutcome> _highlightSource(
     );
   }
   final source = container.read(waveformSourceProvider).value;
-  // A tab this hand-off created, or one the user left with nothing on its
-  // canvas, is filled in. A tab that already shows signals is the user's own
-  // arrangement and is left as it is; the stash is still emptied so the
-  // hints of this hand-off do not leak into a later one.
+  // A tab this hand-off created, a never-loaded one it just gave a new session
+  // (whose rows, if any, are the organization's template, as on a new tab),
+  // or one the user left with nothing on its canvas, is filled in. A tab that
+  // already shows signals is the user's own arrangement and is left as it is;
+  // the stash is still emptied so the hints of this hand-off do not leak into
+  // a later one.
   final fresh =
-      opened.openedTab || container.read(signalGroupsProvider).entries.isEmpty;
+      opened.openedTab ||
+      opened.newSession ||
+      container.read(signalGroupsProvider).entries.isEmpty;
   if (fresh) {
     _applySuggestedSignals(ref, container, source);
     _applyEqyPairing(container, source, metadata);

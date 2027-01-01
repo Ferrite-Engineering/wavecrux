@@ -103,6 +103,7 @@ class CocotbLogEntryRow extends ConsumerWidget {
     // primary container. A high-contrast theme's primary container is light
     // on dark and dark on light, the reverse of the row's text, so under high
     // contrast the start keeps the surface and its bold weight marks it.
+    // crux-hc: guarded, untinted under high contrast, bold marks it.
     final backgroundColor = isError
         ? style.color.withValues(alpha: 0.08)
         : (entry.isTestStart && !MediaQuery.highContrastOf(context)

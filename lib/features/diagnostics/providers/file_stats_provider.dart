@@ -6,6 +6,7 @@ import 'package:wavecrux/domain/models/file_stats.dart';
 import 'package:wavecrux/features/viewer/providers/waveform_source_provider.dart';
 import 'package:wavecrux/services/diagnostics/file_stats_service.dart';
 import 'package:wavecrux/services/waveform/wellen_provider.dart';
+import 'package:wavecrux/services/waveform/wellen_wasm_provider.dart';
 
 part 'file_stats_provider.g.dart';
 
@@ -24,10 +25,15 @@ FileStats? fileStats(Ref ref) {
       if (source == null) return null;
       final notifier = ref.read(waveformSourceProvider.notifier);
 
-      // Extract WellenProvider-specific data when available.
-      final wellenSource = source is WellenProvider ? source : null;
-      final formatOverride = wellenSource?.fileFormat;
-      final totalTransitionsOverride = wellenSource?.totalTransitions;
+      // The format each wellen reader detected from the file's contents
+      // (FFI on desktop and mobile, WebAssembly on the web), and its
+      // transition total. On the web the file is opened from bytes with no
+      // path, so without this the format row could only say "Unknown".
+      final (formatOverride, totalTransitionsOverride) = switch (source) {
+        final WellenProvider s => (s.fileFormat, s.totalTransitions),
+        final WellenWasmProvider s => (s.fileFormat, s.totalTransitions),
+        _ => (null, null),
+      };
 
       return const FileStatsService().collect(
         source: source,

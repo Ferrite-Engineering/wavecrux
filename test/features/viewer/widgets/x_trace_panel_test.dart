@@ -228,7 +228,41 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('CO-TEMPORAL X IN SCOPE'), findsNothing);
+      expect(
+        find.byKey(const Key('xTracePanelSiblingsSkipped')),
+        findsNothing,
+      );
     });
+
+    for (final loc in const [
+      Locale('en'),
+      Locale('zh', 'CN'),
+      Locale('zh'),
+      Locale('ja'),
+      Locale('ko'),
+    ]) {
+      testWidgets('a chain without its skipped siblings says so in '
+          '${loc.toLanguageTag()}', (tester) async {
+        await tester.pumpWidget(
+          _wrap(
+            const XTraceState(rootNode: _root, siblingsSkipped: true),
+            locale: loc,
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        final note = find.byKey(const Key('xTracePanelSiblingsSkipped'));
+        expect(note, findsOneWidget);
+        final l10n = L10N.of(tester.element(find.byType(XTracePanel)));
+        expect(
+          find.descendant(
+            of: note,
+            matching: find.text(l10n.xTraceSiblingsSkipped),
+          ),
+          findsOneWidget,
+        );
+      });
+    }
   });
 
   // ── overflow / constrained height ────────────────────────────────────────────

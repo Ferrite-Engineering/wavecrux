@@ -19,45 +19,176 @@ import 'package:wavecrux/domain/enums/var_type.dart';
 import 'package:wavecrux/domain/interfaces/waveform_data_source.dart';
 import 'package:wavecrux/domain/models/scope.dart';
 import 'package:wavecrux/domain/models/signal_change.dart';
+import 'package:wavecrux/domain/models/var_index_range.dart';
 import 'package:wavecrux/domain/models/variable.dart';
 import 'package:wavecrux/services/signal_query/signal_search_service.dart';
 
 /// Every variable of a hierarchy, by full path and by signal reference.
 ///
-/// A signal argument may name either. The path wins: paths are unique per
-/// hierarchy row, whereas FST aliasing can map one signal reference onto many
-/// rows.
+/// A signal argument may name either. The path wins: FST aliasing can map
+/// one signal reference onto many rows. A path is not always one row,
+/// though: wellen takes the index off a bit declared on its own, so a
+/// gate-level dump's `q [3]` and `q [1]` are both `top.q`. Such a path is in
+/// [ambiguous], not [byPath], and names no variable: reading one of its
+/// holders for it would state another wire's value as its own. Repeats of
+/// one wire under one path (a scope opened twice) are one holder
+/// ([distinctHolders]).
+///
+/// Each holder of such a path is named instead by its path and declared
+/// index, `top.q[3]` and `top.q[1]` ([nameOf]), in [byPath] beside every
+/// path one variable holds, so the command line, its links and the app read
+/// that bit by that name. A holder has no such name when it declares no
+/// range, when another holder of the path declares the same one, or when a
+/// variable's own path is already that text; it is then read by its signal
+/// reference only.
 @immutable
 class WaveSignalIndex {
-  /// Indexes every variable under [rootScopes].
+  /// Indexes every variable under [rootScopes], in hierarchy order.
   factory WaveSignalIndex(List<Scope> rootScopes) {
-    final byPath = <String, Variable>{};
-    final byRef = <String, Variable>{};
+    final all = <Variable>[];
     void collect(List<Scope> scopes) {
       for (final scope in scopes) {
-        for (final variable in scope.variables) {
-          byPath[variable.fullPath] = variable;
-          byRef[variable.signalRef] = variable;
-        }
+        all.addAll(scope.variables);
         collect(scope.childScopes);
       }
     }
 
     collect(rootScopes);
-    return WaveSignalIndex._(byPath, byRef);
+    return WaveSignalIndex.fromVariables(all);
   }
 
-  const WaveSignalIndex._(this.byPath, this.byRef);
+  /// Indexes [variables], in the order given: what a source's
+  /// `findVariables` returns, for a caller that resolves against that list.
+  factory WaveSignalIndex.fromVariables(Iterable<Variable> variables) {
+    final holders = <String, List<Variable>>{};
+    final byRef = <String, Variable>{};
+    for (final variable in variables) {
+      holders.putIfAbsent(variable.fullPath, () => <Variable>[]).add(variable);
+      byRef[variable.signalRef] = variable;
+    }
+    final byPath = <String, Variable>{};
+    final ambiguous = <String, List<Variable>>{};
+    final qualified = <String, List<Variable>>{};
+    for (final MapEntry(key: path, value: all) in holders.entries) {
+      final list = distinctHolders(all);
+      if (list.length == 1) {
+        byPath[path] = list.single;
+        continue;
+      }
+      ambiguous[path] = List<Variable>.unmodifiable(list);
+      for (final v in list) {
+        final range = v.indexRange;
+        if (range == null) continue;
+        qualified.putIfAbsent('$path${range.label}', () => <Variable>[]).add(v);
+      }
+    }
+    for (final MapEntry(key: name, value: list) in qualified.entries) {
+      // A variable whose own path is this text keeps it.
+      if (holders.containsKey(name)) continue;
+      if (list.length == 1) {
+        byPath[name] = list.single;
+      } else {
+        ambiguous[name] = List<Variable>.unmodifiable(list);
+      }
+    }
+    return WaveSignalIndex._(byPath, byRef, ambiguous);
+  }
 
-  /// Variables by [Variable.fullPath].
+  const WaveSignalIndex._(this.byPath, this.byRef, this.ambiguous);
+
+  /// Variables by name: by [Variable.fullPath] for every path exactly one
+  /// variable holds, and by path and declared index ([nameOf]) for each
+  /// holder of a path several hold.
   final Map<String, Variable> byPath;
 
   /// Variables by [Variable.signalRef].
   final Map<String, Variable> byRef;
 
-  /// The variable [signal] names, as a full path or a signal reference, or
-  /// null when it names none.
-  Variable? resolve(String signal) => resolveSignal(byPath, byRef, signal);
+  /// The names more than one variable holds, each with its holders in
+  /// hierarchy order: a path several variables hold, and a path and
+  /// declared index two of them declare alike.
+  final Map<String, List<Variable>> ambiguous;
+
+  /// The variable [signal] names, as a name in [byPath] or a signal
+  /// reference, or null when it names none or is a name more than one
+  /// variable holds.
+  Variable? resolve(String signal) => ambiguous.containsKey(signal)
+      ? null
+      : resolveSignal(byPath, byRef, signal);
+
+  /// The name [v] is read by: its path and declared index (`top.q[3]`) when
+  /// it is one of several holders of its path and that name is its own in
+  /// [byPath], else its [Variable.fullPath].
+  ///
+  /// Every body, link and message that names a signal names it by this, so
+  /// a bit read by its signal reference is never printed as the path its
+  /// neighbours share.
+  String nameOf(Variable v) {
+    final range = v.indexRange;
+    if (range == null || !ambiguous.containsKey(v.fullPath)) return v.fullPath;
+    final name = '${v.fullPath}${range.label}';
+    final held = byPath[name];
+    return held != null &&
+            held.signalRef == v.signalRef &&
+            held.indexRange == range &&
+            held.fullPath == v.fullPath
+        ? name
+        : v.fullPath;
+  }
+
+  /// The `signal.not_found` message for [signal], which [resolve] found no
+  /// variable for, in [file] (the loaded waveform when null): that it is
+  /// ambiguous when more than one variable holds it, else that there is no
+  /// such [noun].
+  String notFoundMessage(
+    String signal,
+    String? file, {
+    String noun = 'signal',
+  }) {
+    final where = file == null ? 'the loaded waveform' : '`$file`';
+    final holders = ambiguous[signal];
+    if (holders == null) return 'no $noun `$signal` in $where';
+    final named = holders.map(
+      (v) =>
+          '`${v.fullPath}${v.indexRange?.label ?? ''}` '
+          '(signal reference `${v.signalRef}`)',
+    );
+    return 'the $noun `$signal` is ambiguous in $where: ${holders.length} '
+        'signals have that name, ${named.join(', ')}';
+  }
+
+  /// The fix for [notFoundMessage]: for an ambiguous [signal], to name one
+  /// of its holders by its path and declared index where it has that name,
+  /// else by its signal reference; for any other, [otherwise].
+  String notFoundFix(String signal, {required String otherwise}) {
+    final holders = ambiguous[signal];
+    if (holders == null) return otherwise;
+    final first = holders.first;
+    final name = nameOf(first);
+    if (name != signal && byPath[name] != null) {
+      return 'name one of them by its path and declared index, such as '
+          '`$name`, or by its signal reference, such as `${first.signalRef}`';
+    }
+    return 'name one of them by its signal reference, such as '
+        '`${first.signalRef}`';
+  }
+}
+
+/// The [holders] of one full path with each repeat of a wire dropped, the
+/// first kept, in order.
+///
+/// A dump that opens a scope twice and declares the same identifier code in
+/// both (overlapping `$dumpvars`) gives the reader two variables for one
+/// wire: same signal reference, same declared range, same width. They are
+/// one holder, so the path names that wire. Holders that differ in any of
+/// the three are different wires, or a declaration that cannot be trusted,
+/// and stay apart.
+List<Variable> distinctHolders(Iterable<Variable> holders) {
+  final seen = <(String, VarIndexRange?, int?)>{};
+  return <Variable>[
+    for (final v in holders)
+      if (seen.add((v.signalRef, v.indexRange, v.bitWidth))) v,
+  ];
 }
 
 /// The variable [signal] names in either map, the path-keyed one first.
@@ -72,12 +203,14 @@ Variable? resolveSignal(
 @immutable
 class SignalSearchAnswer {
   /// Searches every variable under [rootScopes] by leaf name, by hierarchical
-  /// path, and by the scopes it sits under.
+  /// path, and by the scopes it sits under. Each match is named as [index]
+  /// (built from [rootScopes] when not given) names it.
   factory SignalSearchAnswer.search({
     required List<Scope> rootScopes,
     required String query,
     required SearchMode mode,
     required int limit,
+    WaveSignalIndex? index,
   }) {
     final matches = SignalSearchService.search(
       variables: SignalSearchService.flattenVariables(rootScopes),
@@ -90,6 +223,7 @@ class SignalSearchAnswer {
       mode,
       matches,
       List<SearchResult>.unmodifiable(matches.take(limit)),
+      index ?? WaveSignalIndex(rootScopes),
     );
   }
 
@@ -98,7 +232,11 @@ class SignalSearchAnswer {
     this.mode,
     this.matches,
     this.returned,
+    this.index,
   );
+
+  /// The names of the hierarchy searched.
+  final WaveSignalIndex index;
 
   /// What was asked.
   final String query;
@@ -124,7 +262,7 @@ class SignalSearchAnswer {
       for (final r in returned)
         <String, Object?>{
           'signalRef': r.variable.signalRef,
-          'path': r.variable.fullPath,
+          'path': index.nameOf(r.variable),
           'bitWidth': r.variable.bitWidth,
           'varType': r.variable.varType.name,
           'direction': r.variable.direction.name,
@@ -140,6 +278,7 @@ class SignalSearchAnswer {
 class TransitionsAnswer {
   const TransitionsAnswer._({
     required this.variable,
+    required this.name,
     required this.start,
     required this.end,
     required this.valueAtStart,
@@ -149,6 +288,9 @@ class TransitionsAnswer {
 
   /// The signal.
   final Variable variable;
+
+  /// The name the answer gives [variable] ([WaveSignalIndex.nameOf]).
+  final String name;
 
   /// The window's first tick.
   final int start;
@@ -186,7 +328,7 @@ class TransitionsAnswer {
 
   /// The answer as the assistant's `getTransitionsInWindow` tool gives it.
   Map<String, Object?> toJson() => <String, Object?>{
-    'signal': variable.fullPath,
+    'signal': name,
     'signalRef': variable.signalRef,
     'bitWidth': variable.bitWidth,
     'window': <String, Object?>{'start': start, 'end': end},
@@ -211,12 +353,15 @@ class TransitionsAnswer {
 
 /// Loads [variable] from [source] and answers what it did in `[start, end)`,
 /// returning at most [limit] changes. [start] must not be after [end].
+/// [name] is what the answer calls it ([WaveSignalIndex.nameOf]), its
+/// [Variable.fullPath] when not given.
 Future<TransitionsAnswer> transitionsInWindow(
   WaveformDataSource source,
   Variable variable, {
   required int start,
   required int end,
   required int limit,
+  String? name,
 }) async {
   if (start > end) {
     throw ArgumentError.value(start, 'start', 'is after end $end');
@@ -225,6 +370,7 @@ Future<TransitionsAnswer> transitionsInWindow(
   final changes = source.changesInRange(variable.signalRef, start, end);
   return TransitionsAnswer._(
     variable: variable,
+    name: name ?? variable.fullPath,
     start: start,
     end: end,
     valueAtStart: source.valueAt(variable.signalRef, start),

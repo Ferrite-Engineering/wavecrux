@@ -11,6 +11,8 @@ import 'package:wavecrux/domain/models/variable.dart';
 import 'package:wavecrux/features/stage/widgets/boards/basys3_stage_widget.dart';
 import 'package:wavecrux/features/stage/widgets/boards/de10_lite_stage_widget.dart';
 import 'package:wavecrux/features/stage/widgets/boards/nexys_a7_stage_widget.dart';
+import 'package:wavecrux/features/stage/widgets/primitives/led_stage_widget.dart';
+import 'package:wavecrux/features/stage/widgets/primitives/toggle_switch_stage_widget.dart';
 import 'package:wavecrux/services/stage/board_auto_bind_service.dart';
 
 const _service = BoardAutoBindService();
@@ -80,7 +82,21 @@ void main() {
       }
     });
 
-    test('does not fan out when widths mismatch', () {
+    test('a full-width vector only ending in an LED name binds no LED', () {
+      // threshold[15:0] has the LED family's width, but it only ends in
+      // the alias `ld`: it is not an LED output.
+      final result = _service.computeBindings(
+        slots: const Basys3StageWidget().slots,
+        availableSignals: _signalsByPath([_v('threshold', bitWidth: 16)]),
+      );
+      for (var i = 0; i < 16; i++) {
+        final c = result.candidates['led$i']!;
+        expect(c.binding, isNull, reason: 'led$i');
+        expect(c.confidence, BoardAutoBindConfidence.noMatch, reason: 'led$i');
+      }
+    });
+
+    test('a narrower vector fans out over the low members only', () {
       final slots = [for (var i = 0; i < 16; i++) _slot('led$i')];
       final variables = _signalsByPath([
         _v('leds', bitWidth: 8),
@@ -89,12 +105,240 @@ void main() {
         slots: slots,
         availableSignals: variables,
       );
-      // No vector fan-out — falls through to per-slot tier which can't
-      // find anything either.
+      // leds[7:0] drives LED 0..7; LED 8..15 have no bit to show.
+      for (var i = 0; i < 8; i++) {
+        final c = result.candidates['led$i']!;
+        expect(c.confidence, BoardAutoBindConfidence.vectorFanOut);
+        expect(c.binding?.signalRef, 'top.leds');
+        expect(c.binding?.bitIndex, i);
+        expect(c.familyPrefix, 'led');
+      }
+      for (var i = 8; i < 16; i++) {
+        final c = result.candidates['led$i']!;
+        expect(c.confidence, BoardAutoBindConfidence.noMatch, reason: 'led$i');
+        expect(c.binding, isNull, reason: 'led$i');
+      }
+    });
+  });
+
+  group('BoardAutoBindService — narrow vectors on one-bit families', () {
+    // The edu pack stage-showcase-basys3 (fixtures/reference.vcd) drives
+    // four LEDs and reads four switches: led[3:0] and sw[3:0], at the top
+    // and again inside the design.
+    final packSignals = _signalsByPath([
+      _v('led', bitWidth: 4, scopePath: 'tb_basys3'),
+      _v('sw', bitWidth: 4, scopePath: 'tb_basys3'),
+      _v('btn', bitWidth: 4, scopePath: 'tb_basys3'),
+      _v('led', bitWidth: 4, scopePath: 'tb_basys3.dut'),
+      _v('sw', bitWidth: 4, scopePath: 'tb_basys3.dut'),
+      _v('btn', bitWidth: 4, scopePath: 'tb_basys3.dut'),
+    ]);
+
+    for (final prefix in ['led', 'sw']) {
+      test('Basys 3: ${prefix}0..3 take tb_basys3.$prefix bits 0..3, '
+          'the other twelve stay unbound', () {
+        final result = _service.computeBindings(
+          slots: const Basys3StageWidget().slots,
+          availableSignals: packSignals,
+        );
+        for (var i = 0; i < 4; i++) {
+          final c = result.candidates['$prefix$i']!;
+          expect(c.confidence, BoardAutoBindConfidence.vectorFanOut);
+          expect(c.binding?.signalRef, 'tb_basys3.$prefix');
+          expect(c.binding?.bitIndex, i);
+        }
+        for (var i = 4; i < 16; i++) {
+          final c = result.candidates['$prefix$i']!;
+          expect(
+            c.confidence,
+            BoardAutoBindConfidence.noMatch,
+            reason: '$prefix$i',
+          );
+          expect(c.binding, isNull, reason: '$prefix$i');
+        }
+      });
+    }
+
+    test('a narrow vector only ending in an LED name binds no LED', () {
+      // `threshold` ends in the alias `ld` and `irq_enabled` in `led`, but
+      // neither is an LED output: each LED stays unbound.
+      final result = _service.computeBindings(
+        slots: const Basys3StageWidget().slots,
+        availableSignals: _signalsByPath([
+          _v('threshold', bitWidth: 8),
+          _v('irq_enabled', bitWidth: 8),
+        ]),
+      );
       for (var i = 0; i < 16; i++) {
+        final c = result.candidates['led$i']!;
+        expect(c.binding, isNull, reason: 'led$i');
+        expect(c.confidence, BoardAutoBindConfidence.noMatch, reason: 'led$i');
+      }
+    });
+
+    test('the pack led beside a wider suffix-only vector: led0..3 take '
+        'tb_basys3.led', () {
+      final result = _service.computeBindings(
+        slots: const Basys3StageWidget().slots,
+        availableSignals: _signalsByPath([
+          _v('led', bitWidth: 4, scopePath: 'tb_basys3'),
+          _v('threshold', bitWidth: 8, scopePath: 'tb_basys3.dut'),
+        ]),
+      );
+      for (var i = 0; i < 4; i++) {
+        final c = result.candidates['led$i']!;
+        expect(c.confidence, BoardAutoBindConfidence.vectorFanOut);
+        expect(c.binding?.signalRef, 'tb_basys3.led', reason: 'led$i');
+        expect(c.binding?.bitIndex, i, reason: 'led$i');
+      }
+      for (var i = 4; i < 16; i++) {
+        final c = result.candidates['led$i']!;
+        expect(c.binding, isNull, reason: 'led$i');
+      }
+    });
+
+    test('the family name outranks a wider underscore-suffixed vector', () {
+      // debug_led is a fair suffix match, but led is the LED port itself.
+      final result = _service.computeBindings(
+        slots: const Basys3StageWidget().slots,
+        availableSignals: _signalsByPath([
+          _v('debug_led', bitWidth: 8, scopePath: 'tb_basys3.dut'),
+          _v('led', bitWidth: 4, scopePath: 'tb_basys3'),
+        ]),
+      );
+      for (var i = 0; i < 4; i++) {
+        final c = result.candidates['led$i']!;
+        expect(c.binding?.signalRef, 'tb_basys3.led', reason: 'led$i');
+        expect(c.binding?.bitIndex, i, reason: 'led$i');
+      }
+      for (var i = 4; i < 16; i++) {
+        expect(result.candidates['led$i']!.binding, isNull, reason: 'led$i');
+      }
+    });
+
+    test('an underscore-suffixed narrow vector still fans out', () {
+      final result = _service.computeBindings(
+        slots: const Basys3StageWidget().slots,
+        availableSignals: _signalsByPath([_v('gpio_leds', bitWidth: 4)]),
+      );
+      for (var i = 0; i < 4; i++) {
+        final c = result.candidates['led$i']!;
+        expect(c.confidence, BoardAutoBindConfidence.vectorFanOut);
+        expect(c.binding?.signalRef, 'top.gpio_leds', reason: 'led$i');
+        expect(c.binding?.bitIndex, i, reason: 'led$i');
+      }
+    });
+
+    test('equally named vectors: the shallower scope wins, whatever the '
+        'handles and the order', () {
+      // In the app a signalRef is an opaque handle (a wellen id, a VCD id
+      // code), not the path: the deeper signal here has the shorter handle
+      // and comes first.
+      Variable opaque(String name, String scopePath, String ref) => Variable(
+        name: name,
+        varType: VarType.wire,
+        direction: VarDirection.unknown,
+        signalRef: ref,
+        scopePath: scopePath,
+        bitWidth: 4,
+      );
+      final result = _service.computeBindings(
+        slots: const Basys3StageWidget().slots,
+        availableSignals: _signalsByPath([
+          opaque('led', 'tb_basys3.dut', '9'),
+          opaque('led', 'tb_basys3', '12'),
+        ]),
+      );
+      for (var i = 0; i < 4; i++) {
+        final c = result.candidates['led$i']!;
+        expect(c.binding?.signalRef, '12', reason: 'led$i');
+        expect(c.binding?.bitIndex, i, reason: 'led$i');
+      }
+    });
+
+    test('equally named vectors at the same depth: the path that sorts '
+        'first wins, whatever the order', () {
+      final result = _service.computeBindings(
+        slots: const Basys3StageWidget().slots,
+        availableSignals: _signalsByPath([
+          _v('led', bitWidth: 4, scopePath: 'tb_b'),
+          _v('led', bitWidth: 4, scopePath: 'tb_a'),
+        ]),
+      );
+      expect(result.candidates['led0']!.binding?.signalRef, 'tb_a.led');
+    });
+
+    test('a single one-bit led drives led0 alone, not every LED', () {
+      // Each of led0..led15 is one edit from `led`: without the one-bit
+      // case the fuzzy tier bound all sixteen to it, and they lit together.
+      final result = _service.computeBindings(
+        slots: const Basys3StageWidget().slots,
+        availableSignals: _signalsByPath([_v('led', scopePath: 'tb')]),
+      );
+      final c0 = result.candidates['led0']!;
+      expect(c0.confidence, BoardAutoBindConfidence.vectorFanOut);
+      expect(c0.binding?.signalRef, 'tb.led');
+      expect(c0.binding?.bitIndex, isNull);
+      for (var i = 1; i < 16; i++) {
+        final c = result.candidates['led$i']!;
+        expect(c.confidence, BoardAutoBindConfidence.noMatch, reason: 'led$i');
+        expect(c.binding, isNull, reason: 'led$i');
+      }
+    });
+
+    test('a one-bit signal only ending in the family name is no family '
+        'match', () {
+      final slots = [for (var i = 0; i < 16; i++) _slot('led$i')];
+      final result = _service.computeBindings(
+        slots: slots,
+        availableSignals: _signalsByPath([_v('status_led')]),
+      );
+      for (var i = 0; i < 16; i++) {
+        expect(result.candidates['led$i']!.binding, isNull, reason: 'led$i');
+      }
+    });
+
+    test('a one-bit slot never takes a multi-bit signal without a bit', () {
+      // lad5 is one edit from led5, but it is four bits wide: bound
+      // without a bit index the LED would show only its bit 0.
+      final slots = [for (var i = 0; i < 16; i++) _slot('led$i')];
+      final result = _service.computeBindings(
+        slots: slots,
+        availableSignals: _signalsByPath([_v('lad5', bitWidth: 4)]),
+      );
+      for (var i = 0; i < 16; i++) {
+        expect(result.candidates['led$i']!.binding, isNull, reason: 'led$i');
+      }
+    });
+
+    test('a one-bit slot still takes a one-bit near miss', () {
+      final slots = [for (var i = 0; i < 16; i++) _slot('led$i')];
+      final result = _service.computeBindings(
+        slots: slots,
+        availableSignals: _signalsByPath([_v('lad5')]),
+      );
+      final c = result.candidates['led5']!;
+      expect(c.confidence, BoardAutoBindConfidence.fuzzyMatch);
+      expect(c.binding?.signalRef, 'top.lad5');
+    });
+
+    test('the one-bit child ids are the LED and switch widget ids', () {
+      expect(
+        BoardAutoBindService.oneBitChildWidgetIds,
+        {LedStageWidget.widgetId, ToggleSwitchStageWidget.widgetId},
+      );
+    });
+
+    test('digit slots are not one-bit: no narrow fan-out over them', () {
+      final result = _service.computeBindings(
+        slots: const Basys3StageWidget().slots,
+        availableSignals: _signalsByPath([_v('digit', bitWidth: 2)]),
+      );
+      for (var i = 0; i < 4; i++) {
         expect(
-          result.candidates['led$i']!.confidence,
+          result.candidates['digit$i']!.confidence,
           isNot(BoardAutoBindConfidence.vectorFanOut),
+          reason: 'digit$i',
         );
       }
     });
@@ -115,6 +359,117 @@ void main() {
         expect(c.confidence, BoardAutoBindConfidence.exactMatch);
         expect(c.binding?.signalRef, 'top.led$i');
         expect(c.binding?.bitIndex, isNull);
+      }
+    });
+
+    // The rest of a partly covered family: the expected values are by
+    // hand. led4 is one edit from led0 (and led10 two from led[1], led4
+    // one from led14, two from ld0), so the fuzzy tier used to bind each
+    // uncovered LED to another LED's signal, and it mirrored that LED.
+
+    /// Asserts led0..led15 of [result]: each LED in [bound] takes the
+    /// signal at `top.<name>`, every other LED stays unbound.
+    void expectOnly(BoardAutoBindResult result, Map<int, String> bound) {
+      for (var i = 0; i < 16; i++) {
+        final c = result.candidates['led$i']!;
+        final name = bound[i];
+        if (name == null) {
+          expect(c.binding, isNull, reason: 'led$i took ${c.matchReason}');
+          expect(c.confidence, BoardAutoBindConfidence.noMatch);
+        } else {
+          expect(c.binding?.signalRef, 'top.$name', reason: 'led$i');
+          expect(c.binding?.bitIndex, isNull, reason: 'led$i');
+        }
+      }
+    }
+
+    test('Basys 3 with one-bit led0..led3: those four bind their own '
+        'signals, led4..led15 stay unbound', () {
+      final result = _service.computeBindings(
+        slots: const Basys3StageWidget().slots,
+        availableSignals: _signalsByPath([
+          for (var i = 0; i < 4; i++) _v('led$i'),
+        ]),
+      );
+      expectOnly(result, {for (var i = 0; i < 4; i++) i: 'led$i'});
+      for (var i = 0; i < 4; i++) {
+        expect(
+          result.candidates['led$i']!.confidence,
+          BoardAutoBindConfidence.exactMatch,
+        );
+      }
+    });
+
+    test('one-bit led_0..led_3 bind led0..led3 only', () {
+      final result = _service.computeBindings(
+        slots: const Basys3StageWidget().slots,
+        availableSignals: _signalsByPath([
+          for (var i = 0; i < 4; i++) _v('led_$i'),
+        ]),
+      );
+      expectOnly(result, {for (var i = 0; i < 4; i++) i: 'led_$i'});
+    });
+
+    test('one-bit led[0]..led[3] bind led0..led3 only', () {
+      final result = _service.computeBindings(
+        slots: const Basys3StageWidget().slots,
+        availableSignals: _signalsByPath([
+          for (var i = 0; i < 4; i++) _v('led[$i]'),
+        ]),
+      );
+      expectOnly(result, {for (var i = 0; i < 4; i++) i: 'led[$i]'});
+    });
+
+    test('one-bit sw[0]..sw[3] bind sw0..sw3 by the per-bit tier only', () {
+      // sw[0] is two edits from sw0, beyond the one a three-letter name
+      // tolerates: only the per-bit tier reads it as switch 0.
+      final result = _service.computeBindings(
+        slots: const Basys3StageWidget().slots,
+        availableSignals: _signalsByPath([
+          for (var i = 0; i < 4; i++) _v('sw[$i]'),
+        ]),
+      );
+      for (var i = 0; i < 16; i++) {
+        final c = result.candidates['sw$i']!;
+        if (i < 4) {
+          expect(c.confidence, BoardAutoBindConfidence.exactMatch);
+          expect(c.binding?.signalRef, 'top.sw[$i]', reason: 'sw$i');
+        } else {
+          expect(c.binding, isNull, reason: 'sw$i took ${c.matchReason}');
+        }
+      }
+    });
+
+    test('a lone one-bit led14 drives led14, not led4 or led1', () {
+      final result = _service.computeBindings(
+        slots: const Basys3StageWidget().slots,
+        availableSignals: _signalsByPath([_v('led14')]),
+      );
+      expectOnly(result, {14: 'led14'});
+    });
+
+    test('an alias with another index is another LED: ld0..ld3 bind '
+        'led0..led3 only', () {
+      final result = _service.computeBindings(
+        slots: const Basys3StageWidget().slots,
+        availableSignals: _signalsByPath([
+          for (var i = 0; i < 4; i++) _v('ld$i'),
+        ]),
+      );
+      expectOnly(result, {for (var i = 0; i < 4; i++) i: 'ld$i'});
+    });
+
+    test('a display family too: HEX1..HEX5 leave hex0 unbound', () {
+      // hex0 is one edit from HEX1, a different display.
+      final result = _service.computeBindings(
+        slots: const De10LiteStageWidget().slots,
+        availableSignals: _signalsByPath([
+          for (var i = 1; i < 6; i++) _v('HEX$i', bitWidth: 8),
+        ]),
+      );
+      expect(result.candidates['hex0']!.binding, isNull);
+      for (var i = 1; i < 6; i++) {
+        expect(result.candidates['hex$i']!.binding?.signalRef, 'top.HEX$i');
       }
     });
   });

@@ -45,6 +45,9 @@ class _SignalTreePanelState extends ConsumerState<SignalTreePanel> {
   /// counterpart of the canvas dedupe. See [_maybeRevealInTree].
   int? _handledRevealToken;
 
+  /// Token of the most recently handled scope reveal.
+  int? _handledScopeToken;
+
   // ── search: debounce + one index per query ──────────────────────────────────
   //
   // Filtering walks the whole hierarchy (1.3M variables on a gate-level dump),
@@ -152,6 +155,52 @@ class _SignalTreePanelState extends ConsumerState<SignalTreePanel> {
     _revealInTree(variable);
   }
 
+  /// Brings a revealed scope into view: the scope counterpart of
+  /// [_maybeRevealInTree], retried the same way until the hierarchy has it.
+  /// Only the scopes above it are expanded, and a search that would filter it
+  /// out is cleared.
+  void _maybeRevealScope(RevealScopeRequest? request) {
+    if (request == null || request.token == _handledScopeToken) return;
+    final roots = ref.read(hierarchyProvider).value;
+    if (roots == null || !_containsScope(roots, request.path)) return;
+    _handledScopeToken = request.token;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final query = ref.read(signalSearchQueryProvider);
+      if (query.isNotEmpty &&
+          !_matchIndexFor(
+            roots,
+            query,
+          ).matchingScopePaths.contains(request.path)) {
+        _clearSearch();
+      }
+      // A frame later, so the search's own restore of the expanded set (run
+      // as its listener hears the cleared query) cannot undo this.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final parent = request.path.lastIndexOf('.');
+        if (parent > 0) {
+          ref
+              .read(expandedScopesProvider.notifier)
+              .expandAncestorsOf(request.path.substring(0, parent));
+        }
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          _scrollTreeTo(
+            (row) => row is ScopeRow && row.scope.path == request.path,
+          );
+        });
+        WidgetsBinding.instance.ensureVisualUpdate();
+      });
+      WidgetsBinding.instance.ensureVisualUpdate();
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  static bool _containsScope(List<Scope> scopes, String path) => scopes.any(
+    (s) => s.path == path || _containsScope(s.childScopes, path),
+  );
+
   /// Expands the ancestor scopes of the cross-probed [variable] so its leaf row
   /// materializes, then scrolls it into view. The leaf already highlights itself
   /// (VariableTreeLeaf watches `selectedVariablesProvider`, which the inbound
@@ -175,14 +224,20 @@ class _SignalTreePanelState extends ConsumerState<SignalTreePanel> {
       // list; `_scrollTreeTo` itself retries until the list's scroll extent has
       // grown to include the freshly-materialized row.
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _scrollTreeTo(variable.fullPath);
+        if (mounted) {
+          _scrollTreeTo(
+            (row) =>
+                row is VariableRow &&
+                row.variable.fullPath == variable.fullPath,
+          );
+        }
       });
       WidgetsBinding.instance.ensureVisualUpdate();
     });
     WidgetsBinding.instance.ensureVisualUpdate();
   }
 
-  /// Centers the leaf row for [fullPath] in the tree's viewport, if it is
+  /// Centers the first row matching [isTarget] in the tree's viewport, if it is
   /// present in the current (expanded, possibly search-filtered) row list and
   /// not already fully visible.
   ///
@@ -196,11 +251,16 @@ class _SignalTreePanelState extends ConsumerState<SignalTreePanel> {
   /// last scope expanded but never scrolled fully into view). Each attempt jumps
   /// to the current max to force the sliver to extend, then retries next frame
   /// until the true [target] is reachable, and finishes with a smooth animate.
-  void _scrollTreeTo(String fullPath, {int attemptsLeft = 8}) {
+  void _scrollTreeTo(
+    bool Function(SignalTreeRow row) isTarget, {
+    int attemptsLeft = 8,
+  }) {
     void retry() {
       if (attemptsLeft <= 0) return;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _scrollTreeTo(fullPath, attemptsLeft: attemptsLeft - 1);
+        if (mounted) {
+          _scrollTreeTo(isTarget, attemptsLeft: attemptsLeft - 1);
+        }
       });
       WidgetsBinding.instance.ensureVisualUpdate();
     }
@@ -218,9 +278,7 @@ class _SignalTreePanelState extends ConsumerState<SignalTreePanel> {
       searchQuery: query,
       matchIndex: _matchIndexFor(scopes, query),
     );
-    final index = rows.indexWhere(
-      (r) => r is VariableRow && r.variable.fullPath == fullPath,
-    );
+    final index = rows.indexWhere(isTarget);
     if (index < 0) return;
     final position = _scrollController.position;
     final viewportH = position.viewportDimension;
@@ -284,8 +342,16 @@ class _SignalTreePanelState extends ConsumerState<SignalTreePanel> {
       // written before this panel mounted; the listener handles later ones.
       ..listen<RevealSignalRequest?>(revealSignalRequestProvider, (_, next) {
         _maybeRevealInTree(next);
+      })
+      ..listen<RevealScopeRequest?>(revealedScopeProvider, (_, next) {
+        _maybeRevealScope(next);
+      })
+      // Selecting a signal takes the selection from a revealed scope.
+      ..listen<Set<String>>(selectedVariablesProvider, (_, next) {
+        if (next.isNotEmpty) ref.read(revealedScopeProvider.notifier).clear();
       });
     _maybeRevealInTree(ref.read(revealSignalRequestProvider));
+    _maybeRevealScope(ref.read(revealedScopeProvider));
 
     return Semantics(
       label: l10n.accessibilitySignalTreeRegion,

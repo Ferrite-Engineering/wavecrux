@@ -99,6 +99,8 @@ const Set<ShortcutAction> paletteOnlyActions = {
   ShortcutAction.newWorkspace,
   ShortcutAction.saveWorkspaceAs,
   ShortcutAction.openWorkspace,
+  // Open Remote Waveform starts an SSH connection: menu / palette only.
+  ShortcutAction.openRemoteWaveform,
   ShortcutAction.clearRecentFiles,
   ShortcutAction.exportTabAsSession,
   // Pane management commands (split-pane). [splitPaneRight] is

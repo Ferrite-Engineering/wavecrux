@@ -20,6 +20,7 @@ import 'package:wavecrux/features/viewer/providers/time_providers.dart';
 import 'package:wavecrux/features/viewer/providers/waveform_source_provider.dart';
 import 'package:wavecrux/services/waveform/wellen_provider.dart';
 
+import '../../../helpers/fake_waveform_data_source.dart';
 import '../../../helpers/wellen_ffi_library_gate.dart';
 
 // Relative path used consistently in existing fixture tests.
@@ -1006,6 +1007,66 @@ void main() {
     });
   }
 
+  // A remote primary keeps only what its analysis budget allows, so the diff
+  // loads, holds and diffs one pair at a time and releases it after.
+  group('DiffNotifier — a primary that holds signals', () {
+    final scopes = [
+      _module('top', [_wire('top', 'a'), _wire('top', 'b'), _wire('top', 'c')]),
+    ];
+    Map<String, List<SignalChange>> signals(String bValue) => {
+      'ref_a': const [SignalChange(time: 0, value: '0')],
+      'ref_b': [SignalChange(time: 0, value: bValue)],
+      'ref_c': const [SignalChange(time: 0, value: '1')],
+    };
+
+    ProviderContainer containerFor(_HoldingSource primary) {
+      final c = ProviderContainer(
+        overrides: [
+          diffSecondSourceFactoryProvider.overrideWithValue(
+            () => FakeWaveformDataSource(scopes: scopes, signals: signals('0')),
+          ),
+          waveformSourceProvider.overrideWith(
+            () => _FakeWaveformSourceNotifier(primary),
+          ),
+        ],
+      );
+      addTearDown(c.dispose);
+      return c;
+    }
+
+    test('every pair is held while it is diffed and released after', () async {
+      final primary = _HoldingSource(scopes: scopes, signals: signals('1'));
+      final c = containerFor(primary);
+
+      await c.read(diffProvider.notifier).loadSecondFile('/second.vcd');
+
+      final state = c.read(diffProvider);
+      expect(state.error, isNull);
+      expect(state.diffResult!.summary.matchedCount, 3);
+      expect(state.diffResult!.summary.differentCount, 1);
+      expect(state.xorTraces.keys, ['ref_b']);
+      expect(primary.unheldReads, isEmpty);
+      expect(primary.heldRefs, isEmpty);
+    });
+
+    test('a signal too large to load fails the diff into its error and '
+        'releases what it held', () async {
+      final primary = _HoldingSource(
+        scopes: scopes,
+        signals: signals('1'),
+        tooLarge: 'ref_b',
+      );
+      final c = containerFor(primary);
+
+      await c.read(diffProvider.notifier).loadSecondFile('/second.vcd');
+
+      final state = c.read(diffProvider);
+      expect(state.diffResult, isNull);
+      expect(state.error, contains('ref_b'));
+      expect(primary.heldRefs, isEmpty);
+    });
+  });
+
   // The comparison file is a second native waveform source that nothing else
   // owns, so the notifier must close it on dispose and when it is replaced —
   // otherwise the whole second file leaks. These drive the leak paths through
@@ -1069,4 +1130,65 @@ void main() {
 class _NullSourceNotifier extends WaveformSourceNotifier {
   @override
   AsyncValue<WaveformDataSource?> build() => const AsyncData(null);
+}
+
+/// A primary that holds signals, as the remote source does: it records every
+/// read of a signal nothing holds, and fails the load of [tooLarge] as a
+/// signal over the analysis cap.
+class _HoldingSource extends FakeWaveformDataSource
+    implements HoldableSignalSource {
+  _HoldingSource({super.scopes, super.signals, this.tooLarge});
+
+  final String? tooLarge;
+  final _holds = <String, int>{};
+  final _loaded = <String>{};
+  final unheldReads = <String>[];
+
+  Iterable<String> get heldRefs => _holds.keys;
+
+  @override
+  void holdSignals(Iterable<String> signalRefs) {
+    for (final r in signalRefs) {
+      _holds[r] = (_holds[r] ?? 0) + 1;
+    }
+  }
+
+  @override
+  void releaseSignals(Iterable<String> signalRefs) {
+    for (final r in signalRefs) {
+      final n = (_holds[r] ?? 0) - 1;
+      if (n <= 0) {
+        _holds.remove(r);
+      } else {
+        _holds[r] = n;
+      }
+    }
+  }
+
+  @override
+  bool isSignalLoaded(String signalRef) => _loaded.contains(signalRef);
+
+  @override
+  Future<void> loadSignal(String signalRef) async {
+    if (signalRef == tooLarge) {
+      throw RemoteSignalTooLargeException(
+        signalRef: signalRef,
+        changes: 9,
+        cap: 4,
+      );
+    }
+    _loaded.add(signalRef);
+  }
+
+  @override
+  String? valueAt(String signalRef, int time) {
+    if (!_holds.containsKey(signalRef)) unheldReads.add(signalRef);
+    return super.valueAt(signalRef, time);
+  }
+
+  @override
+  List<SignalChange> changesInRange(String signalRef, int start, int end) {
+    if (!_holds.containsKey(signalRef)) unheldReads.add(signalRef);
+    return super.changesInRange(signalRef, start, end);
+  }
 }

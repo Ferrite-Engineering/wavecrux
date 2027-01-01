@@ -4,6 +4,7 @@
 import 'dart:convert';
 
 import 'package:crux_ide_layout/crux_ide_layout.dart';
+import 'package:crux_ide_layout/crux_ide_layout_testing.dart';
 import 'package:crux_license/crux_license.dart';
 import 'package:crux_material/crux_material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -28,7 +29,6 @@ import 'package:wavecrux/plugins/decoder_registry.dart';
 import 'package:wavecrux/plugins/transaction_table_exporters_provider.dart';
 import 'package:wavecrux/shared/widgets/wavecrux_feature_tier_badge.dart';
 
-import '../../../helpers/crux_control_finders.dart';
 import '../../../helpers/product_telemetry_config.dart';
 
 // ── helpers ───────────────────────────────────────────────────────────────────

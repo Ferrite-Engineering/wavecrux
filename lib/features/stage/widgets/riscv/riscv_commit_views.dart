@@ -3,8 +3,12 @@
 
 import 'package:crux_ide_layout/crux_ide_layout.dart';
 import 'package:crux_material/crux_material.dart';
+import 'package:crux_table/crux_table.dart';
 import 'package:crux_theme/crux_theme.dart'
     show kCruxMonoFontFamily, kCruxMonoFontFamilyFallback;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:wavecrux/core/utils/speakable_text.dart';
+import 'package:wavecrux/features/stage/providers/riscv_commit_column_layout_provider.dart';
 import 'package:wavecrux/features/stage/providers/riscv_commit_landing_provider.dart';
 import 'package:wavecrux/features/stage/widgets/riscv/riscv_commit_messages.dart';
 import 'package:wavecrux/features/stage/widgets/riscv/riscv_commit_view_data.dart';
@@ -12,6 +16,7 @@ import 'package:wavecrux/l10n/generated/l10n.dart';
 import 'package:wavecrux/services/riscv/riscv_consistency_checker.dart';
 import 'package:wavecrux/services/riscv/riscv_retired_instruction.dart';
 import 'package:wavecrux/services/riscv/rvfi_channel.dart';
+import 'package:wavecrux/widgets/table_width_floor.dart';
 
 /// Minimum height of anything tappable in the Commit Inspector.
 ///
@@ -222,7 +227,10 @@ const int _kLandingScrollPasses = 5;
 /// The retired-instruction log: order, PC, disassembly, and the real
 /// architectural effect — `a0 = 0x0000_1004`, `[0x0000_1000] ← 0x0000_000c`.
 ///
-/// **Stateful for one reason: it scrolls the landed retirement into view.** A
+/// The log is on the suite's shared table model (`crux_table`): its columns
+/// sort and resize. It opens in retirement order.
+///
+/// **It scrolls the landed retirement into view.** A
 /// CXP stream-coordinate cross-probe lands the cursor on the retirement a proof failed at,
 /// and the whole promise of the hand-off is that the user *sees* that row. A
 /// panel showing four rows of a six-row log delivers a tinted current row that
@@ -231,7 +239,7 @@ const int _kLandingScrollPasses = 5;
 /// also legitimately small sometimes (the user's own layout, a phone, a
 /// session file), so sizing alone cannot be the answer: the row has to be
 /// brought to them.
-class RiscvCommitLogView extends StatefulWidget {
+class RiscvCommitLogView extends ConsumerStatefulWidget {
   const RiscvCommitLogView({
     required this.data,
     required this.onSeek,
@@ -254,11 +262,14 @@ class RiscvCommitLogView extends StatefulWidget {
   final int? landingToken;
 
   @override
-  State<RiscvCommitLogView> createState() => _RiscvCommitLogViewState();
+  ConsumerState<RiscvCommitLogView> createState() => _RiscvCommitLogViewState();
 }
 
-class _RiscvCommitLogViewState extends State<RiscvCommitLogView> {
+class _RiscvCommitLogViewState extends ConsumerState<RiscvCommitLogView> {
   final ScrollController _controller = ScrollController();
+
+  RiscvCommitColumn _sortColumn = RiscvCommitColumn.order;
+  bool _ascending = true;
 
   /// The last landing token this view has already scrolled for.
   int? _scrolledToken;
@@ -276,7 +287,15 @@ class _RiscvCommitLogViewState extends State<RiscvCommitLogView> {
   @override
   void didUpdateWidget(RiscvCommitLogView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.landingToken != oldWidget.landingToken) _scheduleLandingScroll();
+    if (widget.landingToken != oldWidget.landingToken) {
+      // A landing shows one retirement, found at the end of the log in
+      // retirement order, whatever the user had sorted by.
+      if (widget.landingToken != null) {
+        _sortColumn = RiscvCommitColumn.order;
+        _ascending = true;
+      }
+      _scheduleLandingScroll();
+    }
   }
 
   @override
@@ -322,6 +341,76 @@ class _RiscvCommitLogViewState extends State<RiscvCommitLogView> {
     );
   }
 
+  void _setSort(RiscvCommitColumn column) {
+    setState(() {
+      if (_sortColumn == column) {
+        _ascending = !_ascending;
+      } else {
+        _sortColumn = column;
+        _ascending = true;
+      }
+    });
+  }
+
+  /// The indices of [RiscvCommitViewData.retiredSoFar] in display order.
+  ///
+  /// "#" is retirement order itself, so it needs no reported `rvfi_order`, and
+  /// ascending (how the log opens) is the list as it stands. The other columns
+  /// compare what the cell shows, except that a retirement with no PC compares
+  /// as larger than every PC. Ties keep retirement order.
+  List<int> _displayOrder(L10N l10n) {
+    final data = widget.data;
+    final rows = data.retiredSoFar;
+    final indices = [for (var i = 0; i < rows.length; i++) i];
+    if (_sortColumn == RiscvCommitColumn.order) {
+      return _ascending ? indices : indices.reversed.toList();
+    }
+    // One key per row, built before sorting: the log rebuilds on every cursor
+    // move, and formatting inside the comparator would repeat that work for
+    // every comparison.
+    final keys = <Comparable<Object>>[
+      for (final retire in rows)
+        switch (_sortColumn) {
+          RiscvCommitColumn.order => 0,
+          RiscvCommitColumn.pc => retire.pc ?? double.infinity,
+          RiscvCommitColumn.instruction => _instructionText(l10n, retire),
+          RiscvCommitColumn.effect => _effectText(l10n, retire, data),
+        },
+    ];
+    return indices..sort((a, b) {
+      final result = Comparable.compare(keys[a], keys[b]);
+      if (result == 0) return a.compareTo(b);
+      return _ascending ? result : -result;
+    });
+  }
+
+  String _columnLabel(L10N l10n, RiscvCommitColumn column) => switch (column) {
+    RiscvCommitColumn.order => l10n.riscvCommitColumnOrder,
+    RiscvCommitColumn.pc => l10n.riscvCommitColumnPc,
+    RiscvCommitColumn.instruction => l10n.riscvCommitColumnInstruction,
+    RiscvCommitColumn.effect => l10n.riscvCommitColumnEffect,
+  };
+
+  /// The header cells are as tall as a touch target, like the rows.
+  Widget _headerCell(L10N l10n, RiscvCommitColumn column) {
+    final sorted = column == _sortColumn;
+    return SizedBox(
+      height: kRiscvCommitTouchTarget,
+      child: CruxSortableHeaderCell(
+        key: cruxTableHeaderKey(kRiscvCommitTableId, column),
+        label: _columnLabel(l10n, column),
+        sorted: sorted,
+        ascending: _ascending,
+        semanticsValue: !sorted
+            ? null
+            : _ascending
+            ? l10n.transactionTableSortedAscending
+            : l10n.transactionTableSortedDescending,
+        onTap: () => _setSort(column),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = L10N.of(context);
@@ -330,58 +419,40 @@ class _RiscvCommitLogViewState extends State<RiscvCommitLogView> {
     if (rows.isEmpty) {
       return RiscvCommitNotice(message: l10n.riscvCommitLogEmpty);
     }
-    final theme = Theme.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
-          child: Row(
-            children: [
-              SizedBox(
-                width: 40,
-                child: Text(
-                  l10n.riscvCommitColumnOrder,
-                  style: theme.textTheme.labelSmall,
-                ),
-              ),
-              SizedBox(
-                width: 96,
-                child: Text(
-                  l10n.riscvCommitColumnPc,
-                  style: theme.textTheme.labelSmall,
-                ),
-              ),
-              Expanded(
-                child: Text(
-                  l10n.riscvCommitColumnInstruction,
-                  style: theme.textTheme.labelSmall,
-                ),
-              ),
-              Expanded(
-                child: Text(
-                  l10n.riscvCommitColumnEffect,
-                  style: theme.textTheme.labelSmall,
-                ),
-              ),
-            ],
+    final layout = ref.watch(riscvCommitColumnLayout.layout);
+    final order = _displayOrder(l10n);
+    return TableWidthFloor(
+      floor:
+          riscvCommitColumns.columns.length * riscvCommitColumns.minColumnWidth,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          CruxTableHeader<RiscvCommitColumn>(
+            tableId: kRiscvCommitTableId,
+            layout: layout,
+            controller: ref.read(riscvCommitColumnLayout.layout.notifier),
+            height: kRiscvCommitTouchTarget,
+            cellBuilder: (context, column) => _headerCell(l10n, column),
           ),
-        ),
-        const Divider(height: 1),
-        Expanded(
-          child: ListView.builder(
-            controller: _controller,
-            itemCount: rows.length,
-            itemBuilder: (context, i) => _CommitRow(
-              retire: rows[i],
-              violations: data.violationsAt(i),
-              data: data,
-              isCurrent: i == rows.length - 1,
-              onSeek: widget.onSeek,
+          Expanded(
+            child: ListView.builder(
+              controller: _controller,
+              itemCount: order.length,
+              itemBuilder: (context, i) {
+                final index = order[i];
+                return _CommitRow(
+                  retire: rows[index],
+                  violations: data.violationsAt(index),
+                  data: data,
+                  layout: layout,
+                  isCurrent: index == rows.length - 1,
+                  onSeek: widget.onSeek,
+                );
+              },
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -391,6 +462,7 @@ class _CommitRow extends StatelessWidget {
     required this.retire,
     required this.violations,
     required this.data,
+    required this.layout,
     required this.isCurrent,
     required this.onSeek,
   });
@@ -398,6 +470,7 @@ class _CommitRow extends StatelessWidget {
   final RiscvRetiredInstruction retire;
   final List<RiscvConsistencyViolation> violations;
   final RiscvCommitViewData data;
+  final CruxColumnLayout<RiscvCommitColumn> layout;
   final bool isCurrent;
   final void Function(int time) onSeek;
 
@@ -411,99 +484,120 @@ class _CommitRow extends StatelessWidget {
         ? RiscvViolationSeverity.error
         : RiscvViolationSeverity.warning;
 
-    return InkWell(
-      onTap: () => onSeek(retire.time),
-      child: Container(
-        constraints: const BoxConstraints(minHeight: kRiscvCommitTouchTarget),
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        color: isCurrent
-            ? theme.colorScheme.primary.withValues(alpha: 0.08)
-            : null,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Row(
-              children: [
-                SizedBox(
-                  width: 40,
-                  child: Text(
-                    retire.order?.toString() ?? '—',
+    final order = retire.order?.toString() ?? '—';
+    final pc = retire.pc == null ? '—' : riscvHexWord(retire.pc!);
+    final instruction = _instructionText(l10n, retire);
+    final effect = _effectText(l10n, retire, data);
+    final words = SpeakableGlyphWords.of(l10n);
+    // The row's one announcement; the violations below add their own text to
+    // it. A column with no value is left out.
+    final spoken = <String>[
+      if (retire.order != null) '${l10n.riscvCommitColumnOrder} $order',
+      if (retire.pc != null) '${l10n.riscvCommitColumnPc} $pc',
+      instruction,
+      if (effect != '—') effect,
+    ].map((part) => speakableText(part, words)).join(', ');
+
+    return Semantics(
+      container: true,
+      button: true,
+      label: spoken,
+      child: InkWell(
+        onTap: () => onSeek(retire.time),
+        child: Container(
+          constraints: const BoxConstraints(
+            minHeight: kRiscvCommitTouchTarget,
+          ),
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          color: isCurrent
+              ? theme.colorScheme.primary.withValues(alpha: 0.08)
+              : null,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Row(
+                children: [
+                  CruxTableCell(
+                    text: order,
+                    flex: layout.flexOf(RiscvCommitColumn.order),
                     style: _mono(
                       context,
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
                   ),
-                ),
-                SizedBox(
-                  width: 96,
-                  child: Text(
-                    retire.pc == null ? '—' : riscvHexWord(retire.pc!),
+                  CruxTableCell(
+                    text: pc,
+                    flex: layout.flexOf(RiscvCommitColumn.pc),
                     style: _mono(context),
                   ),
-                ),
-                Expanded(
-                  child: Text(
-                    retire.disassembly ?? l10n.riscvCommitNoDisassembly,
+                  CruxTableCell(
+                    text: instruction,
+                    flex: layout.flexOf(RiscvCommitColumn.instruction),
                     style: _mono(
                       context,
                       color: retire.disassembly == null
                           ? theme.colorScheme.onSurfaceVariant
                           : null,
                     ),
-                    overflow: TextOverflow.ellipsis,
                   ),
-                ),
-                Expanded(
-                  child: Text(
-                    _effectText(l10n, retire, data),
+                  CruxTableCell(
+                    text: effect,
+                    flex: layout.flexOf(RiscvCommitColumn.effect),
                     style: _mono(context),
-                    overflow: TextOverflow.ellipsis,
                   ),
-                ),
-              ],
-            ),
-            // Violations render **inline**, on the retirement they belong to,
-            // rather than only in a separate report — the whole value of the
-            // checker is seeing the bad row in context.
-            for (final v in violations)
-              Padding(
-                padding: const EdgeInsets.only(top: 2),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(
-                      worst == RiscvViolationSeverity.error
-                          ? Icons.error_outline
-                          : Icons.warning_amber_outlined,
-                      size: 14,
-                      color: v.severity == RiscvViolationSeverity.error
-                          ? theme.colorScheme.error
-                          : theme.colorScheme.tertiary,
-                    ),
-                    const SizedBox(width: 4),
-                    Expanded(
-                      child: Tooltip(
-                        message: v.detail,
-                        child: Text(
-                          riscvViolationMessage(l10n, v),
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: v.severity == RiscvViolationSeverity.error
-                                ? theme.colorScheme.error
-                                : theme.colorScheme.tertiary,
+                ],
+              ),
+              // Violations render **inline**, on the retirement they belong
+              // to, rather than only in a separate report — the whole value of
+              // the checker is seeing the bad row in context.
+              for (final v in violations)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    kCruxTableCellPadding,
+                    2,
+                    kCruxTableCellPadding,
+                    0,
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(
+                        worst == RiscvViolationSeverity.error
+                            ? Icons.error_outline
+                            : Icons.warning_amber_outlined,
+                        size: 14,
+                        color: v.severity == RiscvViolationSeverity.error
+                            ? theme.colorScheme.error
+                            : theme.colorScheme.tertiary,
+                      ),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: Tooltip(
+                          message: v.detail,
+                          child: Text(
+                            riscvViolationMessage(l10n, v),
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: v.severity == RiscvViolationSeverity.error
+                                  ? theme.colorScheme.error
+                                  : theme.colorScheme.tertiary,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
     );
   }
 }
+
+String _instructionText(L10N l10n, RiscvRetiredInstruction r) =>
+    r.disassembly ?? l10n.riscvCommitNoDisassembly;
 
 /// `t0 = 0x0000_0005   [0x0000_1000] ← 0x0000_000c` — the real architectural
 /// effect, from the values the core reported, not from inference.

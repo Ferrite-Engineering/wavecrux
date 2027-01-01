@@ -20,11 +20,17 @@ import 'package:crux_cxp_ui/crux_cxp_ui.dart' show CruxCxpSignalValuesResult;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:wavecrux/domain/enums/display_format.dart';
+import 'package:wavecrux/domain/enums/scope_type.dart';
+import 'package:wavecrux/domain/enums/var_direction.dart';
+import 'package:wavecrux/domain/enums/var_type.dart';
 import 'package:wavecrux/domain/interfaces/waveform_data_source.dart';
+import 'package:wavecrux/domain/models/scope.dart';
 import 'package:wavecrux/domain/models/signal_change.dart';
 import 'package:wavecrux/domain/models/signal_filter.dart';
 import 'package:wavecrux/domain/models/signal_group.dart';
 import 'package:wavecrux/domain/models/tab_id.dart';
+import 'package:wavecrux/domain/models/var_index_range.dart';
+import 'package:wavecrux/domain/models/variable.dart';
 import 'package:wavecrux/headless/wave_commands.dart';
 import 'package:wavecrux/headless/wave_file_cache.dart';
 import 'package:wavecrux/headless/wavecrux_cli.dart';
@@ -405,8 +411,10 @@ void main() {
       expect(_rows(r).single, ('top.short', 'known', '01', 'hex', 8));
     });
 
-    test('a bit or part select states no value: the reader gives no '
-        'declared range to resolve it against', () async {
+    test('a bit or part select reads the selected bits of the declared '
+        '[7:0], index i first; an index outside it is unknown_path', () async {
+      // data is b10100101 at #0 (PROVENANCE.md): bits 3..0 are 0101 (hex
+      // 5), bit 7 is 1, bits 0..3 read index 0 first are 1010 (hex a).
       final r = await read(
         _request('0ns', <String>[
           'top.data[3:0]',
@@ -417,18 +425,97 @@ void main() {
         ]),
       );
       expect(_rows(r), <(String, String, String?, String?, int?)>[
-        ('top.data[3:0]', 'unavailable', null, null, null),
-        ('top.data[7]', 'unavailable', null, null, null),
-        ('top.data[0:3]', 'unavailable', null, null, null),
-        ('top.data[8]', 'unavailable', null, null, null),
+        ('top.data[3:0]', 'known', '5', 'hex', 4),
+        ('top.data[7]', 'known', '1', 'hex', 1),
+        ('top.data[0:3]', 'known', 'a', 'hex', 4),
+        ('top.data[8]', 'unknown_path', null, null, null),
         ('top.data', 'known', 'a5', 'hex', 8),
       ]);
-      // The selects still name the root: they are matched, then not read.
       expect(r.root, 'tb.dut');
     });
   });
 
-  group('bit_declared.vcd: a path two variables hold is never read', () {
+  group('declared_ranges.vcd: selects read against the declared range', () {
+    late WaveFile ranges;
+    final gold =
+        jsonDecode(
+              File(
+                p.absolute(
+                  'test',
+                  'fixtures',
+                  'cxp_signal_values',
+                  'declared_ranges.expected.json',
+                ),
+              ).readAsStringSync(),
+            )
+            as Map<String, Object?>;
+
+    setUpAll(() async {
+      ranges = await openWithWellen(
+        p.absolute(
+          'test',
+          'fixtures',
+          'cxp_signal_values',
+          'declared_ranges.vcd',
+        ),
+      );
+    });
+
+    tearDownAll(() => ranges.close());
+
+    test('the reader gives each variable the range its var line '
+        'declares, and none where it declares none', () {
+      final byPath = <String, Variable>{
+        for (final v in ranges.source.findVariables(const SignalFilter()))
+          v.fullPath: v,
+      };
+      final expected = gold['index_ranges']! as Map<String, Object?>;
+      for (final MapEntry(key: path, value: range) in expected.entries) {
+        final pair = range as List<Object?>?;
+        expect(
+          byPath[path]!.indexRange,
+          pair == null
+              ? isNull
+              : VarIndexRange(pair[0]! as int, pair[1]! as int),
+          reason: path,
+        );
+      }
+    });
+
+    for (final request
+        in (gold['requests']! as List<Object?>).cast<Map<String, Object?>>()) {
+      test(
+        'at ${request['time']}: every value as the gold derives it',
+        () async {
+          final values = (request['values']! as List<Object?>)
+              .cast<Map<String, Object?>>();
+          final answer = await readCxpSignalValues(
+            request: _request(
+              request['time']! as String,
+              <String>[for (final v in values) v['path']! as String],
+              root: request['root']! as String,
+            ),
+            source: ranges.source,
+          );
+          expect(answer.honored, isTrue);
+          expect(answer.root, request['root']);
+          expect(_rows(answer), <(String, String, String?, String?, int?)>[
+            for (final v in values)
+              (
+                v['path']! as String,
+                v['state']! as String,
+                v['value'] as String?,
+                v['radix'] as String?,
+                v['width'] as int?,
+              ),
+          ]);
+        },
+      );
+    }
+  });
+
+  group('bit_declared.vcd: a path two variables hold is read only by the '
+      'declared index of one of them', () {
     late WaveFile bits;
 
     setUpAll(() async {
@@ -439,43 +526,194 @@ void main() {
 
     tearDownAll(() => bits.close());
 
-    test('the reader names q [3] and q [1] both tb.dut.q, and joins r [3] '
-        'and r [2] into one 2-bit r, as PROVENANCE.md says', () {
+    test('the reader names q [3] and q [1] both tb.dut.q with their own '
+        'index, and joins r [3] and r [2] into one 2-bit r [3:2], as '
+        'PROVENANCE.md says', () {
       final variables = bits.source.findVariables(const SignalFilter());
-      expect(variables.where((v) => v.fullPath == 'tb.dut.q'), hasLength(2));
+      expect(
+        variables
+            .where((v) => v.fullPath == 'tb.dut.q')
+            .map((v) => v.indexRange),
+        <VarIndexRange>[const VarIndexRange(3, 3), const VarIndexRange(1, 1)],
+      );
       final r = variables.where((v) => v.fullPath == 'tb.dut.r');
       expect(r.map((v) => v.bitWidth), <int?>[2]);
+      expect(r.single.indexRange, const VarIndexRange(3, 2));
     });
 
-    test(
-      'the whole name and a select both come back without a value',
-      () async {
-        // Hand-derived (PROVENANCE.md): r is 10 at #0 (hex 2), 01 at #10.
-        for (final (at, r) in <(String, String)>[('0ns', '2'), ('10ns', '1')]) {
-          final answer = await readCxpSignalValues(
-            request: _request(at, <String>[
-              'top.q',
-              'top.q[3]',
-              'top.q[1]',
-              'top.r',
-              'top.r[3]',
-              'top.data',
-            ]),
-            source: bits.source,
-          );
-          expect(answer.honored, isTrue, reason: at);
-          expect(answer.root, 'tb.dut', reason: at);
-          expect(_rows(answer), <(String, String, String?, String?, int?)>[
-            ('top.q', 'unavailable', null, null, null),
-            ('top.q[3]', 'unavailable', null, null, null),
-            ('top.q[1]', 'unavailable', null, null, null),
-            ('top.r', 'known', r, 'hex', 2),
-            ('top.r[3]', 'unavailable', null, null, null),
-            ('top.data', 'known', 'a5', 'hex', 8),
-          ], reason: at);
-        }
+    test('the whole name states no value; a select names the one wire '
+        'whose declared index holds it', () async {
+      // Hand-derived (PROVENANCE.md): q[3] is 1 at #0 and 0 at #10, q[1]
+      // the reverse; r [3:2] is 10 at #0 (hex 2), 01 at #10 (hex 1). No
+      // wire is declared q[2], so q[2] and q[3:1] name nothing.
+      for (final (at, q3, q1, r, r3, r2)
+          in <(String, String, String, String, String, String)>[
+            ('0ns', '1', '0', '2', '1', '0'),
+            ('10ns', '0', '1', '1', '0', '1'),
+          ]) {
+        final answer = await readCxpSignalValues(
+          request: _request(at, <String>[
+            'top.q',
+            'top.q[3]',
+            'top.q[1]',
+            'top.q[2]',
+            'top.q[3:1]',
+            'top.r',
+            'top.r[3]',
+            'top.r[2]',
+            'top.r[1]',
+            'top.data',
+          ]),
+          source: bits.source,
+        );
+        expect(answer.honored, isTrue, reason: at);
+        expect(answer.root, 'tb.dut', reason: at);
+        expect(_rows(answer), <(String, String, String?, String?, int?)>[
+          ('top.q', 'unavailable', null, null, null),
+          ('top.q[3]', 'known', q3, 'hex', 1),
+          ('top.q[1]', 'known', q1, 'hex', 1),
+          ('top.q[2]', 'unknown_path', null, null, null),
+          ('top.q[3:1]', 'unknown_path', null, null, null),
+          ('top.r', 'known', r, 'hex', 2),
+          ('top.r[3]', 'known', r3, 'hex', 1),
+          ('top.r[2]', 'known', r2, 'hex', 1),
+          ('top.r[1]', 'unknown_path', null, null, null),
+          ('top.data', 'known', 'a5', 'hex', 8),
+        ], reason: at);
+      }
+    });
+  });
+
+  test('reopened_scope.vcd: one wire declared twice under one path reads, '
+      'whole and by select', () async {
+    final wave = await openWithWellen(
+      p.absolute('test', 'fixtures', 'cxp_signal_values', 'reopened_scope.vcd'),
+    );
+    addTearDown(wave.close);
+    // Hand-derived (PROVENANCE.md): a is 1 at #0, 0 at #10; v [3:0] is 1010
+    // at #0 (hex a; [3] 1, [0] 0, [2:1] 01) and 0110 at #10 (hex 6; [3] 0,
+    // [0] 0, [2:1] 11 = hex 3); [4] is outside [3:0].
+    for (final (at, a, v, v3, v0, v21)
+        in <
+          (
+            String,
+            String,
+            String,
+            String,
+            String,
+            String,
+          )
+        >[
+          ('0ns', '1', 'a', '1', '0', '1'),
+          ('10ns', '0', '6', '0', '0', '3'),
+        ]) {
+      final r = await readCxpSignalValues(
+        request: _request(at, <String>[
+          'top.a',
+          'top.v',
+          'top.v[3]',
+          'top.v[0]',
+          'top.v[2:1]',
+          'top.v[4]',
+        ], root: 'tb'),
+        source: wave.source,
+      );
+      expect(_rows(r), <(String, String, String?, String?, int?)>[
+        ('top.a', 'known', a, 'hex', 1),
+        ('top.v', 'known', v, 'hex', 4),
+        ('top.v[3]', 'known', v3, 'hex', 1),
+        ('top.v[0]', 'known', v0, 'hex', 1),
+        ('top.v[2:1]', 'known', v21, 'hex', 2),
+        ('top.v[4]', 'unknown_path', null, null, null),
+      ], reason: at);
+    }
+  });
+
+  test('a select two wires could answer and one spanning two wires state '
+      'no value; an index no wire declares is unknown_path', () async {
+    final dir = await Directory.systemTemp.createTemp('wavecrux_cxp_sel_');
+    addTearDown(() => dir.delete(recursive: true));
+    // q [5] and q [4] are kept apart by s between them (wellen joins only a
+    // bit declared straight after its neighbour); d [2] is declared twice.
+    final file = File(p.join(dir.path, 'selects.vcd'))
+      ..writeAsStringSync(
+        '\$timescale 1ns \$end\n'
+        '\$scope module tb \$end\n'
+        '\$var wire 1 ! q [5] \$end\n'
+        '\$var wire 1 " s \$end\n'
+        '\$var wire 1 # q [4] \$end\n'
+        '\$var wire 1 \$ d [2] \$end\n'
+        '\$var wire 1 % s2 \$end\n'
+        '\$var wire 1 & d [2] \$end\n'
+        '\$upscope \$end\n'
+        '\$enddefinitions \$end\n'
+        '#0\n'
+        '1!\n'
+        '0"\n'
+        '0#\n'
+        '1\$\n'
+        '0%\n'
+        '0&\n'
+        '#10\n',
+      );
+    final wave = await openWithWellen(file.path);
+    addTearDown(wave.close);
+    final r = await readCxpSignalValues(
+      request: _request('0ns', <String>[
+        'top.q[5]',
+        'top.q[4]',
+        'top.q[5:4]',
+        'top.q[3]',
+        'top.d[2]',
+      ], root: 'tb'),
+      source: wave.source,
+    );
+    expect(_rows(r), <(String, String, String?, String?, int?)>[
+      ('top.q[5]', 'known', '1', 'hex', 1),
+      ('top.q[4]', 'known', '0', 'hex', 1),
+      ('top.q[5:4]', 'unavailable', null, null, null),
+      ('top.q[3]', 'unknown_path', null, null, null),
+      ('top.d[2]', 'unavailable', null, null, null),
+    ]);
+  });
+
+  test('a select of a vector whose declared range disagrees with its width '
+      'states no value; the whole vector still reads', () async {
+    // A reader that gave `[7:0]` for a 4-bit vector: which character is
+    // bit 0 cannot be known, so no select is read.
+    final source = FakeWaveformSource(
+      endTime: 10,
+      rootScopes: const <Scope>[
+        Scope(
+          name: 'tb',
+          type: ScopeType.module,
+          path: 'tb',
+          variables: <Variable>[
+            Variable(
+              name: 'w',
+              varType: VarType.wire,
+              direction: VarDirection.unknown,
+              signalRef: 's_w',
+              scopePath: 'tb',
+              bitWidth: 4,
+              indexRange: VarIndexRange(7, 0),
+            ),
+          ],
+        ),
+      ],
+      changes: const <String, List<SignalChange>>{
+        's_w': <SignalChange>[SignalChange(time: 0, value: '1010')],
       },
     );
+    final r = await readCxpSignalValues(
+      request: _request('0', <String>['top.w', 'top.w[0]', 'top.w[7]']),
+      source: source,
+    );
+    expect(_rows(r), <(String, String, String?, String?, int?)>[
+      ('top.w', 'known', 'a', 'hex', 4),
+      ('top.w[0]', 'unavailable', null, null, null),
+      ('top.w[7]', 'unavailable', null, null, null),
+    ]);
   });
 
   group('values.vcd: paths that name nothing are answered, never dropped', () {

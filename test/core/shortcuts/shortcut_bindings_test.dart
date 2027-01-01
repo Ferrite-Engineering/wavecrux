@@ -102,6 +102,9 @@ void main() {
     ShortcutAction.newWorkspace,
     ShortcutAction.saveWorkspaceAs,
     ShortcutAction.openWorkspace,
+    // Open Remote Waveform opens a dialog that starts an SSH connection: a
+    // menu or palette decision, never a keystroke.
+    ShortcutAction.openRemoteWaveform,
     // Clear Recent Files empties a list: a menu or palette decision, never a
     // keystroke.
     ShortcutAction.clearRecentFiles,

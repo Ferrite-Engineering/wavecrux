@@ -10,6 +10,9 @@ crate-type = ["cdylib", "staticlib"]
 
 [dependencies]
 wellen = "0.25"
+# The FST header's start and end time for a stream handle, read without the
+# time table (`FstReader::open`). The same version wellen pulls in.
+fst-reader = "0.17.1"
 
 # The LXT/LXT2 → FST converter. Linked in (see `src/lib.rs`) so this one
 # library also exports the `lxt2fst_*` C ABI: every platform already builds,

@@ -10,6 +10,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:wavecrux/core/license/tier_unlocked_provider.dart';
 import 'package:wavecrux/core/policy/wavecrux_policy_keys.dart';
 import 'package:wavecrux/domain/interfaces/protocol_decoder.dart';
+import 'package:wavecrux/domain/interfaces/waveform_data_source.dart';
 import 'package:wavecrux/domain/models/active_decoder.dart';
 import 'package:wavecrux/domain/models/decoded_transaction.dart';
 import 'package:wavecrux/domain/models/decoder_config.dart';
@@ -680,23 +681,55 @@ class ActiveDecodersNotifier extends _$ActiveDecodersNotifier {
 
     // ── helpers ──────────────────────────────────────────────────────────────
 
+    // The third field is null when every bound signal loaded; otherwise the
+    // status that says why one did not (`tooLarge`: a remote signal too
+    // large to load whole; `loadFailed`: any other failed load). The decoder
+    // must not run then: it would read nulls for the missing signal and
+    // report ok with no transactions.
     Future<
       (
         String? Function(String, int),
         List<(int, String)> Function(String, int, int),
+        DecoderInputStatus?,
       )
     >
     buildCallbacks(Map<String, String> bindings) async {
-      for (final signalRef in bindings.values) {
-        if (signalRef.isNotEmpty && !source.isSignalLoaded(signalRef)) {
-          try {
-            await source.loadSignal(signalRef);
-          } on Exception catch (e) {
-            // Signal load failures are non-fatal; the decoder will see nulls
-            // for this binding and should handle them gracefully — but record
-            // why, so "decoder shows nothing" reports carry the root cause.
-            _log.warning('Decoder signal "$signalRef" failed to load: $e');
+      DecoderInputStatus? failed;
+      final refs = [
+        for (final signalRef in bindings.values)
+          if (signalRef.isNotEmpty && !source.isSignalLoaded(signalRef))
+            signalRef,
+      ];
+      if (refs.isNotEmpty) {
+        try {
+          // Together, so a remote source answers the whole set in one batch
+          // and checks it against its analysis budget at once.
+          await source.loadSignals(refs);
+          // A remote source answers the synchronous queries only for signals
+          // loaded whole, and promises every signal of a load that completes
+          // is loaded; check it, so a load that completes short is never
+          // read as data. (Only there: other sources' isSignalLoaded is not
+          // a promise, and the local stubs always say false.)
+          if (source is RemoteQuerySource &&
+              !refs.every(source.isSignalLoaded)) {
+            failed = DecoderInputStatus.loadFailed;
+            _log.warning(
+              'Decoder signals $refs: the load completed with some not '
+              'loaded',
+            );
           }
+        } on RemoteSignalTooLargeException catch (e) {
+          failed = DecoderInputStatus.tooLarge;
+          _log.warning('Decoder signal too large to load: $e');
+        } on RemoteAnalysisBudgetException catch (e) {
+          failed = DecoderInputStatus.tooLarge;
+          _log.warning('Decoder signals over the analysis budget: $e');
+        } on Exception catch (e) {
+          // The link dropped, or the server or the engine failed the read:
+          // the decoder does not run on a missing input. Logged, so the
+          // status line's cause is on record.
+          failed = DecoderInputStatus.loadFailed;
+          _log.warning('Decoder signals $refs failed to load: $e');
         }
       }
       String? query(String logicalName, int time) {
@@ -714,7 +747,7 @@ class ActiveDecodersNotifier extends _$ActiveDecodersNotifier {
             .toList();
       }
 
-      return (query, changesQuery);
+      return (query, changesQuery, failed);
     }
 
     // ── the run, in plan order ───────────────────────────────────────────────
@@ -768,67 +801,91 @@ class ActiveDecodersNotifier extends _$ActiveDecodersNotifier {
         continue;
       }
 
-      final (query, changesQuery) = await buildCallbacks(
-        active.config.signalBindings,
-      );
-      if (gen != _decodeGeneration) return;
-      final decoder = factory(active.config);
-      final wanted = requested[active.id] ?? const <String>{};
+      // Every bound signal, loaded already or not, is held from before the
+      // load until the decoder has run: a remote source makes room for the
+      // unloaded ones by evicting signals nobody holds, and a binding another
+      // view loaded earlier must not be one of them (the decoder would read
+      // nulls from it and report ok).
+      final bound = [
+        for (final signalRef in active.config.signalBindings.values)
+          if (signalRef.isNotEmpty) signalRef,
+      ];
+      source.holdSignals(bound);
       var output = const DecoderOutput(transactions: []);
       try {
-        if (def.parentDecoderId != null && decoder is StackedDecoder) {
-          final parent = resolved
-              .where((r) => r.name == kParentInputName)
-              .firstOrNull
-              ?.producerId;
-          output = DecoderOutput(
-            transactions: decoder.decodeStacked(
-              [...?transactionsOf[parent]],
-              startTime,
-              endTime,
-              query,
-              changesQuery,
-              timescale: timescale,
-            ),
+        final (query, changesQuery, loadStatus) = await buildCallbacks(
+          active.config.signalBindings,
+        );
+        if (gen != _decodeGeneration) return;
+        if (loadStatus != null) {
+          results[active.id] = active.copyWith(
+            transactions: const [],
+            inputStatus: loadStatus,
+            inputStatusInput: null,
           );
-        } else if (def.inputs.isNotEmpty && decoder is StreamConsumerDecoder) {
-          final inputs = <String, List<StreamRecord>>{
-            for (final r in resolved)
-              if (r.kind == ResolvedInputKind.bound)
-                r.name: projectAndSort(
-                  r.output!,
-                  def.inputNamed(r.name)!,
-                  records[r.producerId]?[r.output!.name] ??
-                      const <StreamRecord>[],
-                ),
-          };
-          output = decoder.decodeRecords(
-            inputs,
-            outputs: wanted,
-            timescale: timescale,
-          );
-        } else if (wanted.isNotEmpty && decoder is StreamProducerDecoder) {
-          output = decoder.decodeWithOutputs(
-            startTime,
-            endTime,
-            query,
-            changesQuery,
-            outputs: wanted,
-            timescale: timescale,
-          );
-        } else {
-          output = DecoderOutput(
-            transactions: decoder.decode(
-              startTime,
-              endTime,
-              query,
-              changesQuery,
-              timescale: timescale,
-            ),
-          );
+          health[active.id] = loadStatus;
+          continue;
         }
-      } on Exception catch (_) {
-        output = const DecoderOutput(transactions: [], complete: false);
+        final decoder = factory(active.config);
+        final wanted = requested[active.id] ?? const <String>{};
+        try {
+          if (def.parentDecoderId != null && decoder is StackedDecoder) {
+            final parent = resolved
+                .where((r) => r.name == kParentInputName)
+                .firstOrNull
+                ?.producerId;
+            output = DecoderOutput(
+              transactions: decoder.decodeStacked(
+                [...?transactionsOf[parent]],
+                startTime,
+                endTime,
+                query,
+                changesQuery,
+                timescale: timescale,
+              ),
+            );
+          } else if (def.inputs.isNotEmpty &&
+              decoder is StreamConsumerDecoder) {
+            final inputs = <String, List<StreamRecord>>{
+              for (final r in resolved)
+                if (r.kind == ResolvedInputKind.bound)
+                  r.name: projectAndSort(
+                    r.output!,
+                    def.inputNamed(r.name)!,
+                    records[r.producerId]?[r.output!.name] ??
+                        const <StreamRecord>[],
+                  ),
+            };
+            output = decoder.decodeRecords(
+              inputs,
+              outputs: wanted,
+              timescale: timescale,
+            );
+          } else if (wanted.isNotEmpty && decoder is StreamProducerDecoder) {
+            output = decoder.decodeWithOutputs(
+              startTime,
+              endTime,
+              query,
+              changesQuery,
+              outputs: wanted,
+              timescale: timescale,
+            );
+          } else {
+            output = DecoderOutput(
+              transactions: decoder.decode(
+                startTime,
+                endTime,
+                query,
+                changesQuery,
+                timescale: timescale,
+              ),
+            );
+          }
+        } on Exception catch (_) {
+          output = const DecoderOutput(transactions: [], complete: false);
+        }
+      } finally {
+        source.releaseSignals(bound);
       }
       // Sort once at the provider boundary by ascending startTime. Decoders
       // that emit at completion time (AXI4-full and friends) produce unsorted,

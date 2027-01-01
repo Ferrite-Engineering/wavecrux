@@ -322,8 +322,14 @@ class _Row extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final path = choice?.path;
     final width = choice?.bitWidth;
+    // The row's text is the surface's (`onSurface`). The high-contrast scheme
+    // turns the secondary container the other way (light on dark, dark on
+    // light), so under it the highlight keeps the surface and is a 2 px ring
+    // in the text colour instead of a container fill.
+    final highContrast = MediaQuery.highContrastOf(context);
     return Semantics(
       button: true,
       selected: highlighted,
@@ -331,9 +337,17 @@ class _Row extends StatelessWidget {
       excludeSemantics: true,
       onTap: onTap,
       child: Material(
-        color: highlighted
-            ? theme.colorScheme.secondaryContainer
+        key: highlighted
+            ? const ValueKey<String>('decoderSignalPickerHighlight')
+            : null,
+        color: highlighted && !highContrast
+            ? scheme.secondaryContainer
             : Colors.transparent,
+        shape: highlighted && highContrast
+            ? RoundedRectangleBorder(
+                side: BorderSide(color: scheme.onSurface, width: 2),
+              )
+            : null,
         child: InkWell(
           // The highlight is the only keyboard cursor: a focusable row would
           // let Enter (mapped to the highlight) disagree with Space (the

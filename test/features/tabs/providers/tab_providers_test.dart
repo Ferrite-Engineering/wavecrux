@@ -5,6 +5,8 @@ import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:wavecrux/domain/models/remote_waveform_location.dart';
+import 'package:wavecrux/domain/models/workspace.dart';
 import 'package:wavecrux/features/tabs/providers/tab_providers.dart';
 import 'package:wavecrux/features/workspace/providers/workspace_provider.dart';
 import 'package:wavecrux/services/workspace/wavecrux_workspace_codec.dart';
@@ -139,6 +141,65 @@ void main() {
         // No tab references it, and it is stable across reads.
         expect(c.read(tabListProvider), isEmpty);
         expect(c.read(activeTabIdProvider), first);
+      });
+    });
+  });
+
+  group('remote tabs', () {
+    const location = RemoteWaveformLocation(
+      host: 'build-box',
+      path: '/scratch/run7/top.fst',
+    );
+
+    Future<WorkspaceTab> onlyTab(ProviderContainer c) async =>
+        (await c.read(workspaceProvider.future)).tabs.single;
+
+    test('openRemote opens an active tab named after the remote file, '
+        'with no local path', () async {
+      await _withTempDir((dir) async {
+        final c = _containerFor(dir);
+        addTearDown(c.dispose);
+        await c.read(workspaceProvider.future);
+        final id = await c.wavecruxWorkspace.openRemote(location);
+        final tab = await onlyTab(c);
+        expect(tab.id, id);
+        expect(tab.displayName, 'top.fst');
+        expect(tab.payload.remote, location);
+        expect(tab.payload.filePath, isNull);
+        expect(c.read(activeTabIdProvider), id);
+      });
+    });
+
+    test('detaching and re-attaching keeps the location', () async {
+      await _withTempDir((dir) async {
+        final c = _containerFor(dir);
+        addTearDown(c.dispose);
+        await c.read(workspaceProvider.future);
+        final id = await c.wavecruxWorkspace.openRemote(location);
+        await c.wavecruxWorkspace.markDetached(id, detached: true);
+        expect((await onlyTab(c)).payload.remote, location);
+        await c.wavecruxWorkspace.markDetached(id, detached: false);
+        expect((await onlyTab(c)).payload.remote, location);
+      });
+    });
+
+    test('binding a local file drops the location; other metadata keeps '
+        'it', () async {
+      await _withTempDir((dir) async {
+        final c = _containerFor(dir);
+        addTearDown(c.dispose);
+        await c.read(workspaceProvider.future);
+        final id = await c.wavecruxWorkspace.openRemote(location);
+        await c.wavecruxWorkspace.updateTab(
+          id,
+          sessionExportPath: '/tmp/top.wavecrux',
+        );
+        expect((await onlyTab(c)).payload.remote, location);
+        await c.wavecruxWorkspace.updateTab(id, filePath: '/tmp/local.vcd');
+        final tab = await onlyTab(c);
+        expect(tab.payload.remote, isNull);
+        expect(tab.payload.filePath, '/tmp/local.vcd');
+        expect(tab.payload.sessionExportPath, '/tmp/top.wavecrux');
       });
     });
   });

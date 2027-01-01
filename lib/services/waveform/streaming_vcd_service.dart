@@ -28,10 +28,14 @@ import 'package:wavecrux/domain/models/scope.dart';
 import 'package:wavecrux/domain/models/signal_change.dart';
 import 'package:wavecrux/domain/models/signal_filter.dart';
 import 'package:wavecrux/domain/models/timescale.dart';
+import 'package:wavecrux/domain/models/var_index_range.dart';
 import 'package:wavecrux/domain/models/variable.dart';
 
 // Default debounce interval between onDataUpdated notifications.
 const Duration _kDefaultUpdateInterval = Duration(milliseconds: 100);
+
+/// A `$var` range token: `[15:8]`, `[0:7]`, `[3]`.
+final RegExp _vcdRangeToken = RegExp(r'^\[(-?\d+)(?::(-?\d+))?\]$');
 
 /// [WaveformDataSource] that parses VCD data incrementally from a byte stream.
 ///
@@ -524,6 +528,16 @@ class StreamingVcdService implements WaveformDataSource {
         varType == VarType.realTime ||
         varType == VarType.svShortReal;
 
+    // `$var wire 8 ! data [15:8] $end`: the range is its own token, as
+    // wellen reads it.
+    final range = _directiveTokens.length > 4
+        ? _vcdRangeToken.firstMatch(_directiveTokens[4])
+        : null;
+    final msb = range == null ? null : int.tryParse(range.group(1)!);
+    final lsb = range == null
+        ? null
+        : int.tryParse(range.group(2) ?? range.group(1)!);
+
     final variable = Variable(
       name: name,
       varType: varType,
@@ -531,6 +545,9 @@ class StreamingVcdService implements WaveformDataSource {
       signalRef: idcode,
       scopePath: scopePath,
       bitWidth: isReal ? null : bitWidth,
+      indexRange: msb == null || lsb == null || isReal
+          ? null
+          : VarIndexRange(msb, lsb),
     );
 
     if (_scopeStack.isNotEmpty) {
@@ -687,6 +704,7 @@ class StreamingVcdService implements WaveformDataSource {
     'function' => ScopeType.function,
     'begin' => ScopeType.begin,
     'fork' => ScopeType.fork,
+    'sv_array' => ScopeType.svArray,
     _ => ScopeType.module,
   };
 

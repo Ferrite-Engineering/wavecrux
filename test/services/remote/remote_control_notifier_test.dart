@@ -111,6 +111,27 @@ class _ReloadableFakeNotifier extends WaveformSourceNotifier {
   }
 }
 
+/// Completes when `remoteControlProvider`'s `connectedClients` is [count]
+/// (at once when it already is); fails after a generous bound, not a race.
+Future<void> _untilClients(ProviderContainer container, int count) {
+  if (container.read(remoteControlProvider).connectedClients == count) {
+    return Future<void>.value();
+  }
+  final done = Completer<void>();
+  final sub = container.listen<RemoteControlState>(remoteControlProvider, (
+    _,
+    next,
+  ) {
+    if (next.connectedClients == count && !done.isCompleted) done.complete();
+  });
+  return done.future
+      .timeout(
+        const Duration(seconds: 30),
+        onTimeout: () => fail('connectedClients never reached $count'),
+      )
+      .whenComplete(sub.close);
+}
+
 // ── tests ─────────────────────────────────────────────────────────────────────
 
 void main() {
@@ -216,17 +237,20 @@ void main() {
 
       expect(container.read(remoteControlProvider).connectedClients, 0);
 
+      // Each step waits on the provider reaching the count (the server's own
+      // accept and close events), never on a fixed delay a loaded machine
+      // can outrun.
       final s1 = await Socket.connect('127.0.0.1', port);
-      await Future<void>.delayed(const Duration(milliseconds: 50));
+      await _untilClients(container, 1);
       expect(container.read(remoteControlProvider).connectedClients, 1);
 
       final s2 = await Socket.connect('127.0.0.1', port);
       addTearDown(s2.destroy);
-      await Future<void>.delayed(const Duration(milliseconds: 50));
+      await _untilClients(container, 2);
       expect(container.read(remoteControlProvider).connectedClients, 2);
 
       s1.destroy();
-      await Future<void>.delayed(const Duration(milliseconds: 50));
+      await _untilClients(container, 1);
       expect(container.read(remoteControlProvider).connectedClients, 1);
     });
   });
@@ -1558,7 +1582,12 @@ void main() {
         ('  ORANGE ', 0xFFFFA500),
         ('grey', 0xFF808080),
         ('#0f0', 0xFF00FF00),
-        ('#00ff0080', 0x00FF0080),
+        ('#336699', 0xFF336699),
+        // Eight digits are #RRGGBBAA, alpha last, as CSS Color 4 §5.2 reads
+        // hex notation: green at alpha 0x80, then red at alpha 0x40.
+        ('#00ff0080', 0x8000FF00),
+        ('#FF000040', 0x40FF0000),
+        ('0000ffff', 0xFF0000FF),
       ]) {
         final msg = await send(ws, 'set_item_color', {
           'id': id,

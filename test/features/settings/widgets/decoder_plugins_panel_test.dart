@@ -6,6 +6,7 @@ import 'dart:io';
 import 'package:crux_a11y/crux_a11y.dart';
 import 'package:crux_ide_layout/crux_ide_layout.dart'
     show CruxButton, CruxButtonVariant;
+import 'package:crux_ide_layout/crux_ide_layout_testing.dart';
 import 'package:crux_material/crux_material.dart';
 import 'package:flutter/foundation.dart'
     show TargetPlatform, debugDefaultTargetPlatformOverride;
@@ -22,7 +23,6 @@ import 'package:wavecrux/features/settings/widgets/decoder_plugins_panel.dart';
 import 'package:wavecrux/l10n/generated/l10n.dart';
 import 'package:wavecrux/services/decoders/ffi/ffi_decoder_loader_provider.dart';
 import 'package:wavecrux/services/settings/settings_service.dart';
-import '../../../helpers/crux_control_finders.dart';
 
 class _MockSettingsService extends Mock implements WaveCruxSettingsService {}
 

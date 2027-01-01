@@ -17,6 +17,7 @@ import 'package:wavecrux/features/tabs/providers/tab_providers.dart';
 import 'package:wavecrux/features/viewer/providers/navigation_provider.dart';
 import 'package:wavecrux/features/viewer/providers/org_session_template_seed.dart';
 import 'package:wavecrux/features/viewer/providers/time_providers.dart';
+import 'package:wavecrux/features/viewer/providers/unloaded_tab_load.dart';
 import 'package:wavecrux/features/viewer/providers/waveform_source_provider.dart';
 import 'package:wavecrux/features/workspace/providers/recent_lists.dart';
 import 'package:wavecrux/features/workspace/providers/workspace_provider.dart';
@@ -25,6 +26,7 @@ import 'package:wavecrux/services/links/wavecrux_link_target.dart';
 import 'package:wavecrux/services/links/wavecrux_link_view.dart';
 import 'package:wavecrux/services/remote/remote_control_notifier.dart';
 import 'package:wavecrux/services/tabs/tab_container_manager.dart';
+import 'package:wavecrux/services/wave_session/wave_queries.dart';
 
 /// The links found on this launch's command line (Windows and Linux open a
 /// link by starting the application with it as an argument).
@@ -372,19 +374,25 @@ Future<WaveCruxLinkOutcome> _openParsedLink(
 
 /// Finds the variable a link's `signal` names in [variables].
 ///
-/// An exact hierarchical name wins. Otherwise the name may be the tail of one,
-/// matched on whole segments (`dut.alu.carry` finds `tb.dut.alu.carry`, never
+/// Names are the ones the command line writes in its links
+/// ([WaveSignalIndex.byPath]): a full path one variable holds, or, for each
+/// holder of a path several hold (a dump declaring each bit of a register on
+/// its own), that path and the holder's declared index, `tb.dut.q[3]`. An
+/// exact name wins. Otherwise the name may be the tail of one, matched on
+/// whole segments (`dut.alu.carry` finds `tb.dut.alu.carry`, never
 /// `tb.dut.alu.xcarry`), and only when exactly one variable has that tail: a
-/// link that could mean two signals selects neither, rather than the wrong
-/// one.
+/// link that could mean two signals, a path several variables hold among
+/// them, selects neither, rather than the wrong one.
 Variable? resolveWaveCruxLinkSignal(String name, List<Variable> variables) {
-  for (final v in variables) {
-    if (v.fullPath == name) return v;
-  }
+  final index = WaveSignalIndex.fromVariables(variables);
+  if (index.ambiguous.containsKey(name)) return null;
+  final exact = index.byPath[name];
+  if (exact != null) return exact;
   final suffix = '.$name';
+  if (index.ambiguous.keys.any((path) => path.endsWith(suffix))) return null;
   Variable? only;
-  for (final v in variables) {
-    if (!v.fullPath.endsWith(suffix)) continue;
+  for (final MapEntry(key: path, value: v) in index.byPath.entries) {
+    if (!path.endsWith(suffix)) continue;
     if (only != null) return null;
     only = v;
   }
@@ -434,12 +442,15 @@ void _addAndSelect(
 ///
 /// A new tab is offered the organization's session template once its file is
 /// open, as File > Open's is, before the caller adds the link's signal (the
-/// template replaces the signal list). A focused tab is not offered it here.
-/// When the focus makes a never-loaded restored tab active, the deferred-load
-/// listener loads it (its sidecar, else the template). When the never-loaded
-/// tab was already active, the activation changes nothing that listener sees,
-/// and the plain `openFile` below loads it: no sidecar restore and no
-/// template, unlike File > Open's dedupe of the same tab.
+/// template replaces the signal list).
+///
+/// A focused tab that was never loaded is loaded as File > Open's dedupe
+/// loads it: its sidecar when the workspace kept one, otherwise a new session
+/// offered the template, in both cases before the caller adds the link's
+/// signal ([loadFocusedTab]). When the focus made a restored tab active, the
+/// deferred-load listener is loading it already, and the link waits for that
+/// load rather than starting a second one on the same tab. A loaded tab is
+/// left as it is.
 Future<({ProviderContainer tab, bool openedTab})> _openOrFocus(
   ProviderContainer root,
   String path,
@@ -452,9 +463,7 @@ Future<({ProviderContainer tab, bool openedTab})> _openOrFocus(
     if (canonicalPathKey(existing) != key) continue;
     await root.wavecruxWorkspace.setActiveTab(tab.id);
     final container = tcm.containerFor(tab.id);
-    if (container.read(waveformSourceProvider).value == null) {
-      await container.read(waveformSourceProvider.notifier).openFile(existing);
-    }
+    await loadFocusedTab(container, existing);
     return (tab: container, openedTab: false);
   }
   final tabId = await root.wavecruxWorkspace.openFile(path);

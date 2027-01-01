@@ -19,6 +19,7 @@ import 'package:wavecrux/domain/interfaces/waveform_data_source.dart';
 import 'package:wavecrux/domain/models/signal_filter.dart';
 import 'package:wavecrux/domain/models/signal_group.dart';
 import 'package:wavecrux/domain/models/timescale.dart';
+import 'package:wavecrux/domain/models/var_index_range.dart';
 import 'package:wavecrux/domain/models/variable.dart';
 import 'package:wavecrux/services/wave_session/wave_queries.dart';
 
@@ -145,22 +146,103 @@ CxpTime cxpTimeOfTick(int tick, Timescale? timescale) {
 /// Every signal of a trace by full path, built once per open file.
 class _TraceNames {
   _TraceNames(List<Variable> variables) {
+    final all = <String, List<Variable>>{};
     for (final v in variables) {
-      if (byPath.containsKey(v.fullPath)) {
-        shared.add(v.fullPath);
-      } else {
-        byPath[v.fullPath] = v;
-      }
+      all.putIfAbsent(v.fullPath, () => <Variable>[]).add(v);
+    }
+    for (final MapEntry(key: path, value: list) in all.entries) {
+      holders[path] = distinctHolders(list);
     }
   }
 
-  final Map<String, Variable> byPath = <String, Variable>{};
+  /// The variables holding each full path, in hierarchy order. A trace
+  /// declared bit by bit (`$var wire 1 # q [3] $end`, a gate-level
+  /// netlist's `\q_reg[3]`) gives every bit the name `q`, so one path can
+  /// have several holders, told apart only by their declared index. Repeats
+  /// of one wire (a scope opened twice) are one holder ([distinctHolders]).
+  final Map<String, List<Variable>> holders = <String, List<Variable>>{};
+}
 
-  /// The full paths more than one variable holds. A trace declared bit by
-  /// bit (`$var wire 1 # q [3] $end`, a gate-level netlist's `\q_reg[3]`)
-  /// gives every bit the name `q`, and the reader keeps no index, so the
-  /// path names several wires and none of them is read for it.
-  final Set<String> shared = <String>{};
+/// The declared range a bit or part select of [variable] is read against
+/// (CXP §9.13.2): the reader's, or `[width-1:0]` when the reader gives none.
+/// Null when the variable has no width, or its range spans a number of bits
+/// other than its width: the two cannot both be right, so no bit is read.
+VarIndexRange? cxpSelectRange(Variable variable) {
+  final width = variable.bitWidth;
+  if (width == null || width < 1) return null;
+  final range = variable.indexRange ?? VarIndexRange(width - 1, 0);
+  return range.width == width ? range : null;
+}
+
+/// Where each bit of the select `[from:to]` sits in a value of [range]
+/// written most significant bit first, index [from] first (CXP §9.13.2), or
+/// null when an index of the select is outside the range.
+List<int>? cxpSelectPositions(VarIndexRange range, int from, int to) {
+  final first = range.positionOf(from);
+  final last = range.positionOf(to);
+  if (first == null || last == null) return null;
+  final step = first <= last ? 1 : -1;
+  return <int>[for (var p = first; p != last + step; p += step) p];
+}
+
+/// What a matched path reads: the variable and, for a select, the positions
+/// of its bits; or the state it is answered with instead.
+typedef _Plan = ({Variable? variable, List<int>? positions, String? state});
+
+/// The plan for [match] against [names] (CXP §9.13.2).
+///
+/// A whole path is read when one variable holds it; one more variables hold
+/// is `unavailable`. A select is read from the one holder whose declared
+/// range holds every index of it. An index no holder's range holds makes
+/// the path `unknown_path`; a select two holders could answer, one spanning
+/// two holders, or a holder whose range cannot be trusted is `unavailable`.
+_Plan _planFor(CxpSignalPathMatch match, _TraceNames names) {
+  const unavailable = (
+    variable: null,
+    positions: null,
+    state: CxpSignalState.unavailable,
+  );
+  final holders = names.holders[match.traceSignal]!;
+  final from = match.selectFrom;
+  final to = match.selectTo;
+  if (from == null || to == null) {
+    return holders.length == 1
+        ? (variable: holders.single, positions: null, state: null)
+        : unavailable;
+  }
+  final ranges = <VarIndexRange?>[for (final h in holders) cxpSelectRange(h)];
+  final answering = <int>[
+    for (var k = 0; k < holders.length; k++)
+      if (ranges[k] != null && cxpSelectPositions(ranges[k]!, from, to) != null)
+        k,
+  ];
+  if (answering.length == 1) {
+    final k = answering.single;
+    return (
+      variable: holders[k],
+      positions: cxpSelectPositions(ranges[k]!, from, to),
+      state: null,
+    );
+  }
+  if (answering.length > 1 || ranges.contains(null)) return unavailable;
+  // Every holder's range is known and none holds the whole select: an index
+  // no holder declares names no wire; otherwise the select spans holders.
+  // Walked as intervals, so a select of a billion indices costs no more
+  // than one of two.
+  final spans = <(int, int)>[
+    for (final r in ranges)
+      (r!.msb < r.lsb ? r.msb : r.lsb, r.msb < r.lsb ? r.lsb : r.msb),
+  ]..sort((a, b) => a.$1.compareTo(b.$1));
+  final hi = from < to ? to : from;
+  var next = from < to ? from : to;
+  for (final (low, high) in spans) {
+    if (next > hi) break;
+    if (low > next) break;
+    if (high >= next) next = high + 1;
+  }
+  return next <= hi
+      ? (variable: null, positions: null, state: CxpSignalState.unknownPath)
+      : unavailable;
 }
 
 /// Keyed on the source's hierarchy list, which a source replaces when it
@@ -181,11 +263,14 @@ _TraceNames _namesOf(WaveformDataSource source) {
 /// Each element of kind `signal`, `net` or `port` is found under one root
 /// (CXP §9.13.2), never by its last segment alone: `unknown_path` when the
 /// trace has no such signal under that root, `ambiguous_path` when no root
-/// could be chosen. Any other kind, a signal that is not a bit vector (a
-/// real, a string, an event), a bit or part select (the reader gives no
-/// declared range to resolve it against) and a path more than one variable
-/// of the trace holds are `unavailable`: no value is stated that could name
-/// another wire. A found signal's value is
+/// could be chosen. A bit or part select is read against the vector's
+/// declared range ([Variable.indexRange], `[width-1:0]` only when the reader
+/// gives none), index `i` first; an index outside it is `unknown_path`.
+/// When more than one variable holds a path (a trace declared bit by bit),
+/// a select is read from the one whose declared range holds it, and the
+/// whole path is `unavailable`. Any other kind and a signal that is not a
+/// bit vector (a real, a string, an event) are `unavailable` too: no value
+/// is stated that could name another wire. A found signal's value is
 /// what [valuesAtTimes] reads at the instant, every bit `x` when nothing was
 /// recorded by then, in the radix [shownRadix] says it is shown in, else
 /// the request's `radix_hint`, else hex (§9.14.1). `x` and `z` bits are kept.
@@ -219,19 +304,19 @@ Future<CruxCxpSignalValuesResult> readCxpSignalValues({
   }
   final matched = matchCxpSignalPaths(
     paths: <String>[for (final i in readIndex) request.elements[i].path],
-    traceSignals: names.byPath.keys,
+    traceSignals: names.holders.keys,
     root: request.root,
   );
 
-  // A match that cannot be read with certainty states no value: a bit or
-  // part select, because the reader gives no declared range to resolve it
-  // against (`[15:8]` and `[0:7]` would be read as `[7:0]`), and a path
-  // more than one variable holds.
-  bool readable(CxpSignalPathMatch m) =>
-      m.outcome == CxpSignalPathOutcome.matched &&
-      m.selectFrom == null &&
-      m.selectTo == null &&
-      !names.shared.contains(m.traceSignal);
+  // What each match reads: a select against its declared range, and only
+  // from the one wire that range names (`_planFor`).
+  final plans = <_Plan?>[
+    for (final m in matched.matches)
+      if (m.outcome == CxpSignalPathOutcome.matched)
+        _planFor(m, names)
+      else
+        null,
+  ];
 
   // Every matched signal loaded in one call: a source that reads a set
   // together (the FFI reader on an FST file) makes one pass for a request
@@ -239,8 +324,8 @@ Future<CruxCxpSignalValuesResult> readCxpSignalValues({
   // `unavailable` below, on its own.
   try {
     await source.loadSignals(<String>{
-      for (final m in matched.matches)
-        if (readable(m)) names.byPath[m.traceSignal]!.signalRef,
+      for (final plan in plans)
+        if (plan?.variable case final variable?) variable.signalRef,
     });
   } on Object {
     // Each value is read on its own below; one bad signal spoils no other.
@@ -268,17 +353,20 @@ Future<CruxCxpSignalValuesResult> readCxpSignalValues({
           path: path,
           state: CxpSignalState.ambiguousPath,
         );
-      case CxpSignalPathOutcome.matched when !readable(match):
-        // Left `unavailable`, as filled in above.
-        break;
       case CxpSignalPathOutcome.matched:
-        final variable = names.byPath[match.traceSignal]!;
+        final plan = plans[k]!;
+        final variable = plan.variable;
+        if (variable == null) {
+          values[i] = CxpSignalValue.unread(path: path, state: plan.state!);
+          continue;
+        }
         try {
           values[i] = await _valueOf(
             source,
             variable,
             tick,
             path: path,
+            positions: plan.positions,
             radix: cxpValueRadix(
               shown: shownRadix[variable.signalRef],
               hint: request.radixHint,
@@ -307,12 +395,16 @@ Future<CruxCxpSignalValuesResult> readCxpSignalValues({
 /// and the nine-state `hluw-` of VHDL's `std_logic`, either case.
 const String _logicChars = '01xzhluw-XZHLUW';
 
+/// The value [variable] holds at [tick], or, for a select, the bits at
+/// [positions] of it (counted from the first character, the most
+/// significant bit).
 Future<CxpSignalValue> _valueOf(
   WaveformDataSource source,
   Variable variable,
   int tick, {
   required String path,
   required String radix,
+  List<int>? positions,
 }) async {
   CxpSignalValue unavailable() =>
       CxpSignalValue.unread(path: path, state: CxpSignalState.unavailable);
@@ -334,5 +426,15 @@ Future<CxpSignalValue> _valueOf(
   } else {
     bits = raw;
   }
-  return CxpSignalValue.fromBits(path: path, bits: bits, radix: radix);
+  if (positions == null) {
+    return CxpSignalValue.fromBits(path: path, bits: bits, radix: radix);
+  }
+  // A select counts from the declared width: a value of another length
+  // cannot say which character is which bit.
+  if (bits.length != declaredWidth) return unavailable();
+  return CxpSignalValue.fromBits(
+    path: path,
+    bits: <String>[for (final p in positions) bits[p]].join(),
+    radix: radix,
+  );
 }

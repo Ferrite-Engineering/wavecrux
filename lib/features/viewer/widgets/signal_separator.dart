@@ -1,6 +1,8 @@
 // Copyright 2026 Ferrite Engineering LLC
 // SPDX-License-Identifier: Apache-2.0
 
+import 'package:crux_ide_layout/crux_ide_layout.dart'
+    show CruxTextField, CruxTextFieldVariant;
 import 'package:crux_material/crux_material.dart';
 import 'package:wavecrux/core/theme/wavecrux_colors.dart';
 import 'package:wavecrux/core/theme/wavecrux_theme.dart';
@@ -11,7 +13,7 @@ import 'package:wavecrux/services/waveform_geom/lane_geometry.dart';
 ///
 /// When [isComment] is false, shows a thin horizontal divider (10 px tall).
 /// When [isComment] is true, shows the comment text with a pencil button that
-/// switches to an inline [TextField] for editing. Submitting or losing focus
+/// switches to an inline [CruxTextField] for editing. Submitting or losing focus
 /// commits the new text via [onCommentChanged].
 class SignalSeparator extends StatefulWidget {
   const SignalSeparator({
@@ -142,25 +144,23 @@ class _CommentRow extends StatelessWidget {
         height: kCommentHeight,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-          child: TextField(
-            controller: controller,
-            focusNode: focusNode,
-            style: TextStyle(
-              fontFamily: WavecruxColors.monoFontFamily,
-              fontFamilyFallback: WavecruxColors.monoFontFamilyFallback,
-              fontSize: 11,
-              color: colors.timeRulerMajorTick,
-            ),
-            decoration: InputDecoration(
-              hintText: l10n.signalSeparatorCommentHint,
-              isDense: true,
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 4,
-                vertical: 2,
+          // The inline field adds no padding of its own; this keeps the text
+          // where the row's editor has always drawn it.
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: CruxTextField(
+              variant: CruxTextFieldVariant.inline,
+              controller: controller,
+              focusNode: focusNode,
+              style: TextStyle(
+                fontFamily: WavecruxColors.monoFontFamily,
+                fontFamilyFallback: WavecruxColors.monoFontFamilyFallback,
+                fontSize: 11,
+                color: colors.timeRulerMajorTick,
               ),
-              border: InputBorder.none,
+              placeholder: l10n.signalSeparatorCommentHint,
+              onSubmitted: onSubmit,
             ),
-            onSubmitted: onSubmit,
           ),
         ),
       );

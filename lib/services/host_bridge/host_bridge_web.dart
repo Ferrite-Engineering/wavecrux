@@ -36,6 +36,8 @@ import 'dart:js_interop';
 import 'package:wavecrux/domain/enums/editor_host_kind.dart';
 import 'package:wavecrux/services/host_bridge/host_bridge_messages.dart';
 import 'package:wavecrux/services/host_bridge/host_bridge_transport.dart';
+import 'package:wavecrux/services/remote_backend/protocol/frames.dart'
+    show kBackendProtocolMajor;
 import 'package:web/web.dart' as web;
 
 // ── JS interop shape ─────────────────────────────────────────────────────────
@@ -45,6 +47,9 @@ external _EditorHostMarker? get _cruxEditorHost;
 
 @JS('cruxHostBridge')
 external _HostPoster? get _cruxHostBridge;
+
+@JS(kHostBridgeCapabilitiesGlobal)
+external set _cruxWaveCruxCapabilities(JSAny? value);
 
 /// The frozen marker object. Both fields are read as `JSAny?` and converted
 /// defensively: this is a value another script wrote, so a `String`-typed
@@ -138,6 +143,16 @@ class HostBridgeChannel implements HostBridgeTransport {
   Stream<Map<String, Object?>> get inbound => _controller.stream;
 
   void _install() {
+    // What this build can do, for the host's shim to report at first frame
+    // (see [kHostBridgeCapabilitiesGlobal]). Set before `runApp`, so it is
+    // there when the first frame fires.
+    try {
+      _cruxWaveCruxCapabilities = <String, Object?>{
+        kHostBridgeRemoteBackendCapability: kBackendProtocolMajor,
+      }.jsify();
+    } on Object {
+      // A host that froze the global object gets the byte path.
+    }
     _messageListener = (web.Event event) {
       try {
         // `isA` and not `is`: a JS interop `is` between two interop types is

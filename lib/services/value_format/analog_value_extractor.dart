@@ -5,8 +5,10 @@ import 'package:wavecrux/domain/enums/display_format.dart';
 import 'package:wavecrux/domain/interfaces/translator.dart';
 import 'package:wavecrux/domain/models/bitfield_translator_config.dart'
     show kTranslatorIdConfigKey;
+import 'package:wavecrux/domain/models/q_format_config.dart';
 import 'package:wavecrux/domain/models/translation_result.dart';
 import 'package:wavecrux/plugins/translator_registry.dart';
+import 'package:wavecrux/services/value_format/analog_magnitude.dart';
 import 'package:wavecrux/services/value_format/value_format_service.dart';
 
 /// Turns one raw signal value into a number the analog renderer can plot.
@@ -46,10 +48,30 @@ abstract final class AnalogValueExtractors {
 
   /// The historical extractor: parse a real literal, NaN for `x`/`z` and for
   /// anything unparseable.
-  static double real(String rawValue) {
-    final s = rawValue.trim().toLowerCase();
-    if (s.isEmpty || s == 'x' || s == 'z' || s == 'nan') return double.nan;
-    return double.tryParse(s) ?? double.nan;
+  static double real(String rawValue) => realMagnitudeOf(rawValue);
+
+  /// The wire form of the extractor [real] or [forDigitalLane] builds for a
+  /// lane, for a source that builds an analog lane's min and max itself (the
+  /// remote backend), or null when the lane's reading has none: a lane bound
+  /// to a custom translator, whose reading lives in this process only.
+  static AnalogMagnitude? servable({
+    required bool isReal,
+    required int bitWidth,
+    required DisplayFormat format,
+    Map<String, Object?>? config,
+  }) {
+    if (isReal) return const RealMagnitude();
+    final translatorId = config?[_translatorIdKey] as String?;
+    if (translatorId != null && translatorId != TranslatorRegistry.builtinId) {
+      return null;
+    }
+    return FormatMagnitude(
+      bitWidth: bitWidth,
+      format: format,
+      q: format == DisplayFormat.fixedPointQ
+          ? QFormatConfig.fromMap(config ?? const {})
+          : null,
+    );
   }
 
   /// Builds the extractor for a digital lane rendered as analog.

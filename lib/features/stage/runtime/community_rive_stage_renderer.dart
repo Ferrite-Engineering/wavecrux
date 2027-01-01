@@ -354,6 +354,7 @@ class _FailedPlaceholder extends StatelessWidget {
     final highContrast = MediaQuery.highContrastOf(context);
     return DecoratedBox(
       decoration: BoxDecoration(
+        // crux-hc: guarded, no fill under high contrast, the border marks it.
         color: highContrast
             ? null
             : theme.colorScheme.errorContainer.withValues(alpha: 0.3),
