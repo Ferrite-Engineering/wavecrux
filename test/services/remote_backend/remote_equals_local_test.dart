@@ -29,6 +29,7 @@ const _fixtures = [
   'test/fixtures/fst/aliased_signals.fst',
   'test/fixtures/fst/analog_real.fst',
   'test/fixtures/fst/deep_hierarchy.fst',
+  'test/fixtures/cxp_signal_values/declared_ranges.vcd',
   'test/fixtures/fst/direction_test.fst',
   'test/fixtures/fst/scalar_basics.fst',
   'test/fixtures/fst/transitions_glitch.fst',
@@ -85,7 +86,7 @@ String _dump(List<Scope> roots) {
     for (final v in s.variables) {
       b.writeln(
         '${' ' * depth} V ${v.name}|${v.varType.name}|${v.direction.name}|'
-        '${v.bitWidth}|${v.signalRef}|${v.scopePath}',
+        '${v.bitWidth}|${v.signalRef}|${v.scopePath}|${v.indexRange?.label}',
       );
     }
     for (final c in s.childScopes) {

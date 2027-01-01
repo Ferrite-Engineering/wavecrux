@@ -111,14 +111,23 @@ class DataSourceFileReader implements BackendFileReader {
 CompactChanges _slice(CompactChanges c, int from, int to) {
   if (to <= from) return CompactChanges.empty;
   if (from == 0 && to == c.length) return c;
-  final base = c.valueOffsets[from];
-  final offsets = Uint32List(to - from + 1);
-  for (var i = from; i <= to; i++) {
-    offsets[i - from] = c.valueOffsets[i] - base;
+  final base = c.valueStart(from);
+  final values = Uint8List.sublistView(c.valueBuf, base, c.valueEnd(to - 1));
+  final times = c.times.sublist(from, to);
+  if (c.valueOffsets == null) {
+    return CompactChanges.fixedWidth(
+      times: times,
+      valueWidth: c.valueWidth,
+      valueBuf: values,
+    );
   }
-  final values = Uint8List.sublistView(c.valueBuf, base, c.valueOffsets[to]);
+  final offsets = Uint32List(to - from + 1);
+  for (var i = from; i < to; i++) {
+    offsets[i - from] = c.valueStart(i) - base;
+  }
+  offsets[to - from] = values.length;
   return CompactChanges(
-    times: c.times.sublist(from, to),
+    times: times,
     valueOffsets: offsets,
     valueBuf: values,
   );

@@ -18,6 +18,7 @@ import 'package:wavecrux/domain/enums/var_type.dart';
 import 'package:wavecrux/domain/interfaces/waveform_data_source.dart';
 import 'package:wavecrux/domain/models/scope.dart';
 import 'package:wavecrux/domain/models/signal_change.dart';
+import 'package:wavecrux/domain/models/var_index_range.dart';
 import 'package:wavecrux/domain/models/variable.dart';
 import 'package:wavecrux/services/remote_backend/client/backend_client.dart';
 import 'package:wavecrux/services/remote_backend/client/remote_waveform_data_source.dart';
@@ -139,6 +140,52 @@ int _lower(List<int> times, int t) {
 }
 
 void main() {
+  test('a declared index range travels, negative indexes included', () {
+    const roots = [
+      Scope(
+        name: 'top',
+        type: ScopeType.module,
+        path: 'top',
+        variables: [
+          Variable(
+            name: 'low',
+            varType: VarType.wire,
+            direction: VarDirection.implicit,
+            signalRef: '1',
+            scopePath: 'top',
+            bitWidth: 4,
+            indexRange: VarIndexRange(2, -1),
+          ),
+          Variable(
+            name: 'asc',
+            varType: VarType.wire,
+            direction: VarDirection.implicit,
+            signalRef: '2',
+            scopePath: 'top',
+            bitWidth: 8,
+            indexRange: VarIndexRange(-8, -1),
+          ),
+          Variable(
+            name: 'plain',
+            varType: VarType.wire,
+            direction: VarDirection.implicit,
+            signalRef: '3',
+            scopePath: 'top',
+          ),
+        ],
+      ),
+    ];
+    final back = decodeHierarchy(encodeHierarchy(roots));
+    expect(
+      [for (final v in back.single.variables) v.indexRange],
+      const [VarIndexRange(2, -1), VarIndexRange(-8, -1), null],
+    );
+    expect(
+      [for (final v in back.single.variables) v.signalRef],
+      ['1', '2', '3'],
+    );
+  });
+
   group('frames', () {
     test('the preamble is WCXB, NUL, major 1, CR LF', () {
       expect(kBackendPreamble, [
@@ -333,17 +380,17 @@ void main() {
     });
 
     test('the analysis set stays under its budget, least recent out', () {
-      // Five changes of eight characters: 5 * (8 + 8) + 6 * 4 = 104 bytes,
-      // so two fit a 250-byte budget and a third does not.
+      // Five changes of eight characters: 5 * (8 + 8) = 80 bytes (one width,
+      // so no offsets), so two fit a 200-byte budget and a third does not.
       CompactChanges c() => buildCompactFromList([
         for (var i = 0; i < 5; i++) SignalChange(time: i, value: '01010101'),
       ]);
-      final set = AnalysisSet(250)
+      final set = AnalysisSet(200)
         ..put('a', c())
         ..put('b', c());
-      expect(set.bytes, 208);
+      expect(set.bytes, 160);
       set.put('c', c());
-      expect(set.bytes, lessThanOrEqualTo(250));
+      expect(set.bytes, lessThanOrEqualTo(200));
       expect(set.contains('a'), isFalse, reason: 'a was least recent');
       expect(set.contains('b'), isTrue);
       expect(set.contains('c'), isTrue);
@@ -353,7 +400,7 @@ void main() {
       expect(set.contains('b'), isTrue, reason: 'held signals stay');
       expect(set.contains('c'), isFalse);
       set.release('b');
-      expect(set.bytes, lessThanOrEqualTo(250));
+      expect(set.bytes, lessThanOrEqualTo(200));
     });
 
     test('overlapping loads of one signal both complete', () async {
@@ -465,8 +512,8 @@ void main() {
       CompactChanges c() => buildCompactFromList([
         for (var i = 0; i < 5; i++) SignalChange(time: i, value: '01010101'),
       ]);
-      // 104 bytes each (see above): a, then the batch b+c, in 250 bytes.
-      final set = AnalysisSet(250)
+      // 80 bytes each (see above): a, then the batch b+c, in 200 bytes.
+      final set = AnalysisSet(200)
         ..put('a', c())
         ..putAll({'b': c(), 'c': c()});
       expect(set.contains('a'), isFalse, reason: 'outside the batch');
@@ -477,7 +524,7 @@ void main() {
         throwsA(isA<RemoteAnalysisBudgetException>()),
       );
       expect(set.contains('b') && set.contains('c'), isTrue, reason: 'none');
-      expect(set.bytes, 208);
+      expect(set.bytes, 160);
     });
 
     test('every op the server lists is served; search is not listed', () async {
@@ -556,7 +603,7 @@ void main() {
         var total = 0;
         for (final ref in ['1', '2']) {
           final c = buildCompactFromList(full[ref]!);
-          total += c.length * 8 + c.valueOffsets.length * 4 + c.valueBuf.length;
+          total += c.memoryBytes;
         }
         for (final budget in [1, 1 << 30]) {
           final pair = InMemoryPair();

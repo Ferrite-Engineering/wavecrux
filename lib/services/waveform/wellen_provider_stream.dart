@@ -65,13 +65,8 @@ Map<String, Object?> _streamResult(
   });
 }
 
-CompactChanges _compactFromCopies(Map<String, dynamic> r) {
-  final offsets = r['offsets'] as Uint32List;
-  final values = r['values'] as Uint8List;
-  return CompactChanges(
-    times: r['times'] as Uint64List,
-    valueOffsets: offsets,
-    valueBuf: values,
-    xChangeIndex: buildXChangeIndex(offsets, values),
-  );
-}
+CompactChanges _compactFromCopies(Map<String, dynamic> r) => compactFromOffsets(
+  r['times'] as Uint64List,
+  r['offsets'] as Uint32List,
+  r['values'] as Uint8List,
+);

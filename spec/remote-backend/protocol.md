@@ -133,11 +133,14 @@ S × (varint len, bytes)  UTF-8
 varint C                 scopes, depth-first, a parent before its children
 C × varint parent+1, name, type, path     (0 = a root; strings by index)
 varint V                 variables, in their scope's order
-V × varint scope, name, var type, direction, width+1 (0 = none), ref, scope path
+V × varint scope, name, var type, direction, width+1 (0 = none), ref, scope path,
+           has range (0 or 1); when 1: msb, lsb (zigzag)
 ```
 
 Scope types, variable types and directions travel as strings (their names), so
-a later build that adds a value still reads an older body. The root list and
+a later build that adds a value still reads an older body. The range is the
+declared `[msb:lsb]`; either index may be negative, so each travels as
+`2v` for `v >= 0` and `-2v - 1` below it. The root list and
 every child list keep the order the engine reports.
 
 ### 6.2 Changes

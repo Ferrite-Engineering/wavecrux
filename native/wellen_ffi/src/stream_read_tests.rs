@@ -10,7 +10,7 @@ use crate::{
     wellen_close, wellen_load_signal, wellen_num_scopes, wellen_num_vars, wellen_open,
     wellen_root_scopes, wellen_root_vars, wellen_scope_child_scopes, wellen_scope_child_vars,
     wellen_scope_name, wellen_scope_type, wellen_signal_changes_compact,
-    wellen_signal_changes_size, wellen_time_end, wellen_var_direction, wellen_var_length,
+    wellen_signal_changes_shape, wellen_time_end, wellen_var_direction, wellen_var_length,
     wellen_var_name, wellen_var_signal_ref, wellen_var_type,
 };
 use fst_writer::{FstFileType, FstInfo, FstScopeType, FstSignalType, FstVarDirection, FstVarType};
@@ -48,9 +48,9 @@ fn open_stream(p: &Path) -> *mut WellenHandle {
 fn viewer_changes(h: *mut WellenHandle, r: u32) -> Vec<Change> {
     assert_eq!(wellen_load_signal(h, r), 0);
     let end = wellen_time_end(h) + 1;
-    let (mut count, mut bytes) = (0u64, 0u64);
+    let (mut count, mut bytes, mut width) = (0u64, 0u64, 0i64);
     assert_eq!(
-        wellen_signal_changes_size(h, r, end, &mut count, &mut bytes),
+        wellen_signal_changes_shape(h, r, end, &mut count, &mut bytes, &mut width),
         0
     );
     let mut times = vec![0u64; count as usize];

@@ -401,8 +401,7 @@ class AnalysisSet {
     return c;
   }
 
-  static int _size(CompactChanges c) =>
-      c.length * 8 + c.valueOffsets.length * 4 + c.valueBuf.length;
+  static int _size(CompactChanges c) => c.memoryBytes;
 
   /// Puts one signal; see [putAll].
   void put(String ref, CompactChanges c) => putAll({ref: c});

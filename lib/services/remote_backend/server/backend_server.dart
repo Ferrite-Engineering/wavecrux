@@ -689,8 +689,7 @@ void _addChunk(
   }
 }
 
-int _bytesOf(CompactChanges c) =>
-    c.length * 8 + c.valueOffsets.length * 4 + c.valueBuf.length;
+int _bytesOf(CompactChanges c) => c.memoryBytes;
 
 CompactChanges _concat(List<CompactChanges> parts) {
   final n = parts.fold<int>(0, (s, c) => s + c.length);
@@ -703,21 +702,16 @@ CompactChanges _concat(List<CompactChanges> parts) {
   for (final c in parts) {
     for (var i = 0; i < c.length; i++) {
       times[at] = c.times[i];
-      offsets[at] = bytes + c.valueOffsets[i];
+      offsets[at] = bytes + c.valueStart(i);
       at++;
     }
-    final len = c.valueOffsets[c.length];
+    final len = c.valueByteLength;
     values.add(Uint8List.sublistView(c.valueBuf, 0, len));
     bytes += len;
   }
   offsets[n] = bytes;
   final buf = values.takeBytes();
-  return CompactChanges(
-    times: times,
-    valueOffsets: offsets,
-    valueBuf: buf,
-    xChangeIndex: buildXChangeIndex(offsets, buf),
-  );
+  return compactFromOffsets(times, offsets, buf);
 }
 
 class _TileBuilder {

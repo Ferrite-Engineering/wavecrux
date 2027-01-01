@@ -13,6 +13,7 @@ import 'package:wavecrux/domain/enums/scope_type.dart';
 import 'package:wavecrux/domain/enums/var_direction.dart';
 import 'package:wavecrux/domain/enums/var_type.dart';
 import 'package:wavecrux/domain/models/scope.dart';
+import 'package:wavecrux/domain/models/var_index_range.dart';
 import 'package:wavecrux/domain/models/variable.dart';
 import 'package:wavecrux/services/remote_backend/protocol/frames.dart';
 import 'package:wavecrux/services/waveform/compact_changes.dart';
@@ -117,6 +118,13 @@ Uint8List encodeHierarchy(List<Scope> roots) {
         (width ?? -1) + 1,
         s(v.signalRef),
         s(v.scopePath),
+        // The declared range: 0 for none, else 1 then msb and lsb.
+        if (v.indexRange case final range?) ...[
+          1,
+          _zigzag(range.msb),
+          _zigzag(range.lsb),
+        ] else
+          0,
       ]);
     }
     for (final c in scope.childScopes) {
@@ -190,14 +198,20 @@ List<Scope> decodeHierarchy(Uint8List body) {
       VarDirection.unknown,
     );
     final width = r.varint();
+    final signalRef = s(r.varint());
+    final scopePath = s(r.varint());
+    final indexRange = r.varint() == 0
+        ? null
+        : VarIndexRange(_unzigzag(r.varint()), _unzigzag(r.varint()));
     varsOf[scope].add(
       Variable(
         name: name,
         varType: type,
         direction: dir,
-        signalRef: s(r.varint()),
-        scopePath: s(r.varint()),
+        signalRef: signalRef,
+        scopePath: scopePath,
         bitWidth: width == 0 ? null : width - 1,
+        indexRange: indexRange,
       ),
     );
   }
@@ -215,6 +229,11 @@ List<Scope> decodeHierarchy(Uint8List body) {
   );
   return [for (final i in roots) build(i)];
 }
+
+/// A declared index may be negative, and a varint is unsigned.
+int _zigzag(int v) => v >= 0 ? 2 * v : -2 * v - 1;
+
+int _unzigzag(int v) => v.isEven ? v ~/ 2 : -(v ~/ 2) - 1;
 
 T _byName<T extends Enum>(List<T> values, String name, T fallback) {
   for (final v in values) {
@@ -263,9 +282,9 @@ Uint8List encodeChanges(ChangesBody b) {
     prev = t;
   }
   for (var i = 0; i < c.length; i++) {
-    w.varint(c.valueOffsets[i + 1] - c.valueOffsets[i]);
+    w.varint(c.valueEnd(i) - c.valueStart(i));
   }
-  w.bytes(Uint8List.sublistView(c.valueBuf, 0, c.valueOffsets[c.length]));
+  w.bytes(Uint8List.sublistView(c.valueBuf, 0, c.valueByteLength));
   return w.take();
 }
 
@@ -292,14 +311,7 @@ ChangesBody decodeChanges(Uint8List body) {
   final values = Uint8List.fromList(r.bytes(at));
   return ChangesBody(
     before: before,
-    changes: n == 0
-        ? CompactChanges.empty
-        : CompactChanges(
-            times: times,
-            valueOffsets: offsets,
-            valueBuf: values,
-            xChangeIndex: buildXChangeIndex(offsets, values),
-          ),
+    changes: compactFromOffsets(times, offsets, values),
     total: total,
     overCap: flags & 2 != 0,
   );

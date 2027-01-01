@@ -159,8 +159,8 @@ class CompactChanges {
   /// the byte-level form of `value.toLowerCase().contains('x')`, without
   /// decoding the value into a [String].
   bool valueContainsX(int idx) {
-    final end = _end(idx);
-    for (var b = _start(idx); b < end; b++) {
+    final end = valueEnd(idx);
+    for (var b = valueStart(idx); b < end; b++) {
       final c = valueBuf[b];
       if (c == 0x78 || c == 0x58) return true;
     }
@@ -170,19 +170,28 @@ class CompactChanges {
   /// Whether changes [a] and [b] hold byte-identical values, compared in
   /// place without decoding either one.
   bool sameValue(int a, int b) {
-    final aStart = _start(a);
-    final bStart = _start(b);
-    final len = _end(a) - aStart;
-    if (_end(b) - bStart != len) return false;
+    final aStart = valueStart(a);
+    final bStart = valueStart(b);
+    final len = valueEnd(a) - aStart;
+    if (valueEnd(b) - bStart != len) return false;
     for (var i = 0; i < len; i++) {
       if (valueBuf[aStart + i] != valueBuf[bStart + i]) return false;
     }
     return true;
   }
 
-  int _start(int idx) => valueOffsets?[idx] ?? idx * valueWidth;
+  /// Where the value at [idx] starts in [valueBuf], in either form.
+  int valueStart(int idx) => valueOffsets?[idx] ?? idx * valueWidth;
 
-  int _end(int idx) => valueOffsets?[idx + 1] ?? (idx + 1) * valueWidth;
+  /// One past the last byte of the value at [idx] in [valueBuf].
+  int valueEnd(int idx) => valueOffsets?[idx + 1] ?? (idx + 1) * valueWidth;
+
+  /// The bytes of [valueBuf] that the values use.
+  int get valueByteLength => isEmpty ? 0 : valueEnd(length - 1);
+
+  /// The bytes this store holds: 8 per tick, the offsets, the values.
+  int get memoryBytes =>
+      length * 8 + (valueOffsets?.length ?? 0) * 4 + valueBuf.length;
 
   /// Returns the index of the last change whose time `<=` [time], or
   /// `-1` if no such change exists.
@@ -357,4 +366,34 @@ CompactChanges buildCompactFromList(List<SignalChange> changes) {
     valueBuf: valueBuf,
     xChangeIndex: xChangeIndex,
   );
+}
+
+/// A store over [offsets] (a trailing sentinel included) and [values], in the
+/// fixed-width form when every value has one width, with its unknown-bit index.
+CompactChanges compactFromOffsets(
+  List<int> times,
+  Uint32List offsets,
+  Uint8List values,
+) {
+  final n = times.length;
+  if (n == 0) return CompactChanges.empty;
+  final width = offsets[1] - offsets[0];
+  var oneWidth = offsets[0] == 0;
+  for (var i = 1; i < n && oneWidth; i++) {
+    oneWidth = offsets[i + 1] - offsets[i] == width;
+  }
+  final xChangeIndex = buildXChangeIndex(offsets, values);
+  return oneWidth
+      ? CompactChanges.fixedWidth(
+          times: times,
+          valueWidth: width,
+          valueBuf: values,
+          xChangeIndex: xChangeIndex,
+        )
+      : CompactChanges(
+          times: times,
+          valueOffsets: offsets,
+          valueBuf: values,
+          xChangeIndex: xChangeIndex,
+        );
 }
