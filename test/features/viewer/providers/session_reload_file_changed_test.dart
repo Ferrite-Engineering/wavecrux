@@ -154,6 +154,68 @@ void main() {
     expect(c.read(cursorStateProvider).secondaryCursorTime, 60);
   });
 
+  test('a reload joined while an open of a partial file fails reads the '
+      'finished file, keeping the rows and cursors', () async {
+    final notifier = c.read(sessionProvider.notifier);
+    final fixture = File('test/fixtures/vcd/scalar_basics.vcd');
+    // The simulator has written only the start of the header when the
+    // first reload reads the file, so that open fails.
+    File(dump).writeAsStringSync('\$date\n');
+    final hold = source.holdNextOpen = Completer<void>();
+    final first = notifier.reloadCurrentFile();
+    await source.reachedHold.future;
+    expect(
+      c.read(waveformSourceProvider).hasError,
+      isTrue,
+      reason: 'the partial file does not parse',
+    );
+
+    // The dump is finished during that parse, and the watcher's change
+    // raises a second reload.
+    File(dump).writeAsStringSync('${fixture.readAsStringSync()}#110\n1!\n');
+    final second = notifier.reloadCurrentFile();
+
+    hold.complete();
+    await Future.wait([first, second]);
+    await settle();
+
+    expect(source.opens, 2, reason: 'the joined call came for newer bytes');
+    expect(c.read(waveformSourceProvider).hasError, isFalse);
+    expect(c.read(waveformSourceProvider).value!.endTime, 110);
+    expect(c.read(waveformSourceProvider.notifier).currentFilePath, dump);
+    expect(rows(), ['top.clk', 'top.data']);
+    expect(c.read(cursorStateProvider).primaryCursorTime, 20);
+    expect(c.read(cursorStateProvider).secondaryCursorTime, 60);
+  });
+
+  test('a reload joined while an open fails on a file that does not change '
+      'reads it once', () async {
+    final notifier = c.read(sessionProvider.notifier);
+    File(dump).writeAsStringSync('\$date\n');
+    final hold = source.holdNextOpen = Completer<void>();
+    final first = notifier.reloadCurrentFile();
+    await source.reachedHold.future;
+    final second = notifier.reloadCurrentFile();
+
+    hold.complete();
+    await Future.wait([first, second]);
+
+    expect(source.opens, 1, reason: 'a second read would fail the same way');
+    expect(c.read(waveformSourceProvider).hasError, isTrue);
+    expect(rows(), ['top.clk', 'top.data']);
+    expect(c.read(cursorStateProvider).primaryCursorTime, 20);
+    expect(c.read(cursorStateProvider).secondaryCursorTime, 60);
+  });
+
+  test('a failed reload nobody joined is not read again', () async {
+    final notifier = c.read(sessionProvider.notifier);
+    File(dump).writeAsStringSync('\$date\n');
+    await notifier.reloadCurrentFile();
+
+    expect(source.opens, 1);
+    expect(c.read(waveformSourceProvider).hasError, isTrue);
+  });
+
   test('two reloads for the same change still read the file once', () async {
     final notifier = c.read(sessionProvider.notifier);
     File(dump).writeAsStringSync('#110\n1!\n', mode: FileMode.append);

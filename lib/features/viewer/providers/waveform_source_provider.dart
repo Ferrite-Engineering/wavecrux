@@ -457,6 +457,31 @@ class WaveformSourceNotifier extends _$WaveformSourceNotifier {
     }
   }
 
+  /// Whether the last [openFile] failed and the file it tried, at
+  /// [lastAttemptedPath], has changed (mtime or size) since that open took
+  /// its stat, or has appeared where that open found none.
+  ///
+  /// A failed open clears [currentFilePath], so [isSourceFileReplacedOnDisk]
+  /// is false after it. [SessionNotifier.reloadCurrentFile] asks this instead
+  /// when a reload that another call joined failed: a dump the simulator was
+  /// still writing fails to parse, and the finished file must be read again.
+  /// A file still missing, or unchanged since the failed read, would fail the
+  /// same way. Returns false on web and when the last open did not fail.
+  bool isFailedFileChangedOnDisk() {
+    final path = lastAttemptedPath;
+    if (kIsWeb || path == null || currentFilePath != null) return false;
+    if (!state.hasError) return false;
+    try {
+      final stat = File(path).statSync();
+      if (stat.type == FileSystemEntityType.notFound) return false;
+      return sourceFileModifiedAt == null ||
+          stat.modified != sourceFileModifiedAt ||
+          stat.size != sourceFileSizeBytes;
+    } on Object {
+      return false;
+    }
+  }
+
   /// Cancels a pending [openFile] operation and returns to the no-file state.
   ///
   /// Safe to call when no load is in progress — it is a no-op in that case.

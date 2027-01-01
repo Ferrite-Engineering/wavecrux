@@ -193,24 +193,30 @@ class SessionNotifier extends _$SessionNotifier {
   /// as the open starts), it reloads once more before every caller gets its
   /// answer. Two calls for the same change still reload once: after that
   /// reload the file matches what it read.
+  ///
+  /// A joined reload whose open failed reads the file once more too, when the
+  /// file changed after that open took its stat
+  /// ([WaveformSourceNotifier.isFailedFileChangedOnDisk]). A simulator
+  /// rewriting the dump can leave a partial file for the first read to fail
+  /// on, and finish writing during that parse. The failed open clears
+  /// [WaveformSourceNotifier.currentFilePath], which turns off both the stat
+  /// check and the file watcher, so nothing else would ever read the finished
+  /// file. The re-read opens the path the reload started with.
   Future<void> reloadCurrentFile() {
     final running = _reloading;
     if (running != null) {
       _reloadJoined = true;
       return running;
     }
+    final path = ref.read(waveformSourceProvider.notifier).currentFilePath;
     late final Future<void> reload;
     reload = () async {
       try {
         await _reloadCurrentFile();
-        while (_reloadJoined) {
+        while (_reloadJoined && path != null) {
           _reloadJoined = false;
-          if (!ref
-              .read(waveformSourceProvider.notifier)
-              .isSourceFileReplacedOnDisk()) {
-            break;
-          }
-          await _reloadCurrentFile();
+          if (!_joinedReloadNeedsReread(path)) break;
+          await _reloadCurrentFile(failedPath: path);
         }
       } finally {
         if (identical(_reloading, reload)) {
@@ -230,8 +236,27 @@ class SessionNotifier extends _$SessionNotifier {
   /// file.
   bool _reloadJoined = false;
 
-  Future<void> _reloadCurrentFile() async {
-    final snapshot = _snapshot();
+  /// Whether a joined reload of [path] must read the file again: the file has
+  /// changed since its open of [path] took its stat, whether that open read
+  /// the file or failed on it. Anything else (another file opened meanwhile,
+  /// the load cancelled, a file still missing) is left alone.
+  bool _joinedReloadNeedsReread(String path) {
+    final source = ref.read(waveformSourceProvider.notifier);
+    if (source.currentFilePath == path) {
+      return source.isSourceFileReplacedOnDisk();
+    }
+    return source.lastAttemptedPath == path &&
+        source.isFailedFileChangedOnDisk();
+  }
+
+  /// Reloads the open file with the view kept. [failedPath] is the file to
+  /// read when the previous open of it failed and cleared
+  /// [WaveformSourceNotifier.currentFilePath].
+  Future<void> _reloadCurrentFile({String? failedPath}) async {
+    final current = _snapshot();
+    final snapshot = current.sourceFilePath == null && failedPath != null
+        ? current.copyWith(sourceFilePath: failedPath)
+        : current;
     if (snapshot.sourceFilePath == null) return;
 
     // Stage zoom/pan so the next initialize() call picks it up.
