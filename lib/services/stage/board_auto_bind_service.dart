@@ -69,7 +69,9 @@ bool _isOneBit(Variable v) => (v.bitWidth ?? 1) == 1;
 /// - **Narrow fan-out** — for a family of one-bit slots
 ///   ([oneBitChildWidgetIds]) only: a matching vector narrower than the
 ///   family fans out over the low members (`led0`..`led3` take
-///   `led[3:0]` on a 16-LED board) and the rest stay unbound.
+///   `led[3:0]` on a 16-LED board) and the rest stay unbound. A single
+///   one-bit signal named exactly like the family (`led`) drives `led0`
+///   alone.
 /// - **Exact / alias** — one signal matched directly or via the
 ///   alias table. Used for individual-bit signal layouts and for
 ///   non-family slots like `btnC`.
@@ -227,15 +229,20 @@ class BoardAutoBindService implements StageAutoBindService {
       // Narrow fan-out: a vector narrower than a family of one-bit slots
       // drives its low members; the rest have no bit to show and stay
       // unbound rather than falling through to a name match that would
-      // bind them to the whole vector.
+      // bind them to the whole vector. A single one-bit signal named
+      // exactly like the family (`led`) is the one-bit case: it drives
+      // the lowest member only, rather than every member by a fuzzy match.
       if (family.members.every((m) => _isOneBitSlot(m.slot))) {
-        final narrow = _vectorMatchForFamily(
-          family.prefix,
-          (width) => width > 1 && width < family.size,
-          variables,
-        );
+        final narrow =
+            _vectorMatchForFamily(
+              family.prefix,
+              (width) => width > 1 && width < family.size,
+              variables,
+            ) ??
+            _oneBitMatchForFamily(family.prefix, variables);
         if (narrow != null) {
-          final width = narrow.bitWidth!;
+          final width = narrow.bitWidth ?? 1;
+          final bits = width == 1 ? 'bit' : 'bits';
           for (final m in family.members) {
             consumedSlots.add(m.slot.name);
             if (candidates.containsKey(m.slot.name)) continue;
@@ -244,18 +251,18 @@ class BoardAutoBindService implements StageAutoBindService {
                 ? BoardAutoBindCandidate(
                     confidence: BoardAutoBindConfidence.vectorFanOut,
                     matchReason:
-                        "vector match: '${narrow.name}' is $width bits "
+                        "vector match: '${narrow.name}' is $width $bits "
                         "wide; bit $bit → slot '${m.slot.name}'",
                     binding: StageSignalBinding(
                       signalRef: narrow.signalRef,
-                      bitIndex: bit,
+                      bitIndex: width == 1 ? null : bit,
                     ),
                     familyPrefix: family.prefix,
                   )
                 : BoardAutoBindCandidate(
                     confidence: BoardAutoBindConfidence.noMatch,
                     matchReason:
-                        "'${narrow.name}' is $width bits wide; no bit for "
+                        "'${narrow.name}' is $width $bits wide; no bit for "
                         "slot '${m.slot.name}'",
                   );
           }
@@ -320,8 +327,30 @@ class BoardAutoBindService implements StageAutoBindService {
     return best;
   }
 
+  /// Returns a one-bit signal whose leaf name is exactly [prefix] or one of
+  /// its known aliases (a design with a single `led` output), ranked as
+  /// [_vectorMatchForFamily] ranks vectors. A suffix match such as
+  /// `status_led` is not enough for a one-bit signal.
+  Variable? _oneBitMatchForFamily(String prefix, List<Variable> variables) {
+    final lowerPrefix = prefix.toLowerCase();
+    final names = <String>{
+      lowerPrefix,
+      for (final a in _knownAliases[lowerPrefix] ?? const <String>[])
+        a.toLowerCase(),
+    };
+    Variable? best;
+    for (final v in variables) {
+      if (!_isOneBit(v) || !names.contains(v.name.toLowerCase())) continue;
+      if (best == null || _ranksAbove(v, best)) best = v;
+    }
+    return best;
+  }
+
   /// The order of [_vectorMatchForFamily]: wider, then a shorter leaf
-  /// name, then a shorter full path. A tie keeps the earlier signal.
+  /// name, then fewer scope levels above it (`tb_basys3.led` over
+  /// `tb_basys3.dut.led`), then the full path that sorts first, so the
+  /// choice never depends on the order of the signals. Compares names and
+  /// scope paths only: [Variable.signalRef] is an opaque handle.
   static bool _ranksAbove(Variable v, Variable best) {
     final width = v.bitWidth ?? 1;
     final bestWidth = best.bitWidth ?? 1;
@@ -329,8 +358,15 @@ class BoardAutoBindService implements StageAutoBindService {
     if (v.name.length != best.name.length) {
       return v.name.length < best.name.length;
     }
-    return v.signalRef.length < best.signalRef.length;
+    final depth = _scopeDepth(v);
+    final bestDepth = _scopeDepth(best);
+    if (depth != bestDepth) return depth < bestDepth;
+    return v.fullPath.compareTo(best.fullPath) < 0;
   }
+
+  /// The number of scopes above [v]: 0 at the root, 1 for `tb.led`.
+  static int _scopeDepth(Variable v) =>
+      v.scopePath.isEmpty ? 0 : '.'.allMatches(v.scopePath).length + 1;
 
   /// Looks for one 1-bit signal per requested [indices] under [prefix]
   /// (e.g. led0, led1, led[0], led[1], …). Returns a map from index

@@ -145,6 +145,75 @@ void main() {
       });
     }
 
+    test('equally named vectors: the shallower scope wins, whatever the '
+        'handles and the order', () {
+      // In the app a signalRef is an opaque handle (a wellen id, a VCD id
+      // code), not the path: the deeper signal here has the shorter handle
+      // and comes first.
+      Variable opaque(String name, String scopePath, String ref) => Variable(
+        name: name,
+        varType: VarType.wire,
+        direction: VarDirection.unknown,
+        signalRef: ref,
+        scopePath: scopePath,
+        bitWidth: 4,
+      );
+      final result = _service.computeBindings(
+        slots: const Basys3StageWidget().slots,
+        availableSignals: _signalsByPath([
+          opaque('led', 'tb_basys3.dut', '9'),
+          opaque('led', 'tb_basys3', '12'),
+        ]),
+      );
+      for (var i = 0; i < 4; i++) {
+        final c = result.candidates['led$i']!;
+        expect(c.binding?.signalRef, '12', reason: 'led$i');
+        expect(c.binding?.bitIndex, i, reason: 'led$i');
+      }
+    });
+
+    test('equally named vectors at the same depth: the path that sorts '
+        'first wins, whatever the order', () {
+      final result = _service.computeBindings(
+        slots: const Basys3StageWidget().slots,
+        availableSignals: _signalsByPath([
+          _v('led', bitWidth: 4, scopePath: 'tb_b'),
+          _v('led', bitWidth: 4, scopePath: 'tb_a'),
+        ]),
+      );
+      expect(result.candidates['led0']!.binding?.signalRef, 'tb_a.led');
+    });
+
+    test('a single one-bit led drives led0 alone, not every LED', () {
+      // Each of led0..led15 is one edit from `led`: without the one-bit
+      // case the fuzzy tier bound all sixteen to it, and they lit together.
+      final result = _service.computeBindings(
+        slots: const Basys3StageWidget().slots,
+        availableSignals: _signalsByPath([_v('led', scopePath: 'tb')]),
+      );
+      final c0 = result.candidates['led0']!;
+      expect(c0.confidence, BoardAutoBindConfidence.vectorFanOut);
+      expect(c0.binding?.signalRef, 'tb.led');
+      expect(c0.binding?.bitIndex, isNull);
+      for (var i = 1; i < 16; i++) {
+        final c = result.candidates['led$i']!;
+        expect(c.confidence, BoardAutoBindConfidence.noMatch, reason: 'led$i');
+        expect(c.binding, isNull, reason: 'led$i');
+      }
+    });
+
+    test('a one-bit signal only ending in the family name is no family '
+        'match', () {
+      final slots = [for (var i = 0; i < 16; i++) _slot('led$i')];
+      final result = _service.computeBindings(
+        slots: slots,
+        availableSignals: _signalsByPath([_v('status_led')]),
+      );
+      for (var i = 0; i < 16; i++) {
+        expect(result.candidates['led$i']!.binding, isNull, reason: 'led$i');
+      }
+    });
+
     test('a one-bit slot never takes a multi-bit signal without a bit', () {
       // lad5 is one edit from led5, but it is four bits wide: bound
       // without a bit index the LED would show only its bit 0.
