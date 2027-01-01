@@ -271,7 +271,7 @@ lib/
 │   ├── diagnostics/    # App/tab diagnostics report services + FileStatsService, MemoryStatsService, etc.
 │   ├── diff/           # Waveform comparison/diff engine
 │   ├── export/         # Image/screenshot export service
-│   ├── host_bridge/    # Editor-host (VS Code webview) bridge: cross-probe, telemetry relay
+│   ├── host_bridge/    # Editor-host (VS Code webview) bridge: cross-probe, telemetry relay, WCP relay
 │   ├── logging/        # package:logging console sink + verbosity level
 │   ├── mobile/         # MobileMemoryGuardService, file size warning, memory pressure handling
 │   ├── pack/           # .wavecruxpack share-bundle reader/writer

@@ -27,7 +27,6 @@ import 'package:wavecrux/features/tabs/providers/tab_providers.dart';
 import 'package:wavecrux/features/viewer/providers/navigation_provider.dart';
 import 'package:wavecrux/features/viewer/providers/org_session_template_seed.dart';
 import 'package:wavecrux/features/viewer/providers/panel_layout_provider.dart';
-import 'package:wavecrux/features/viewer/providers/time_providers.dart';
 import 'package:wavecrux/features/viewer/providers/unloaded_tab_load.dart';
 import 'package:wavecrux/features/viewer/providers/waveform_source_provider.dart';
 import 'package:wavecrux/features/workspace/providers/workspace_provider.dart';
@@ -217,13 +216,10 @@ const Set<KnownElementKind?> _timedKinds = <KnownElementKind?>{
 ///
 /// [tab], when given, is the tab to pan instead of the active one.
 void _scrollTimeIntoView(Ref ref, int tick, {ProviderContainer? tab}) {
-  T read<T>(ProviderListenable<T> provider) =>
-      tab != null ? tab.read(provider) : readActive(ref, provider);
-  final mapper = read(timeMapperProvider);
-  if (mapper.isEmpty) return;
-  if (!read(timeMapperProvider.notifier).isLaidOut) return;
-  if (tick >= mapper.visibleStartTime && tick <= mapper.visibleEndTime) return;
-  read(navigationProvider.notifier).jumpToTime(tick);
+  (tab != null
+          ? tab.read(navigationProvider.notifier)
+          : readActive(ref, navigationProvider.notifier))
+      .revealTime(tick);
 }
 
 /// Applies the inbound `request_highlight`'s optional semantic stream

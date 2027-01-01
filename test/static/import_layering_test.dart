@@ -114,6 +114,12 @@ const Map<String, String> _orchestrationTier = <String, String>{
       'it as the cursor moves. The outbound counterpart to the inbound '
       'branches in editor_host_bridge.dart, split out because it owns a '
       'lifetime (a re-bound per-tab cursor listen) rather than one dispatch.',
+  'lib/services/host_bridge/host_item_notice_emitter.dart':
+      "Editor-host displayed-signal notices: watches the active tab's "
+      'displayed rows (tab and signal-group providers) and posts '
+      'crux.item_added / crux.item_removed to the extension host. Outbound, '
+      'like host_annotation_value_service.dart, and split out for the same '
+      'reason: it owns a re-bound per-tab listen.',
   'lib/services/remote/cxp/cxp_workspace_link.dart':
       'Shared-workspace link: gates the produced-artifact upsert on CXP '
       'server-running state and resolves design→waveform for inbound '

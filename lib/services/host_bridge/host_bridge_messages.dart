@@ -1207,6 +1207,319 @@ class HostBridgeStemsSaveResult extends CxpMessage {
       '${reason == null ? '' : ', $reason'})';
 }
 
+// ── WCP over the bridge ───────────────────────────────────────────────────────
+
+/// Product-defined CXP message kind: "run this WCP command".
+///
+/// The extension's viewer API needs operations the other frames here do not
+/// reach: removing a displayed signal, the secondary cursor, a cursor placed
+/// with no signal, a value at any time, the displayed-signal list, and a saved
+/// list put back. The desktop app already does each behind WCP
+/// (`remote_control_notifier.dart`), so this frame relays the command into
+/// that same dispatcher: one implementation, a third front door beside the
+/// TCP server and CXP. Only the commands in [kHostBridgeWcpRelayedCommands]
+/// are relayed; a webview has no files to load or write, so `load`, the
+/// exports and the session save are not among them.
+///
+/// Payload: `command` (the WCP command name), `data` (its parameters, as the
+/// id dialect nests them; absent for none), and an optional `time` in the
+/// link `t` grammar (CXP §9.3.3: whole ticks, or a number with a unit), which
+/// this build converts with the open waveform's timescale into the command's
+/// tick parameter ([kHostBridgeWcpTickParameters]). Answered with
+/// [kHostBridgeWcpResultKind], correlated by `in_reply_to`.
+///
+/// Mirrors `WCP_COMMAND_KIND` in crux-vscode's
+/// `packages/wavecrux/src/webview/wcp-relay.ts`.
+const String kHostBridgeWcpCommandKind = 'crux.wcp_command';
+
+/// Product-defined CXP message kind: the answer to a
+/// [kHostBridgeWcpCommandKind].
+///
+/// `in_reply_to`, `command`, and `ok`. When `ok` is true, `result` is the
+/// handler's own payload (what the WCP id dialect returns as `data`; `{}` for
+/// a command with none), plus `tick` when a `time` was converted and
+/// `time_reason` when it was moved to land (clamped to the waveform). When
+/// `ok` is false, `code` and `message` are the WCP error's (2 a command not
+/// relayed, 3 a bad argument, 5 no waveform loaded, 6 an item not found).
+///
+/// Mirrors `WCP_RESULT_KIND` in crux-vscode's
+/// `packages/wavecrux/src/webview/wcp-relay.ts`.
+const String kHostBridgeWcpResultKind = 'crux.wcp_result';
+
+/// The WCP commands a [HostBridgeWcpCommand] may name.
+///
+/// Each acts on or reads the active tab and needs no file system:
+/// `add_items`, `clear`, `get_item_list`, `remove_items`, `set_cursor`
+/// (including its `cursor: "secondary"`), `wavecrux.getState` and
+/// `wavecrux.getValueAt`.
+const Set<String> kHostBridgeWcpRelayedCommands = <String>{
+  'add_items',
+  'clear',
+  'get_item_list',
+  'remove_items',
+  'set_cursor',
+  'wavecrux.getState',
+  'wavecrux.getValueAt',
+};
+
+/// The parameter a relayed command's converted `time` is written to. A
+/// `time` on any other command is refused.
+const Map<String, String> kHostBridgeWcpTickParameters = <String, String>{
+  'set_cursor': 'timestamp',
+  'wavecrux.getValueAt': 'time',
+};
+
+/// Longest command name a [HostBridgeWcpCommand] decodes.
+const int kHostBridgeMaxWcpCommandLength = 64;
+
+/// Longest `time` a [HostBridgeWcpCommand] decodes.
+const int kHostBridgeMaxWcpTimeLength = 64;
+
+/// "Run this WCP command." See [kHostBridgeWcpCommandKind].
+@immutable
+class HostBridgeWcpCommand extends CxpMessage {
+  /// Creates the request.
+  const HostBridgeWcpCommand({
+    required this.command,
+    this.data = const <String, Object?>{},
+    this.time,
+  });
+
+  /// Decodes the payload, or returns `null` when it is malformed: `command`
+  /// not a non-empty string within [kHostBridgeMaxWcpCommandLength], `data`
+  /// present but not an object, or `time` present but not a string within
+  /// [kHostBridgeMaxWcpTimeLength]. Whether the command is relayed is the
+  /// bridge's answer, not a decoding failure, so an unrelayed name decodes.
+  static HostBridgeWcpCommand? tryFromJson(Map<String, Object?> json) {
+    final command = json['command'];
+    if (command is! String ||
+        command.isEmpty ||
+        command.length > kHostBridgeMaxWcpCommandLength) {
+      return null;
+    }
+    final rawData = json['data'];
+    final Map<String, Object?> data;
+    if (rawData == null) {
+      data = const <String, Object?>{};
+    } else {
+      final decoded = hostBridgeStringMap(rawData);
+      if (decoded == null) return null;
+      data = decoded;
+    }
+    final time = json['time'];
+    if (time != null &&
+        (time is! String ||
+            time.isEmpty ||
+            time.length > kHostBridgeMaxWcpTimeLength)) {
+      return null;
+    }
+    return HostBridgeWcpCommand(
+      command: command,
+      data: data,
+      time: time as String?,
+    );
+  }
+
+  /// The WCP command name.
+  final String command;
+
+  /// Its parameters.
+  final Map<String, Object?> data;
+
+  /// A time in the link `t` grammar for the command's tick parameter, or
+  /// null.
+  final String? time;
+
+  @override
+  String get kind => kHostBridgeWcpCommandKind;
+
+  @override
+  Map<String, Object?> toJson() => <String, Object?>{
+    'command': command,
+    if (data.isNotEmpty) 'data': Map<String, Object?>.of(data),
+    if (time != null) 'time': time,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is HostBridgeWcpCommand &&
+          other.command == command &&
+          other.time == time &&
+          mapEquals(other.data, data));
+
+  @override
+  int get hashCode => Object.hash(command, time, data.length);
+
+  @override
+  String toString() => 'HostBridgeWcpCommand($command)';
+}
+
+/// "Here is what the command did." See [kHostBridgeWcpResultKind].
+@immutable
+class HostBridgeWcpResult extends CxpMessage {
+  /// A command that ran: [result] is the handler's payload.
+  const HostBridgeWcpResult.ok({
+    required this.inReplyTo,
+    required this.command,
+    required Map<String, Object?> this.result,
+    this.tick,
+    this.timeReason,
+  }) : ok = true,
+       code = null,
+       message = null;
+
+  /// A command refused with WCP's error [code] and [message].
+  const HostBridgeWcpResult.error({
+    required this.inReplyTo,
+    required this.command,
+    required int this.code,
+    required String this.message,
+  }) : ok = false,
+       result = null,
+       tick = null,
+       timeReason = null;
+
+  /// The request this answers.
+  final String inReplyTo;
+
+  /// The command it named.
+  final String command;
+
+  /// Whether the command ran.
+  final bool ok;
+
+  /// The handler's payload, when [ok].
+  final Map<String, Object?>? result;
+
+  /// The tick the request's `time` was converted to, when it had one.
+  final int? tick;
+
+  /// Why the time was moved to land (clamped to the waveform), if it was.
+  final String? timeReason;
+
+  /// WCP's error code, when not [ok].
+  final int? code;
+
+  /// WCP's error message, when not [ok].
+  final String? message;
+
+  @override
+  String get kind => kHostBridgeWcpResultKind;
+
+  @override
+  Map<String, Object?> toJson() => <String, Object?>{
+    'in_reply_to': inReplyTo,
+    'command': command,
+    'ok': ok,
+    if (result != null) 'result': result,
+    if (tick != null) 'tick': tick,
+    if (timeReason != null) 'time_reason': timeReason,
+    if (code != null) 'code': code,
+    if (message != null) 'message': message,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is HostBridgeWcpResult &&
+          other.inReplyTo == inReplyTo &&
+          other.command == command &&
+          other.ok == ok &&
+          other.tick == tick &&
+          other.timeReason == timeReason &&
+          other.code == code &&
+          other.message == message &&
+          mapEquals(other.result, result));
+
+  @override
+  int get hashCode => Object.hash(inReplyTo, command, ok, tick, code);
+
+  @override
+  String toString() =>
+      'HostBridgeWcpResult($inReplyTo, $command, '
+      '${ok ? 'ok' : 'error $code: $message'})';
+}
+
+/// Product-defined CXP message kind: "these signals were added to the
+/// viewer". Posted by this build, never acted on when received.
+///
+/// Payload: `paths` (the new rows' hierarchical paths, in display order, at
+/// most [kHostBridgeMaxItemNoticePaths]), `count` (how many rows were added,
+/// which is more than `paths` holds only past that bound), and `displayed`
+/// (every displayed signal's path after the change, in display order),
+/// omitted when more than [kHostBridgeMaxItemNoticePaths] rows are shown.
+/// Every addition is reported, whoever made it: the user, a link, the host,
+/// or a session template. A row whose path is not known (a session saved
+/// before rows carried paths) is left out rather than named by its handle.
+///
+/// Mirrors `ITEM_ADDED_KIND` in crux-vscode's
+/// `packages/wavecrux/src/webview/wcp-relay.ts`.
+const String kHostBridgeItemAddedKind = 'crux.item_added';
+
+/// Product-defined CXP message kind: "these signals were removed from the
+/// viewer". The payload is [kHostBridgeItemAddedKind]'s.
+///
+/// Mirrors `ITEM_REMOVED_KIND` in crux-vscode's
+/// `packages/wavecrux/src/webview/wcp-relay.ts`.
+const String kHostBridgeItemRemovedKind = 'crux.item_removed';
+
+/// The most paths one item notice names, and the most displayed rows its
+/// `displayed` list is sent for.
+const int kHostBridgeMaxItemNoticePaths = 4096;
+
+/// "These signals were added" or "removed". See [kHostBridgeItemAddedKind].
+@immutable
+class HostBridgeItemNotice extends CxpMessage {
+  /// Creates the notice. [added] picks the kind.
+  const HostBridgeItemNotice({
+    required this.added,
+    required this.paths,
+    required this.count,
+    this.displayed,
+  });
+
+  /// Whether this reports additions ([kHostBridgeItemAddedKind]) or removals.
+  final bool added;
+
+  /// The paths of the rows added or removed, at most
+  /// [kHostBridgeMaxItemNoticePaths].
+  final List<String> paths;
+
+  /// How many rows were added or removed.
+  final int count;
+
+  /// Every displayed path after the change, or null past the bound.
+  final List<String>? displayed;
+
+  @override
+  String get kind =>
+      added ? kHostBridgeItemAddedKind : kHostBridgeItemRemovedKind;
+
+  @override
+  Map<String, Object?> toJson() => <String, Object?>{
+    'paths': List<Object?>.of(paths),
+    'count': count,
+    if (displayed != null) 'displayed': List<Object?>.of(displayed!),
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is HostBridgeItemNotice &&
+          other.added == added &&
+          other.count == count &&
+          listEquals(other.paths, paths) &&
+          listEquals(other.displayed, displayed));
+
+  @override
+  int get hashCode => Object.hash(added, count, Object.hashAll(paths));
+
+  @override
+  String toString() =>
+      'HostBridgeItemNotice(${added ? 'added' : 'removed'} $count)';
+}
+
 /// Decodes at most [max] entries of [raw] with [decode], dropping the ones
 /// that fail. See [HostBridgeCrossProbeState.tryFromJson] for why a bad entry
 /// is dropped rather than fatal.
@@ -1395,6 +1708,9 @@ CxpMessage? decodeHostBridgePayload(String kind, Map<String, Object?> payload) {
   }
   if (kind == kHostBridgeCrossProbeStateKind) {
     return HostBridgeCrossProbeState.tryFromJson(payload);
+  }
+  if (kind == kHostBridgeWcpCommandKind) {
+    return HostBridgeWcpCommand.tryFromJson(payload);
   }
   // The stems requests this build *sends* (pick sources, save) are not
   // decoded here: a host that posted one down would be asking the webview to

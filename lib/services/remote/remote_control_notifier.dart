@@ -10,7 +10,7 @@ import 'dart:io'
         FileSystemException,
         stderr,
         stdout;
-import 'package:crux_cxp/crux_cxp.dart' show CxpPathContainment;
+import 'package:crux_cxp/crux_cxp.dart' show CxpPathContainment, CxpTime;
 import 'package:crux_license/crux_license.dart';
 import 'package:crux_material/crux_material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -53,6 +53,7 @@ import 'package:wavecrux/services/decoders/decoder_auto_bind_service.dart';
 import 'package:wavecrux/services/decoders/decoder_chain.dart';
 import 'package:wavecrux/services/export/image_export_service.dart';
 import 'package:wavecrux/services/policy/org_decoder_settings.dart';
+import 'package:wavecrux/services/remote/cxp/cxp_time_landing.dart';
 import 'package:wavecrux/services/remote/wcp_server.dart';
 import 'package:wavecrux/services/session/session_service.dart';
 import 'package:wavecrux/services/tabs/tab_container_manager.dart';
@@ -62,6 +63,7 @@ import 'package:wavecrux/services/waveform_geom/time_mapper.dart';
 part 'remote_control_notifier.g.dart';
 part 'wcp_decoders.dart';
 part 'wcp_displayed_items.dart';
+part 'wcp_editor_host.dart';
 part 'wcp_export.dart';
 part 'wcp_load.dart';
 part 'wcp_rows.dart';
@@ -70,6 +72,10 @@ part 'wcp_transitions.dart';
 
 /// The same logger the WCP server reports its own faults on.
 final _log = Logger('wavecrux.wcp');
+
+/// The values of `set_cursor`'s `cursor` parameter.
+const String _kPrimaryCursor = 'primary';
+const String _kSecondaryCursor = 'secondary';
 
 // ── SelectedSignal ─────────────────────────────────────────────────────────────
 
@@ -246,10 +252,15 @@ class RemoteControlNotifier extends _$RemoteControlNotifier {
 
   // ── command dispatch ───────────────────────────────────────────────────────
 
+  /// Runs one WCP [command]. [fromPeer] marks a primary cursor the command
+  /// places as placed on another program's behalf, so the CXP selection
+  /// emitter does not announce it as the user's own move: the editor-host
+  /// relay sets it (`wcp_editor_host.dart`); the TCP server does not.
   Future<Map<String, dynamic>?> _handleCommand(
     String command,
-    Map<String, dynamic> data,
-  ) async {
+    Map<String, dynamic> data, {
+    bool fromPeer = false,
+  }) async {
     switch (command) {
       case 'load':
         return await _handleLoad(data);
@@ -268,7 +279,7 @@ class RemoteControlNotifier extends _$RemoteControlNotifier {
       case 'get_item_info':
         return await _handleGetItemInfo(data);
       case 'set_cursor':
-        return await _handleSetCursor(data);
+        return await _handleSetCursor(data, fromPeer: fromPeer);
       case 'set_viewport_range':
         return await _handleSetViewportRange(data);
       case 'set_viewport_to':
@@ -527,14 +538,31 @@ class RemoteControlNotifier extends _$RemoteControlNotifier {
     'type': item.type,
   };
 
+  /// `set_cursor`: places the primary cursor at `timestamp`, or, with the
+  /// WaveCrux parameter `cursor: "secondary"`, the secondary (measurement)
+  /// cursor. A client written against the standard sends no `cursor` and
+  /// gets the primary, as before.
   Future<Map<String, dynamic>?> _handleSetCursor(
-    Map<String, dynamic> data,
-  ) async {
+    Map<String, dynamic> data, {
+    bool fromPeer = false,
+  }) async {
     final timestamp = data['timestamp'];
     if (timestamp is! int) {
       throw const WcpException('"timestamp" must be an integer', code: 3);
     }
-    _activeTab.read(cursorStateProvider.notifier).placePrimary(timestamp);
+    final which = data['cursor'] ?? _kPrimaryCursor;
+    if (which != _kPrimaryCursor && which != _kSecondaryCursor) {
+      throw const WcpException(
+        '"cursor" must be "$_kPrimaryCursor" or "$_kSecondaryCursor"',
+        code: 3,
+      );
+    }
+    final cursor = _activeTab.read(cursorStateProvider.notifier);
+    if (which == _kSecondaryCursor) {
+      cursor.placeSecondary(timestamp);
+    } else {
+      cursor.placePrimary(timestamp, fromPeer: fromPeer);
+    }
     return null;
   }
 

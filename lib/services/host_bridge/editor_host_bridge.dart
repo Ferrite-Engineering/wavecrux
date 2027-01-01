@@ -16,6 +16,23 @@
 // already calls. There is no parallel highlight implementation here, and adding
 // one would be the bug.
 //
+// ### WCP over the bridge
+//
+// [HostBridgeWcpCommand] (`crux.wcp_command`) carries one WCP command and is
+// answered with [HostBridgeWcpResult] (`crux.wcp_result`). It is not a second
+// implementation either: [_relayWcp] hands the command to
+// `RemoteControlNotifier`'s own dispatcher
+// ([WcpEditorHostRelay.runForEditorHost]), the same handlers a WCP client
+// reaches over TCP, so an extension can remove a displayed signal, place
+// either cursor with no signal, read a value at any time and put a displayed
+// list back. Only [kHostBridgeWcpRelayedCommands] are relayed: a webview has
+// no files to `load` or `saveSession` to, and no process to `shutdown`. A
+// `time` in the link grammar is converted with the open waveform's timescale
+// into the command's tick parameter, in this build, because only this build
+// knows the timescale. [HostItemNoticeEmitter] is the other direction: it
+// posts `crux.item_added` / `crux.item_removed` when displayed signals come
+// or go, whoever added or removed them.
+//
 // ### Untrusted input
 //
 // Frames arrive on `window.postMessage`. Everything below assumes the sender is
@@ -107,8 +124,11 @@ import 'package:wavecrux/services/host_bridge/editor_host_stems_provider.dart';
 import 'package:wavecrux/services/host_bridge/host_annotation_value_service.dart';
 import 'package:wavecrux/services/host_bridge/host_bridge_messages.dart';
 import 'package:wavecrux/services/host_bridge/host_bridge_transport.dart';
+import 'package:wavecrux/services/host_bridge/host_item_notice_emitter.dart';
 import 'package:wavecrux/services/remote/cxp/cxp_inbound_handlers.dart';
 import 'package:wavecrux/services/remote/cxp/cxp_selection_emitter.dart';
+import 'package:wavecrux/services/remote/remote_control_notifier.dart';
+import 'package:wavecrux/services/remote/wcp_server.dart' show WcpException;
 import 'package:wavecrux/services/remote_backend/client/host_backend_connection.dart';
 import 'package:wavecrux/services/tabs/active_tab_container.dart';
 import 'package:wavecrux/services/tabs/tab_container_manager.dart';
@@ -162,6 +182,10 @@ class EditorHostBridge {
   late final HostAnnotationValueService _annotationValues =
       HostAnnotationValueService(ref: _ref, post: postCxp);
   CxpSelectionEmitter? _emitter;
+
+  /// Posts `crux.item_added` / `crux.item_removed` as rows come and go; see
+  /// [HostItemNoticeEmitter].
+  HostItemNoticeEmitter? _itemNotices;
   int _nextMessageId = 0;
   bool _disposed = false;
 
@@ -184,6 +208,7 @@ class EditorHostBridge {
     if (hostKind == EditorHostKind.none) return;
     _inboundSub = _channel.inbound.listen(handleFrame);
     _emitter = _selectionEmitterFactory(_ref, postCxp)..start();
+    _itemNotices = HostItemNoticeEmitter(ref: _ref, post: postCxp)..start();
   }
 
   /// Releases the inbound subscription and the selection emitter. Safe to call
@@ -197,6 +222,8 @@ class EditorHostBridge {
     _assembler.clear();
     _emitter?.dispose();
     _emitter = null;
+    _itemNotices?.dispose();
+    _itemNotices = null;
     // Constructing it here if no query ever arrived is a no-op allocation; the
     // service installs nothing until its first `accept`.
     _annotationValues.dispose();
@@ -562,6 +589,16 @@ class EditorHostBridge {
       return;
     }
 
+    if (message is HostBridgeWcpCommand) {
+      // The WCP dispatcher's own handlers, reached from the host: the
+      // operations the frames above do not cover (removing a row, the
+      // secondary cursor, a cursor with no signal, a value at any time, the
+      // displayed list). Answered with the command's result or its WCP error,
+      // never an ack with a reason, because a caller reads the result.
+      postCxp(await _relayWcp(message, inReplyTo));
+      return;
+    }
+
     if (message is HostBridgeOpenWaveformBackend) {
       // The same acknowledgement as the byte path: `honored` says whether
       // the file is open, `reason` why not (the backend's own message, such
@@ -589,6 +626,56 @@ class EditorHostBridge {
         inReplyTo: inReplyTo,
       ),
     );
+  }
+
+  /// Runs [message]'s WCP command through `RemoteControlNotifier`'s own
+  /// dispatcher ([WcpEditorHostRelay.runForEditorHost]) and shapes the answer.
+  ///
+  /// A command outside [kHostBridgeWcpRelayedCommands] is refused with WCP's
+  /// unknown-command code (2), and a `time` that is not in the link grammar
+  /// with the bad-argument code (3), before anything runs.
+  Future<HostBridgeWcpResult> _relayWcp(
+    HostBridgeWcpCommand message,
+    String inReplyTo,
+  ) async {
+    final command = message.command;
+    HostBridgeWcpResult refused(int code, String text) =>
+        HostBridgeWcpResult.error(
+          inReplyTo: inReplyTo,
+          command: command,
+          code: code,
+          message: text,
+        );
+    if (!kHostBridgeWcpRelayedCommands.contains(command)) {
+      return refused(
+        2,
+        'WaveCrux does not relay "$command" over the editor-host bridge',
+      );
+    }
+    final timeText = message.time;
+    final time = timeText == null ? null : CxpTime.tryParse(timeText);
+    if (timeText != null && time == null) {
+      return refused(3, '"time" is not a time: $timeText');
+    }
+    try {
+      final outcome = await _ref
+          .read(remoteControlProvider.notifier)
+          .runForEditorHost(
+            command,
+            Map<String, dynamic>.of(message.data),
+            time: time,
+            tickParameter: kHostBridgeWcpTickParameters[command],
+          );
+      return HostBridgeWcpResult.ok(
+        inReplyTo: inReplyTo,
+        command: command,
+        result: outcome.result ?? const <String, Object?>{},
+        tick: outcome.tick,
+        timeReason: outcome.reason,
+      );
+    } on WcpException catch (error) {
+      return refused(error.code ?? 4, error.message);
+    }
   }
 
   /// Opens the waveform the host handed over, through the same
