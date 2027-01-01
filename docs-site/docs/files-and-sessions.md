@@ -34,6 +34,10 @@ Drops are ignored while a dialog is open.
 
 In the browser, drop a file onto the empty canvas's drop zone instead; dropping elsewhere in the page does nothing.
 
+### Opening a file on another machine <span class="tier tier-pro">Pro</span> { #remote }
+
+From WaveCrux 2.1 the desktop app can open a waveform that stays on a Linux host you reach with `ssh`: **File → Open Remote Waveform…**. The file is read where it is and only what you look at crosses the network. See [Remote waveforms](remote-waveforms.md).
+
 ### Opening a file while WaveCrux is running { #running }
 
 From WaveCrux 2.1, on Windows and Linux, a file you open while WaveCrux is already running goes to the running window: double-click a `.vcd`, `.fst`, `.ghw` or `.wavecrux` file in Explorer or your file manager, choose **Open with WaveCrux**, or run `wavecrux_pro.exe dump.vcd` (`wavecrux dump.vcd` for the free build) from a terminal. The running window opens each file in a new tab, exactly as **File → Open File…** would, and comes to the front; a file that is already open in a tab brings that tab to the front instead. Starting WaveCrux again with no file brings the running window to the front.

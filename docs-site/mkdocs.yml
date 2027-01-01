@@ -60,6 +60,7 @@ nav:
       - Tiers & licensing: licensing.md
   - Working with waveforms:
       - Files & sessions: files-and-sessions.md
+      - Remote waveforms: remote-waveforms.md
       - Navigating & measuring: navigating-waveforms.md
       - Keyboard & mouse reference: keyboard-mouse.md
       - Working with signals: working-with-signals.md
@@ -81,6 +82,7 @@ nav:
       - For coding agents: agents.md
   - Administration:
       - Org-wide configuration: administration.md
+      - Installing the remote server: remote-server.md
       - Policy file reference: https://edacrux.app/policy-reference
       - Audit log: https://edacrux.app/audit-log
       - Deployment: https://edacrux.app/deployment
