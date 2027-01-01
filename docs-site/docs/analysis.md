@@ -54,7 +54,7 @@ X-trace answers a single question: where did this `X` come from? Starting from a
 
 Switching activity (++cmd+shift+a++ / ++ctrl+shift+a++, or **Tools → Analyze Switching Activity**) counts how often each signal changes value and ranks the busiest nets. It analyzes the signals you have **added to the viewer**, over the **currently visible time range**, so you can zoom to a window of interest and measure activity just there. When it finishes, the **Switching Activity** report docks at the bottom automatically and a color heatmap is painted onto the signal-tree rows, so the hot nets are obvious at a glance.
 
-The report is a sortable table: click any column header to re-sort:
+The report is a sortable table: click any column header to re-sort, and drag the divider at a header's right edge to resize the column (double-click the divider to restore the default widths):
 
 - **Signal**: the hierarchical path.
 - **Transitions**: value-change count over the analyzed window (the time-0 initial dump is excluded).

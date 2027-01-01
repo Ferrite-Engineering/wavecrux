@@ -96,6 +96,8 @@ The built-in widgets ship with Open Core and carry no tier badge. They cover the
 | RVFI Commit Inspector | Reads a core's riscv-formal (RVFI) ports: the commit stream, architectural register and memory state folded to the cursor, traps, and consistency checks you can click through to the retirement that broke. |
 | Pipeline Diagram | Rows of in-flight instructions against clock cycles, shaded by stage, for any pipeline you describe with per-stage valid / stall / flush signals: a five-stage `IF`/`ID`/`EX`/`MEM`/`WB` preset included. It states when its tracking confidence is low rather than drawing a plausible guess. |
 
+The Commit Inspector's **Commits** log and the SPI/I²C Bus Dashboard's transaction log sort and resize like the other tables: click a column header to sort, click it again to reverse, drag the divider at a header's right edge to resize, and double-click the divider to restore the default widths. The commit log opens in retirement order, and a cross-probe that lands on a retirement returns it to that order.
+
 ## FPGA board widgets { #fpga-board-widgets }
 
 The educational FPGA board widgets are free Open Core content. Each is a stylized rendering of a real development board. You bind your top-level ports using the board's constraint-file pin names, and the board's virtual LEDs, switches, seven-segment digits, and buttons react as the cursor moves, so a simulation of your top module reads like the physical board on your desk.
