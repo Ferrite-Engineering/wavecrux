@@ -784,76 +784,91 @@ class ActiveDecodersNotifier extends _$ActiveDecodersNotifier {
         continue;
       }
 
-      final (query, changesQuery, tooLarge) = await buildCallbacks(
-        active.config.signalBindings,
-      );
-      if (gen != _decodeGeneration) return;
-      if (tooLarge) {
-        results[active.id] = active.copyWith(
-          transactions: const [],
-          inputStatus: DecoderInputStatus.tooLarge,
-          inputStatusInput: null,
-        );
-        health[active.id] = DecoderInputStatus.tooLarge;
-        continue;
-      }
-      final decoder = factory(active.config);
-      final wanted = requested[active.id] ?? const <String>{};
+      // Every bound signal, loaded already or not, is held from before the
+      // load until the decoder has run: a remote source makes room for the
+      // unloaded ones by evicting signals nobody holds, and a binding another
+      // view loaded earlier must not be one of them (the decoder would read
+      // nulls from it and report ok).
+      final bound = [
+        for (final signalRef in active.config.signalBindings.values)
+          if (signalRef.isNotEmpty) signalRef,
+      ];
+      source.holdSignals(bound);
       var output = const DecoderOutput(transactions: []);
       try {
-        if (def.parentDecoderId != null && decoder is StackedDecoder) {
-          final parent = resolved
-              .where((r) => r.name == kParentInputName)
-              .firstOrNull
-              ?.producerId;
-          output = DecoderOutput(
-            transactions: decoder.decodeStacked(
-              [...?transactionsOf[parent]],
-              startTime,
-              endTime,
-              query,
-              changesQuery,
-              timescale: timescale,
-            ),
+        final (query, changesQuery, tooLarge) = await buildCallbacks(
+          active.config.signalBindings,
+        );
+        if (gen != _decodeGeneration) return;
+        if (tooLarge) {
+          results[active.id] = active.copyWith(
+            transactions: const [],
+            inputStatus: DecoderInputStatus.tooLarge,
+            inputStatusInput: null,
           );
-        } else if (def.inputs.isNotEmpty && decoder is StreamConsumerDecoder) {
-          final inputs = <String, List<StreamRecord>>{
-            for (final r in resolved)
-              if (r.kind == ResolvedInputKind.bound)
-                r.name: projectAndSort(
-                  r.output!,
-                  def.inputNamed(r.name)!,
-                  records[r.producerId]?[r.output!.name] ??
-                      const <StreamRecord>[],
-                ),
-          };
-          output = decoder.decodeRecords(
-            inputs,
-            outputs: wanted,
-            timescale: timescale,
-          );
-        } else if (wanted.isNotEmpty && decoder is StreamProducerDecoder) {
-          output = decoder.decodeWithOutputs(
-            startTime,
-            endTime,
-            query,
-            changesQuery,
-            outputs: wanted,
-            timescale: timescale,
-          );
-        } else {
-          output = DecoderOutput(
-            transactions: decoder.decode(
-              startTime,
-              endTime,
-              query,
-              changesQuery,
-              timescale: timescale,
-            ),
-          );
+          health[active.id] = DecoderInputStatus.tooLarge;
+          continue;
         }
-      } on Exception catch (_) {
-        output = const DecoderOutput(transactions: [], complete: false);
+        final decoder = factory(active.config);
+        final wanted = requested[active.id] ?? const <String>{};
+        try {
+          if (def.parentDecoderId != null && decoder is StackedDecoder) {
+            final parent = resolved
+                .where((r) => r.name == kParentInputName)
+                .firstOrNull
+                ?.producerId;
+            output = DecoderOutput(
+              transactions: decoder.decodeStacked(
+                [...?transactionsOf[parent]],
+                startTime,
+                endTime,
+                query,
+                changesQuery,
+                timescale: timescale,
+              ),
+            );
+          } else if (def.inputs.isNotEmpty &&
+              decoder is StreamConsumerDecoder) {
+            final inputs = <String, List<StreamRecord>>{
+              for (final r in resolved)
+                if (r.kind == ResolvedInputKind.bound)
+                  r.name: projectAndSort(
+                    r.output!,
+                    def.inputNamed(r.name)!,
+                    records[r.producerId]?[r.output!.name] ??
+                        const <StreamRecord>[],
+                  ),
+            };
+            output = decoder.decodeRecords(
+              inputs,
+              outputs: wanted,
+              timescale: timescale,
+            );
+          } else if (wanted.isNotEmpty && decoder is StreamProducerDecoder) {
+            output = decoder.decodeWithOutputs(
+              startTime,
+              endTime,
+              query,
+              changesQuery,
+              outputs: wanted,
+              timescale: timescale,
+            );
+          } else {
+            output = DecoderOutput(
+              transactions: decoder.decode(
+                startTime,
+                endTime,
+                query,
+                changesQuery,
+                timescale: timescale,
+              ),
+            );
+          }
+        } on Exception catch (_) {
+          output = const DecoderOutput(transactions: [], complete: false);
+        }
+      } finally {
+        source.releaseSignals(bound);
       }
       // Sort once at the provider boundary by ascending startTime. Decoders
       // that emit at completion time (AXI4-full and friends) produce unsorted,

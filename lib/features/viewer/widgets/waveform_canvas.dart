@@ -278,6 +278,10 @@ class _WaveformCanvasState extends ConsumerState<WaveformCanvas> {
   int? _cacheEnd;
   double? _cacheTicksPerPixel;
 
+  /// Whether a lane of the cached band failed to arrive from a
+  /// [DisplayWindowSource]: the band then covers no pan.
+  bool _cacheFailed = false;
+
   // ── display from tiles ──────────────────────────────────────────────────────
   //
   // A [DisplayWindowSource] (the remote backend) draws lanes from tiles it
@@ -503,11 +507,17 @@ class _WaveformCanvasState extends ConsumerState<WaveformCanvas> {
     _cacheStart = null;
     _cacheEnd = null;
     _cacheTicksPerPixel = null;
+    _cacheFailed = false;
   }
 
   /// Whether the change caches already hold what [mapper] shows: built at
-  /// its zoom, over a range containing its visible one.
-  bool _cachesCover(TimeMapper mapper) {
+  /// its zoom, over a range containing its visible one, with no lane that
+  /// failed to arrive.
+  bool _cachesCover(TimeMapper mapper) => !_cacheFailed && _bandCovers(mapper);
+
+  /// Whether the caches were built at [mapper]'s zoom over a range
+  /// containing its visible one, whatever arrived.
+  bool _bandCovers(TimeMapper mapper) {
     final start = _cacheStart;
     final end = _cacheEnd;
     return start != null &&
@@ -740,8 +750,10 @@ class _WaveformCanvasState extends ConsumerState<WaveformCanvas> {
     if (display == null) _evictBeyondBudget(source, visibleRefs.toSet());
 
     // The view may have moved while the loads ran. A pan that looked covered
-    // against the previous caches may be outside the band just built.
-    if (!_cachesCover(ref.read(timeMapperProvider))) _throttledRefresh();
+    // against the previous caches may be outside the band just built. (The
+    // band alone: a lane that failed is asked for again on the next view
+    // change or Retry, never in a loop here.)
+    if (!_bandCovers(ref.read(timeMapperProvider))) _throttledRefresh();
 
     // Publish that sample data is now readable. Providers that derive values
     // from the source (annotation drift, and anything like it) cannot see this
@@ -863,6 +875,7 @@ class _WaveformCanvasState extends ConsumerState<WaveformCanvas> {
     final display = source is DisplayWindowSource
         ? source as DisplayWindowSource
         : null;
+    var failed = false;
     for (final r in refs) {
       if (display != null && !magnitudes.containsKey(r)) {
         final changes = display.displayChanges(
@@ -873,7 +886,9 @@ class _WaveformCanvasState extends ConsumerState<WaveformCanvas> {
           columnOrigin: window.origin,
         );
         if (changes == null) {
-          // Its tiles are still on the way: keep what the lane showed.
+          if (display.displayFailed(r, window)) failed = true;
+          // Its tiles are still on the way (or failed): keep what the lane
+          // showed.
           final old = _changesCache[r];
           if (old != null) {
             newChanges[r] = old;
@@ -911,7 +926,35 @@ class _WaveformCanvasState extends ConsumerState<WaveformCanvas> {
       _cacheStart = window.start;
       _cacheEnd = window.end;
       _cacheTicksPerPixel = window.ticksPerPixel;
+      // A band with a lane that failed to arrive covers no pan: the next
+      // pan or zoom refreshes, and so asks for it again.
+      _cacheFailed = failed;
     });
+    if (failed) _reportDisplayFailure(gen);
+  }
+
+  /// The refresh generation whose display failure was last reported, so one
+  /// refresh reports once however many arrivals rebuild it.
+  int? _displayFailureReported;
+
+  /// Says that lanes of the remote waveform could not be drawn, with a
+  /// Retry that refreshes (asking for them again). A failure is never left
+  /// as a blank lane that looks drawn.
+  void _reportDisplayFailure(int gen) {
+    if (!mounted || _displayFailureReported == gen) return;
+    _displayFailureReported = gen;
+    final l10n = L10N.of(context);
+    showCruxErrorSnack(
+      context,
+      l10n.remoteDisplayLoadFailed,
+      key: const Key('remoteDisplayLoadFailed'),
+      action: CruxToastAction(
+        label: l10n.remoteDisplayRetry,
+        onPressed: () {
+          if (mounted) _scheduleRefresh();
+        },
+      ),
+    );
   }
 
   /// Follows [display]'s arrivals (tiles, values) while it is the source.

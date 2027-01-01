@@ -2825,6 +2825,18 @@
   "@xTraceErrorTooLarge": {
     "description": "Shown in the X-Trace panel on a remote waveform when the signal has more changes up to the traced time than an analysis may load"
   },
+  "xTraceSiblingsSkipped": "该作用域中的其他信号在远程波形上变化过多，无法加载，因此此链仅涵盖所追踪的信号。",
+  "@xTraceSiblingsSkipped": {
+    "description": "Note under the traced signal in the X-Trace panel on a remote waveform when its scope siblings could not be loaded: the chain has no co-temporal entries because they were not checked, not because there are none"
+  },
+  "remoteDisplayLoadFailed": "远程波形中的部分信号无法绘制。",
+  "@remoteDisplayLoadFailed": {
+    "description": "Error message when the server failed to send the drawing data for some lanes of a remote waveform; those lanes stay blank until a retry"
+  },
+  "remoteDisplayRetry": "重试",
+  "@remoteDisplayRetry": {
+    "description": "Action on the remoteDisplayLoadFailed message: asks the server for the lanes again"
+  },
   "shortcutActionAnalyzeSwitchingActivity": "分析切换活动",
   "@shortcutActionAnalyzeSwitchingActivity": {
     "description": "Command palette and settings label for the analyze switching activity action"

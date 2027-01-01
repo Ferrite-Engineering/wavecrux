@@ -91,11 +91,18 @@ final class DisplayValue {
 abstract interface class DisplayWindowSource {
   /// Fetches what [displayChanges] needs to draw [signalRefs] over [window];
   /// completes when it has arrived or failed. Fetches for an earlier window
-  /// that this one no longer needs stop.
+  /// that this one no longer needs stop. A part that failed is recorded
+  /// ([displayFailed]) and [displayUpdates] fires; the next call asks for it
+  /// again.
   Future<void> ensureDisplay(List<String> signalRefs, DisplayWindow window);
 
   /// Whether [displayChanges] can draw [signalRef] over [window] now.
   bool isDisplayReady(String signalRef, DisplayWindow window);
+
+  /// Whether part of what [displayChanges] needs for [signalRef] over
+  /// [window] failed to arrive: the lane cannot draw it until a later
+  /// [ensureDisplay] asks again.
+  bool displayFailed(String signalRef, DisplayWindow window);
 
   /// The changes of [signalRef] in `[start, end)` that a lane drawing
   /// [ticksPerColumn] ticks per pixel column from [columnOrigin] shows, or
@@ -110,7 +117,9 @@ abstract interface class DisplayWindowSource {
   });
 
   /// The value of [signalRef] at [time], or [DisplayValue.pending] while the
-  /// source asks for it ([displayUpdates] fires when it arrives).
+  /// source asks for it ([displayUpdates] fires when it arrives, or when the
+  /// question failed: the value is then null, no value to show, until the
+  /// next [ensureDisplay]).
   DisplayValue displayValueAt(String signalRef, int time);
 
   /// Fires when display data arrives.

@@ -1,6 +1,8 @@
 // Copyright 2026 Ferrite Engineering LLC
 // SPDX-License-Identifier: Apache-2.0
 
+import 'dart:async';
+
 import 'package:wavecrux/domain/models/scope.dart';
 import 'package:wavecrux/domain/models/signal_change.dart';
 import 'package:wavecrux/domain/models/signal_filter.dart';
@@ -239,12 +241,47 @@ abstract interface class RemoteQuerySource {
   /// one's value before [start]: its queries answer inside the window and
   /// return their not-loaded answers outside it. Throws
   /// [RemoteSignalTooLargeException] when a signal has more changes there
-  /// than the analysis cap.
+  /// than the analysis cap, and [RemoteAnalysisBudgetException] when the
+  /// window as a whole is over the analysis budget (it lives outside the
+  /// analysis set, so it answers to the same total).
   Future<WaveformDataSource> exactWindow(
     List<String> signalRefs,
     int start,
     int end,
   );
+}
+
+/// Next / previous transition navigation through any [WaveformDataSource].
+extension WaveformDataSourceNavigation on WaveformDataSource {
+  /// The change of [signalRef] strictly after ([forward]) or strictly before
+  /// [time]: null when there is none.
+  ///
+  /// A loaded signal, or any local source, answers at once (a plain value, so
+  /// the caller acts in the same frame). A remote lane that is drawn from
+  /// tiles and not loaded whole ([RemoteQuerySource]) answers asynchronously,
+  /// from the tiles when they know it, else from the server; the answer is
+  /// then dropped (null) when [isStale] says the view it was asked for is
+  /// gone (the tab or its file changed while the question was out).
+  FutureOr<SignalChange?> transitionForNavigation(
+    String signalRef,
+    int time, {
+    required bool forward,
+    required bool Function() isStale,
+  }) {
+    if (isSignalLoaded(signalRef)) {
+      return forward
+          ? nextTransition(signalRef, time)
+          : prevTransition(signalRef, time);
+    }
+    if (this case final RemoteQuerySource remote) {
+      return remote
+          .transitionAsync(signalRef, time, next: forward)
+          .then((change) => isStale() ? null : change);
+    }
+    return forward
+        ? nextTransition(signalRef, time)
+        : prevTransition(signalRef, time);
+  }
 }
 
 /// A remote signal has more changes than an analysis may load whole: the

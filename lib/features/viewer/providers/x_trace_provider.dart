@@ -28,7 +28,8 @@ enum XTraceFailure {
   signalNotFound,
 
   /// On a remote waveform, the signal has more changes up to the requested
-  /// time than an analysis may load: the trace does not run on part of it.
+  /// time than an analysis may load (past the per-signal cap, or alone over
+  /// the analysis budget): the trace does not run on part of it.
   tooLarge,
 }
 
@@ -41,6 +42,7 @@ class XTraceState {
     this.rootNode,
     this.involvedSignalPaths = const {},
     this.error,
+    this.siblingsSkipped = false,
   });
 
   /// Root of the causal chain tree, or `null` when no trace is active.
@@ -54,6 +56,12 @@ class XTraceState {
 
   /// Why the last [XTraceNotifier.traceX] failed, or null when it did not.
   final XTraceFailure? error;
+
+  /// On a remote waveform, whether the chain was built from the traced
+  /// signal alone because its scope siblings were too large to load (the
+  /// load is all or none): the chain then has no children, and the panel
+  /// says so rather than presenting it as complete.
+  final bool siblingsSkipped;
 
   /// Whether an X-trace result is currently displayed.
   bool get isActive => rootNode != null;
@@ -70,12 +78,14 @@ class XTraceState {
     XCausalNode? rootNode,
     Set<String>? involvedSignalPaths,
     XTraceFailure? error,
+    bool? siblingsSkipped,
     bool clearRoot = false,
     bool clearError = false,
   }) => XTraceState(
     rootNode: clearRoot ? null : (rootNode ?? this.rootNode),
     involvedSignalPaths: involvedSignalPaths ?? this.involvedSignalPaths,
     error: clearError ? null : (error ?? this.error),
+    siblingsSkipped: siblingsSkipped ?? this.siblingsSkipped,
   );
 
   @override
@@ -84,15 +94,17 @@ class XTraceState {
       other is XTraceState &&
           rootNode == other.rootNode &&
           involvedSignalPaths == other.involvedSignalPaths &&
-          error == other.error;
+          error == other.error &&
+          siblingsSkipped == other.siblingsSkipped;
 
   @override
-  int get hashCode => Object.hash(rootNode, involvedSignalPaths, error);
+  int get hashCode =>
+      Object.hash(rootNode, involvedSignalPaths, error, siblingsSkipped);
 
   @override
   String toString() =>
       'XTraceState(active: $isActive, involved: ${involvedSignalPaths.length}, '
-      'error: $error)';
+      'error: $error, siblingsSkipped: $siblingsSkipped)';
 }
 
 // ── XTraceNotifier ────────────────────────────────────────────────────────────
@@ -132,11 +144,12 @@ class XTraceNotifier extends _$XTraceNotifier {
     // window up to [time] of the signal and its scope siblings instead of
     // loading them whole: the trace reads only that history.
     var query = source;
+    var siblingsSkipped = false;
     if (source.isSignalLoaded(signalRef)) {
       // Loaded already: trace the loaded data.
     } else if (source case final RemoteQuerySource remote) {
       try {
-        query = await _remoteWindow(
+        (query, siblingsSkipped) = await _remoteWindow(
           remote,
           variable,
           variablesMap,
@@ -144,9 +157,11 @@ class XTraceNotifier extends _$XTraceNotifier {
           time,
         );
       } on RemoteSignalTooLargeException {
-        if (ref.mounted) {
-          state = const XTraceState(error: XTraceFailure.tooLarge);
-        }
+        _refuseTooLarge();
+        return;
+      } on RemoteAnalysisBudgetException {
+        // The traced signal alone over the analysis budget.
+        _refuseTooLarge();
         return;
       }
     } else {
@@ -179,6 +194,7 @@ class XTraceNotifier extends _$XTraceNotifier {
     state = XTraceState(
       rootNode: chain,
       involvedSignalPaths: involved,
+      siblingsSkipped: siblingsSkipped,
     );
 
     // Move primary cursor to X-origin time.
@@ -186,12 +202,18 @@ class XTraceNotifier extends _$XTraceNotifier {
     ref.read(navigationProvider.notifier).jumpToTime(chain.xStartTime);
   }
 
+  void _refuseTooLarge() {
+    if (ref.mounted) state = const XTraceState(error: XTraceFailure.tooLarge);
+  }
+
   /// An exact window `[start, time]` of [variable] and its scope siblings
-  /// (the signals [XTraceService.buildCausalChain] reads). When a sibling is
-  /// too large, the window holds [variable] alone and the chain has no
-  /// children; when [variable] itself is, this throws
-  /// [RemoteSignalTooLargeException].
-  static Future<WaveformDataSource> _remoteWindow(
+  /// (the signals [XTraceService.buildCausalChain] reads), and whether the
+  /// siblings were skipped. When a sibling is too large, or the set is over
+  /// the analysis budget, the window holds [variable] alone (the chain has
+  /// no children, and the state says so); when [variable] alone is, this
+  /// throws [RemoteSignalTooLargeException] or
+  /// [RemoteAnalysisBudgetException].
+  static Future<(WaveformDataSource, bool)> _remoteWindow(
     RemoteQuerySource remote,
     Variable variable,
     Map<String, Variable> variables,
@@ -203,11 +225,16 @@ class XTraceNotifier extends _$XTraceNotifier {
       for (final v in variables.values)
         if (v.scopePath == variable.scopePath) v.signalRef,
     }.toList();
+    Future<(WaveformDataSource, bool)> alone() async =>
+        (await remote.exactWindow([variable.signalRef], start, time), true);
     try {
-      return await remote.exactWindow(refs, start, time);
+      return (await remote.exactWindow(refs, start, time), false);
     } on RemoteSignalTooLargeException catch (e) {
       if (e.signalRef == variable.signalRef || refs.length == 1) rethrow;
-      return await remote.exactWindow([variable.signalRef], start, time);
+      return await alone();
+    } on RemoteAnalysisBudgetException {
+      if (refs.length == 1) rethrow;
+      return await alone();
     }
   }
 

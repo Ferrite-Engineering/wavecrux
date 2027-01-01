@@ -673,6 +673,39 @@ void main() {
       expect(c.read(provider)?.rawValue, '1');
     });
 
+    test('a display value whose question failed shows no value, never an '
+        'ellipsis that waits forever', () async {
+      final source = _MockDisplaySource();
+      final updates = StreamController<void>.broadcast();
+      addTearDown(updates.close);
+      var failed = false;
+      when(() => source.startTime).thenReturn(0);
+      when(() => source.endTime).thenReturn(1000);
+      when(() => source.rootScopes).thenReturn([
+        _scope([_v1('a', 'ref_a')]),
+      ]);
+      when(() => source.isSignalLoaded('ref_a')).thenReturn(false);
+      when(() => source.displayUpdates).thenAnswer((_) => updates.stream);
+      // The remote source's answer after a failed values_at: no value.
+      when(() => source.displayValueAt('ref_a', 0)).thenAnswer(
+        (_) => failed ? const DisplayValue(null) : const DisplayValue.pending(),
+      );
+
+      final c = _container(source: source);
+      final provider = signalValueAtCursorProvider(
+        'ref_a',
+        DisplayFormat.binary,
+        null,
+      );
+      c.listen(provider, (_, _) {});
+      expect(c.read(provider), kPendingSignalValue);
+
+      failed = true;
+      updates.add(null);
+      await pumpEventQueue();
+      expect(c.read(provider), isNull);
+    });
+
     test('returns formatted SignalValue at cursor time when loaded', () {
       final source = _MockSource();
       when(() => source.startTime).thenReturn(0);

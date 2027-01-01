@@ -84,6 +84,12 @@ class RemoteWaveformDataSource
   final Map<int, Set<String>> _valueQueue = {};
   final Set<(String, int)> _valuesInFlight = {};
 
+  /// Tiles whose `range` failed, until a later [ensureDisplay] asks again.
+  final Set<TileKey> _failedTiles = {};
+
+  /// Values whose `values_at` failed, until the next [ensureDisplay].
+  final Set<(String, int)> _failedValues = {};
+
   int? _file;
   List<Scope> _roots = const [];
   List<Variable> _vars = const [];
@@ -145,6 +151,8 @@ class RemoteWaveformDataSource
     _values.clear();
     _valueQueue.clear();
     _valuesInFlight.clear();
+    _failedTiles.clear();
+    _failedValues.clear();
     _roots = const [];
     _vars = const [];
     if (file != null && !client.isClosed) {
@@ -352,7 +360,25 @@ class RemoteWaveformDataSource
       'max_changes': signalCap,
     });
     final bodies = unpackBodies(reply.body);
+    // The window lives outside the analysis set, so it answers to the same
+    // budget in total: the encoded bodies first (cheap, and in practice
+    // smaller than what they decode to: packed times are 8 bytes a change),
+    // then each body as it is decoded, so no more than one signal past the
+    // budget is ever decoded.
+    final budget = analysis.budgetBytes;
+    RemoteAnalysisBudgetException overBudget(int bytes) =>
+        RemoteAnalysisBudgetException(
+          signalRefs: List.of(signalRefs),
+          bytes: bytes,
+          budgetBytes: budget,
+        );
+    var encoded = 0;
+    for (final b in bodies) {
+      encoded += b.length;
+    }
+    if (encoded > budget) throw overBudget(encoded);
     final data = <String, ChangesBody>{};
+    var decoded = 0;
     for (var i = 0; i < signalRefs.length; i++) {
       final b = decodeChanges(bodies[i]);
       if (b.overCap) {
@@ -362,6 +388,8 @@ class RemoteWaveformDataSource
           cap: signalCap,
         );
       }
+      decoded += b.changes.memoryBytes;
+      if (decoded > budget) throw overBudget(decoded);
       data[signalRefs[i]] = b;
     }
     return WindowDataSource(
@@ -435,6 +463,9 @@ class RemoteWaveformDataSource
     if (_file == null) return;
     final (level, first, last) = _span(window);
     _displayLevel = level;
+    // A view change asks again for the values that failed; the tiles that
+    // failed are asked again below, as missing.
+    _failedValues.clear();
     final refs = signalRefs.toSet();
     final needed = <TileKey>{
       for (final r in refs)
@@ -475,6 +506,7 @@ class RemoteWaveformDataSource
       for (final r in refs)
         for (final i in indexes) TileKey(r, level, i),
     }, this);
+    _failedTiles.removeAll(fetch.keys);
     for (final k in fetch.keys) {
       _inflight[k] = fetch;
     }
@@ -488,9 +520,17 @@ class RemoteWaveformDataSource
         tileCache.put(key, tile);
         _scheduleUpdate();
       },
-      // A failed `range` leaves its lanes blank; the next view change asks
-      // again.
-      onError: (Object _) => fetch.finish(),
+      // A failed `range` is said, never left as a blank lane that looks
+      // loaded: the tiles that did not arrive are recorded (displayFailed),
+      // the viewer hears of it through displayUpdates, and the next
+      // ensureDisplay asks for them again.
+      onError: (Object _) {
+        for (final k in fetch.keys) {
+          if (!tileCache.contains(k)) _failedTiles.add(k);
+        }
+        fetch.finish();
+        _scheduleUpdate();
+      },
       onDone: fetch.finish,
       cancelOnError: true,
     );
@@ -517,6 +557,16 @@ class RemoteWaveformDataSource
       if (!tileCache.contains(TileKey(signalRef, level, i))) return false;
     }
     return true;
+  }
+
+  @override
+  bool displayFailed(String signalRef, DisplayWindow window) {
+    if (_failedTiles.isEmpty || analysis.contains(signalRef)) return false;
+    final (level, first, last) = _span(window);
+    for (var i = first; i <= last; i++) {
+      if (_failedTiles.contains(TileKey(signalRef, level, i))) return true;
+    }
+    return false;
   }
 
   @override
@@ -567,6 +617,9 @@ class RemoteWaveformDataSource
       _values[key] = v;
       return DisplayValue(v);
     }
+    // Asked and failed: no value to show (never an ellipsis that waits
+    // forever) until the next view change asks again.
+    if (_failedValues.contains(key)) return const DisplayValue(null);
     _queueValue(signalRef, time);
     return const DisplayValue.pending();
   }
@@ -626,9 +679,14 @@ class RemoteWaveformDataSource
               _scheduleUpdate();
             },
             onError: (Object _) {
+              if (_file != file) return;
               for (final r in refs) {
                 _valuesInFlight.remove((r, time));
+                _failedValues.add((r, time));
               }
+              // The value column stops waiting: it redraws without the
+              // ellipsis.
+              _scheduleUpdate();
             },
           )
           .ignore();
