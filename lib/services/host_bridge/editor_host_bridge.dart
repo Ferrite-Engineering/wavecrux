@@ -25,7 +25,8 @@
 // ([WcpEditorHostRelay.runForEditorHost]), the same handlers a WCP client
 // reaches over TCP, so an extension can remove a displayed signal, place
 // either cursor with no signal, read a value at any time and put a displayed
-// list back. Only [kHostBridgeWcpRelayedCommands] are relayed: a webview has
+// list back; two further relayed names, which TCP does not have, say what a
+// dotted name is and reveal a scope in the signal tree. Only [kHostBridgeWcpRelayedCommands] are relayed: a webview has
 // no files to `load` or `saveSession` to, and no process to `shutdown`. A
 // `time` in the link grammar is converted with the open waveform's timescale
 // into the command's tick parameter, in this build, because only this build

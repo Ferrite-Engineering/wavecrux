@@ -316,6 +316,51 @@ class RevealSignalRequestNotifier extends _$RevealSignalRequestNotifier {
   void clear() => state = null;
 }
 
+// ── Revealed scope ─────────────────────────────────────────────────────────────
+
+/// A scope the signal tree was asked to bring into view and show as selected.
+///
+/// [token] increments on every request, so asking for the same scope again
+/// scrolls back to it.
+@immutable
+class RevealScopeRequest {
+  const RevealScopeRequest({required this.path, required this.token});
+
+  /// The [Scope.path] of the scope.
+  final String path;
+
+  /// Monotonic request id.
+  final int token;
+
+  @override
+  bool operator ==(Object other) =>
+      other is RevealScopeRequest && other.path == path && other.token == token;
+
+  @override
+  int get hashCode => Object.hash(path, token);
+}
+
+/// Per-tab holder of the selected scope: set by a request to reveal one (the
+/// editor host's terminal links), cleared when the user clicks a row or
+/// selects a signal. A scope is selected in the tree only; it adds nothing to
+/// the viewer.
+///
+/// Overridden per tab in `wavecruxTabOverrides`.
+@riverpod
+class RevealedScopeNotifier extends _$RevealedScopeNotifier {
+  int _token = 0;
+
+  @override
+  RevealScopeRequest? build() => null;
+
+  /// Selects the scope at [path] and asks the tree to bring it into view.
+  void request(String path) =>
+      state = RevealScopeRequest(path: path, token: ++_token);
+
+  /// Drops the scope selection.
+  void clear() => state = null;
+}
+
 // ── Signal search query ────────────────────────────────────────────────────────
 
 /// The current text entered in the signal tree search box.

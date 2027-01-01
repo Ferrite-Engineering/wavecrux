@@ -39,9 +39,11 @@ import 'package:wavecrux/domain/models/variable.dart';
 import 'package:wavecrux/features/cursors/providers/cursor_providers.dart';
 import 'package:wavecrux/features/decoders/providers/active_decoders_provider.dart';
 import 'package:wavecrux/features/settings/providers/settings_providers.dart';
+import 'package:wavecrux/features/signal_tree/providers/signal_tree_providers.dart';
 import 'package:wavecrux/features/tabs/providers/tab_providers.dart';
 import 'package:wavecrux/features/viewer/providers/export_providers.dart';
 import 'package:wavecrux/features/viewer/providers/navigation_provider.dart';
+import 'package:wavecrux/features/viewer/providers/panel_layout_provider.dart';
 import 'package:wavecrux/features/viewer/providers/session_providers.dart';
 import 'package:wavecrux/features/viewer/providers/signal_group_providers.dart';
 import 'package:wavecrux/features/viewer/providers/time_providers.dart';
@@ -52,6 +54,11 @@ import 'package:wavecrux/plugins/decoder_registry.dart';
 import 'package:wavecrux/services/decoders/decoder_auto_bind_service.dart';
 import 'package:wavecrux/services/decoders/decoder_chain.dart';
 import 'package:wavecrux/services/export/image_export_service.dart';
+import 'package:wavecrux/services/host_bridge/host_bridge_messages.dart'
+    show
+        kHostBridgeLookupNamesCommand,
+        kHostBridgeMaxLookupNames,
+        kHostBridgeRevealScopeCommand;
 import 'package:wavecrux/services/policy/org_decoder_settings.dart';
 import 'package:wavecrux/services/remote/cxp/cxp_time_landing.dart';
 import 'package:wavecrux/services/remote/wcp_server.dart';

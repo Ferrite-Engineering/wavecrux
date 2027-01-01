@@ -1,0 +1,262 @@
+{
+  "description": "cocotb log lines and what each reader of them must find. Read by the app's log parser (test/services/cocotb/cocotb_log_corpus_test.dart) and by the VS Code extension's terminal links. Expected values are worked out by hand from the line, never taken from a parser. 'entry' is the log record the line starts, or null; its 'ticks' are at 1 ns per tick. 'times' are the times a terminal offers on the line, in the link grammar; 'names' the names of 'hierarchy' it offers, in order.",
+  "hierarchy": {
+    "scopes": [
+      "tb",
+      "tb.dut"
+    ],
+    "variables": [
+      "tb.dut.clk",
+      "tb.dut.count",
+      "tb.dut.state"
+    ]
+  },
+  "cases": [
+    {
+      "name": "a default formatter line",
+      "line": "    100.00ns INFO     cocotb.test_basic                  Applied reset",
+      "entry": {
+        "time": "100.00ns",
+        "ticks": 100,
+        "severity": "info",
+        "logger": "cocotb.test_basic"
+      },
+      "times": [
+        "100.00ns"
+      ],
+      "names": []
+    },
+    {
+      "name": "time zero",
+      "line": "      0.00ns INFO     cocotb.regression                  running test_basic (1/3)",
+      "entry": {
+        "time": "0.00ns",
+        "ticks": 0,
+        "severity": "info",
+        "logger": "cocotb.regression"
+      },
+      "times": [
+        "0.00ns"
+      ],
+      "names": []
+    },
+    {
+      "name": "a signal name in the message",
+      "line": "    200.00ns DEBUG    cocotb.tb                          tb.dut.count = 0x2A",
+      "entry": {
+        "time": "200.00ns",
+        "ticks": 200,
+        "severity": "debug",
+        "logger": "cocotb.tb"
+      },
+      "times": [
+        "200.00ns"
+      ],
+      "names": [
+        "tb.dut.count"
+      ]
+    },
+    {
+      "name": "a second time and two names",
+      "line": "    500.00ns WARNING  cocotb.tb                          tb.dut.state changed 15 ns after tb.dut.clk rose",
+      "entry": {
+        "time": "500.00ns",
+        "ticks": 500,
+        "severity": "warning",
+        "logger": "cocotb.tb"
+      },
+      "times": [
+        "500.00ns",
+        "15ns"
+      ],
+      "names": [
+        "tb.dut.state",
+        "tb.dut.clk"
+      ]
+    },
+    {
+      "name": "a scope name",
+      "line": "   1500.00ns INFO     cocotb.tb                          Resetting scope tb.dut",
+      "entry": {
+        "time": "1500.00ns",
+        "ticks": 1500,
+        "severity": "info",
+        "logger": "cocotb.tb"
+      },
+      "times": [
+        "1500.00ns"
+      ],
+      "names": [
+        "tb.dut"
+      ]
+    },
+    {
+      "name": "names that are not in the dump",
+      "line": "     10.00ns INFO     cocotb.tb                          tb.dut.nope and file.sv:12 are not signals",
+      "entry": {
+        "time": "10.00ns",
+        "ticks": 10,
+        "severity": "info",
+        "logger": "cocotb.tb"
+      },
+      "times": [
+        "10.00ns"
+      ],
+      "names": []
+    },
+    {
+      "name": "microseconds",
+      "line": "      1500us INFO     cocotb.test_units                  Microsecond timestamp",
+      "entry": {
+        "time": "1500us",
+        "ticks": 1500000,
+        "severity": "info",
+        "logger": "cocotb.test_units"
+      },
+      "times": [
+        "1500us"
+      ],
+      "names": []
+    },
+    {
+      "name": "micro sign",
+      "line": "      4.50µs CRITICAL cocotb.test_units                  Micro sign",
+      "entry": {
+        "time": "4.50µs",
+        "ticks": 4500,
+        "severity": "critical",
+        "logger": "cocotb.test_units"
+      },
+      "times": [
+        "4.50µs"
+      ],
+      "names": []
+    },
+    {
+      "name": "Greek mu",
+      "line": "      4.50μs INFO     cocotb.test_units                  Greek mu",
+      "entry": {
+        "time": "4.50μs",
+        "ticks": 4500,
+        "severity": "info",
+        "logger": "cocotb.test_units"
+      },
+      "times": [
+        "4.50μs"
+      ],
+      "names": []
+    },
+    {
+      "name": "milliseconds at the head of a log line",
+      "line": "         2ms INFO     cocotb.test_units                  Millisecond timestamp",
+      "entry": {
+        "time": "2ms",
+        "ticks": 2000000,
+        "severity": "info",
+        "logger": "cocotb.test_units"
+      },
+      "times": [
+        "2ms"
+      ],
+      "names": []
+    },
+    {
+      "name": "seconds at the head of a log line",
+      "line": "        1.5s ERROR    cocotb.test_units                  Second timestamp",
+      "entry": {
+        "time": "1.5s",
+        "ticks": 1500000000,
+        "severity": "error",
+        "logger": "cocotb.test_units"
+      },
+      "times": [
+        "1.5s"
+      ],
+      "names": []
+    },
+    {
+      "name": "picoseconds",
+      "line": "      2000ps INFO     cocotb.test_units                  Picosecond timestamp",
+      "entry": {
+        "time": "2000ps",
+        "ticks": 2,
+        "severity": "info",
+        "logger": "cocotb.test_units"
+      },
+      "times": [
+        "2000ps"
+      ],
+      "names": []
+    },
+    {
+      "name": "whole ticks with no unit",
+      "line": "         500 INFO     cocotb.test_units                  Integer-only tick timestamp",
+      "entry": {
+        "time": "500",
+        "ticks": 500,
+        "severity": "info",
+        "logger": "cocotb.test_units"
+      },
+      "times": [
+        "500"
+      ],
+      "names": []
+    },
+    {
+      "name": "no simulation time yet",
+      "line": "      -.--ns INFO     cocotb.gpi                         Running on Icarus Verilog version 12.0",
+      "entry": {
+        "time": null,
+        "ticks": null,
+        "severity": "info",
+        "logger": "cocotb.gpi"
+      },
+      "times": [],
+      "names": []
+    },
+    {
+      "name": "no timestamp column",
+      "line": "INFO     cocotb.test_no_timestamp           Banner line without a timestamp",
+      "entry": {
+        "time": null,
+        "ticks": null,
+        "severity": "info",
+        "logger": "cocotb.test_no_timestamp"
+      },
+      "times": [],
+      "names": []
+    },
+    {
+      "name": "a compiler's error count is not a log line",
+      "line": "1 error found in 2 files",
+      "entry": null,
+      "times": [],
+      "names": []
+    },
+    {
+      "name": "a duration in prose",
+      "line": "Elapsed 100 ms of wall time, 3 tests",
+      "entry": null,
+      "times": [],
+      "names": []
+    },
+    {
+      "name": "a traceback frame",
+      "line": "  File \"/path/to/test.py\", line 42, in test_unicode",
+      "entry": null,
+      "times": [],
+      "names": []
+    },
+    {
+      "name": "a traceback message naming a time and a signal",
+      "line": "AssertionError: expected tb.dut.count == 5 at 95ns",
+      "entry": null,
+      "times": [
+        "95ns"
+      ],
+      "names": [
+        "tb.dut.count"
+      ]
+    }
+  ]
+}

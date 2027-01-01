@@ -167,6 +167,7 @@ List<Override> wavecruxTabOverrides(crux.TabId tabId) {
     // scrolls the tab it targeted into view rather than a root-scope singleton
     // shared across every tab.
     revealSignalRequestProvider.overrideWith(RevealSignalRequestNotifier.new),
+    revealedScopeProvider.overrideWith(RevealedScopeNotifier.new),
 
     // Cursor, markers, and navigation.
     cursorStateProvider.overrideWith(CursorStateNotifier.new),

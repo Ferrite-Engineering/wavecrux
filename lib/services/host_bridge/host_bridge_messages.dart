@@ -1246,12 +1246,33 @@ const String kHostBridgeWcpCommandKind = 'crux.wcp_command';
 /// `packages/wavecrux/src/webview/wcp-relay.ts`.
 const String kHostBridgeWcpResultKind = 'crux.wcp_result';
 
+/// Relayed-only command: "is each of these dotted names a variable, a scope,
+/// or neither?", for the editor host's terminal links, which can read a VCD
+/// header itself and no other format's hierarchy.
+///
+/// `data`: `names`, a list of at most [kHostBridgeMaxLookupNames] strings.
+/// `result`: `names`, an object holding `"variable"` or `"scope"` for each
+/// name the active tab's waveform has; a name it does not have, and a name
+/// more than one variable holds, is left out. Not a WCP command over TCP.
+const String kHostBridgeLookupNamesCommand = 'wavecrux.lookupNames';
+
+/// Relayed-only command: reveal a scope in the signal tree and select it,
+/// adding nothing to the waveform.
+///
+/// `data`: `scope_path`. `result`: `scope_path`. Refused with code 6 for a
+/// scope the waveform does not have. Not a WCP command over TCP.
+const String kHostBridgeRevealScopeCommand = 'wavecrux.revealScope';
+
+/// The most names one [kHostBridgeLookupNamesCommand] may ask about.
+const int kHostBridgeMaxLookupNames = 256;
+
 /// The WCP commands a [HostBridgeWcpCommand] may name.
 ///
 /// Each acts on or reads the active tab and needs no file system:
 /// `add_items`, `clear`, `get_item_list`, `remove_items`, `set_cursor`
-/// (including its `cursor: "secondary"`), `wavecrux.getState` and
-/// `wavecrux.getValueAt`.
+/// (including its `cursor: "secondary"`), `wavecrux.getState`,
+/// `wavecrux.getValueAt`, and the two only the editor host has,
+/// [kHostBridgeLookupNamesCommand] and [kHostBridgeRevealScopeCommand].
 const Set<String> kHostBridgeWcpRelayedCommands = <String>{
   'add_items',
   'clear',
@@ -1260,6 +1281,8 @@ const Set<String> kHostBridgeWcpRelayedCommands = <String>{
   'set_cursor',
   'wavecrux.getState',
   'wavecrux.getValueAt',
+  kHostBridgeLookupNamesCommand,
+  kHostBridgeRevealScopeCommand,
 };
 
 /// The parameter a relayed command's converted `time` is written to. A
