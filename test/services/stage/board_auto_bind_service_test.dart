@@ -82,6 +82,20 @@ void main() {
       }
     });
 
+    test('a full-width vector only ending in an LED name binds no LED', () {
+      // threshold[15:0] has the LED family's width, but it only ends in
+      // the alias `ld`: it is not an LED output.
+      final result = _service.computeBindings(
+        slots: const Basys3StageWidget().slots,
+        availableSignals: _signalsByPath([_v('threshold', bitWidth: 16)]),
+      );
+      for (var i = 0; i < 16; i++) {
+        final c = result.candidates['led$i']!;
+        expect(c.binding, isNull, reason: 'led$i');
+        expect(c.confidence, BoardAutoBindConfidence.noMatch, reason: 'led$i');
+      }
+    });
+
     test('a narrower vector fans out over the low members only', () {
       final slots = [for (var i = 0; i < 16; i++) _slot('led$i')];
       final variables = _signalsByPath([
@@ -144,6 +158,76 @@ void main() {
         }
       });
     }
+
+    test('a narrow vector only ending in an LED name binds no LED', () {
+      // `threshold` ends in the alias `ld` and `irq_enabled` in `led`, but
+      // neither is an LED output: each LED stays unbound.
+      final result = _service.computeBindings(
+        slots: const Basys3StageWidget().slots,
+        availableSignals: _signalsByPath([
+          _v('threshold', bitWidth: 8),
+          _v('irq_enabled', bitWidth: 8),
+        ]),
+      );
+      for (var i = 0; i < 16; i++) {
+        final c = result.candidates['led$i']!;
+        expect(c.binding, isNull, reason: 'led$i');
+        expect(c.confidence, BoardAutoBindConfidence.noMatch, reason: 'led$i');
+      }
+    });
+
+    test('the pack led beside a wider suffix-only vector: led0..3 take '
+        'tb_basys3.led', () {
+      final result = _service.computeBindings(
+        slots: const Basys3StageWidget().slots,
+        availableSignals: _signalsByPath([
+          _v('led', bitWidth: 4, scopePath: 'tb_basys3'),
+          _v('threshold', bitWidth: 8, scopePath: 'tb_basys3.dut'),
+        ]),
+      );
+      for (var i = 0; i < 4; i++) {
+        final c = result.candidates['led$i']!;
+        expect(c.confidence, BoardAutoBindConfidence.vectorFanOut);
+        expect(c.binding?.signalRef, 'tb_basys3.led', reason: 'led$i');
+        expect(c.binding?.bitIndex, i, reason: 'led$i');
+      }
+      for (var i = 4; i < 16; i++) {
+        final c = result.candidates['led$i']!;
+        expect(c.binding, isNull, reason: 'led$i');
+      }
+    });
+
+    test('the family name outranks a wider underscore-suffixed vector', () {
+      // debug_led is a fair suffix match, but led is the LED port itself.
+      final result = _service.computeBindings(
+        slots: const Basys3StageWidget().slots,
+        availableSignals: _signalsByPath([
+          _v('debug_led', bitWidth: 8, scopePath: 'tb_basys3.dut'),
+          _v('led', bitWidth: 4, scopePath: 'tb_basys3'),
+        ]),
+      );
+      for (var i = 0; i < 4; i++) {
+        final c = result.candidates['led$i']!;
+        expect(c.binding?.signalRef, 'tb_basys3.led', reason: 'led$i');
+        expect(c.binding?.bitIndex, i, reason: 'led$i');
+      }
+      for (var i = 4; i < 16; i++) {
+        expect(result.candidates['led$i']!.binding, isNull, reason: 'led$i');
+      }
+    });
+
+    test('an underscore-suffixed narrow vector still fans out', () {
+      final result = _service.computeBindings(
+        slots: const Basys3StageWidget().slots,
+        availableSignals: _signalsByPath([_v('gpio_leds', bitWidth: 4)]),
+      );
+      for (var i = 0; i < 4; i++) {
+        final c = result.candidates['led$i']!;
+        expect(c.confidence, BoardAutoBindConfidence.vectorFanOut);
+        expect(c.binding?.signalRef, 'top.gpio_leds', reason: 'led$i');
+        expect(c.binding?.bitIndex, i, reason: 'led$i');
+      }
+    });
 
     test('equally named vectors: the shallower scope wins, whatever the '
         'handles and the order', () {

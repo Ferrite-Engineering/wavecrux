@@ -61,17 +61,19 @@ bool _isOneBit(Variable v) => (v.bitWidth ?? 1) == 1;
 /// The algorithm walks these tiers per family / slot:
 ///
 /// - **Vector fan-out** (strongest) — find a vector signal whose
-///   bitWidth equals the family's size and whose leaf name (or a
-///   known alias) matches the family's prefix. Every member of the
+///   bitWidth equals the family's size and whose leaf name is the
+///   family's prefix or a known alias, alone or after an underscore
+///   (`gpio_leds`), never a name that merely ends in it (`threshold`,
+///   `irq_enabled`). Every member of the
 ///   family is bound to the matching bit of the vector. This is
 ///   what makes "drop one signal, bind 16 LEDs" feel magic.
 /// - **Per-bit** — one 1-bit signal per family member (`led0`, `led[0]`).
 /// - **Narrow fan-out** — for a family of one-bit slots
 ///   ([oneBitChildWidgetIds]) only: a matching vector narrower than the
 ///   family fans out over the low members (`led0`..`led3` take
-///   `led[3:0]` on a 16-LED board) and the rest stay unbound. A single
-///   one-bit signal named exactly like the family (`led`) drives `led0`
-///   alone.
+///   `led[3:0]` on a 16-LED board) and the rest stay unbound. Names match
+///   as in the vector fan-out tier. A single one-bit signal named exactly
+///   like the family (`led`) drives `led0` alone.
 /// - **Exact / alias** — one signal matched directly or via the
 ///   alias table. Used for individual-bit signal layouts and for
 ///   non-family slots like `btnC`.
@@ -291,38 +293,38 @@ class BoardAutoBindService implements StageAutoBindService {
     return BoardAutoBindResult(candidates: candidates);
   }
 
+  /// The family's own names: [prefix] and its known aliases, lowercased.
+  static Set<String> _familyNames(String prefix) {
+    final lowerPrefix = prefix.toLowerCase();
+    return {
+      lowerPrefix,
+      for (final a in _knownAliases[lowerPrefix] ?? const <String>[])
+        a.toLowerCase(),
+    };
+  }
+
   /// Returns a vector signal whose bitWidth [acceptsWidth] and whose leaf
-  /// name matches [prefix] (case-insensitive, plus the known alias table).
-  /// When several are found, prefers the widest, then the one whose leaf
-  /// name is shorter (closer to a pure prefix match), then the one nearest
-  /// the top of the hierarchy (the board's ports over the same names
-  /// inside the design).
+  /// name matches [prefix] (case-insensitive, plus the known alias table):
+  /// the name itself (`leds`) or the name after an underscore
+  /// (`gpio_leds`). A leaf that merely ends in the name is no match: it
+  /// would take internal vectors such as `threshold` (ends in `ld`) or
+  /// `irq_enabled` (ends in `led`). Ranked by [_ranksAbove].
   Variable? _vectorMatchForFamily(
     String prefix,
     bool Function(int width) acceptsWidth,
     List<Variable> variables,
   ) {
-    final lowerPrefix = prefix.toLowerCase();
-    final aliases = _knownAliases[lowerPrefix] ?? const <String>[];
-    final candidates = <String>{
-      lowerPrefix,
-      ...aliases.map((a) => a.toLowerCase()),
-    };
+    final names = _familyNames(prefix);
 
     Variable? best;
     for (final v in variables) {
       final width = v.bitWidth;
       if (width == null || !acceptsWidth(width)) continue;
       final leaf = v.name.toLowerCase();
-      // Accept: leaf == prefix (e.g. 'leds'), or leaf endsWith prefix
-      // (e.g. 'gpio_leds'), or alias variants.
-      if (!candidates.any(
-        (cand) =>
-            leaf == cand || leaf.endsWith('_$cand') || leaf.endsWith(cand),
-      )) {
+      if (!names.any((cand) => leaf == cand || leaf.endsWith('_$cand'))) {
         continue;
       }
-      if (best == null || _ranksAbove(v, best)) best = v;
+      if (best == null || _ranksAbove(v, best, names)) best = v;
     }
     return best;
   }
@@ -332,26 +334,26 @@ class BoardAutoBindService implements StageAutoBindService {
   /// [_vectorMatchForFamily] ranks vectors. A suffix match such as
   /// `status_led` is not enough for a one-bit signal.
   Variable? _oneBitMatchForFamily(String prefix, List<Variable> variables) {
-    final lowerPrefix = prefix.toLowerCase();
-    final names = <String>{
-      lowerPrefix,
-      for (final a in _knownAliases[lowerPrefix] ?? const <String>[])
-        a.toLowerCase(),
-    };
+    final names = _familyNames(prefix);
     Variable? best;
     for (final v in variables) {
       if (!_isOneBit(v) || !names.contains(v.name.toLowerCase())) continue;
-      if (best == null || _ranksAbove(v, best)) best = v;
+      if (best == null || _ranksAbove(v, best, names)) best = v;
     }
     return best;
   }
 
-  /// The order of [_vectorMatchForFamily]: wider, then a shorter leaf
-  /// name, then fewer scope levels above it (`tb_basys3.led` over
-  /// `tb_basys3.dut.led`), then the full path that sorts first, so the
-  /// choice never depends on the order of the signals. Compares names and
-  /// scope paths only: [Variable.signalRef] is an opaque handle.
-  static bool _ranksAbove(Variable v, Variable best) {
+  /// The order of [_vectorMatchForFamily]: a leaf that is one of the
+  /// family's [names] (`led`, `leds`) over one that only ends in it
+  /// (`debug_led`), then wider, then a shorter leaf name, then fewer scope
+  /// levels above it (`tb_basys3.led` over `tb_basys3.dut.led`), then the
+  /// full path that sorts first, so the choice never depends on the order
+  /// of the signals. Compares names and scope paths only:
+  /// [Variable.signalRef] is an opaque handle.
+  static bool _ranksAbove(Variable v, Variable best, Set<String> names) {
+    final exact = names.contains(v.name.toLowerCase());
+    final bestExact = names.contains(best.name.toLowerCase());
+    if (exact != bestExact) return exact;
     final width = v.bitWidth ?? 1;
     final bestWidth = best.bitWidth ?? 1;
     if (width != bestWidth) return width > bestWidth;
