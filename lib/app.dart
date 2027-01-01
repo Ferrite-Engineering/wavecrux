@@ -73,6 +73,7 @@ import 'package:wavecrux/features/settings/open_license_settings.dart';
 import 'package:wavecrux/features/settings/providers/orientation_lock_provider.dart';
 import 'package:wavecrux/features/settings/providers/settings_providers.dart';
 import 'package:wavecrux/features/stage/bundle/custom_widget_bundle_provider.dart';
+import 'package:wavecrux/features/stage/providers/riscv_commit_column_layout_provider.dart';
 import 'package:wavecrux/features/stage/providers/stage_startup_render_gate_provider.dart';
 import 'package:wavecrux/features/stage/widgets/primitives/builtin_stage_widgets.dart';
 import 'package:wavecrux/features/stage/widgets/stage_widget_renderer_registry.dart';
@@ -80,6 +81,7 @@ import 'package:wavecrux/features/tabs/providers/tab_providers.dart';
 import 'package:wavecrux/features/telemetry/wavecrux_telemetry_overrides.dart';
 import 'package:wavecrux/features/update/providers/observed_server_time_provider.dart';
 import 'package:wavecrux/features/update/wavecrux_update_overrides.dart';
+import 'package:wavecrux/features/viewer/providers/activity_column_layout_provider.dart';
 import 'package:wavecrux/features/viewer/providers/session_providers.dart';
 import 'package:wavecrux/features/viewer/providers/unloaded_tab_load.dart';
 import 'package:wavecrux/features/workspace/commands/open_workspace_command.dart';
@@ -590,8 +592,14 @@ Future<bool> bootstrap({
   // watch. Off the web the conditional export resolves to the stub, which
   // answers `none` without touching anything.
   final editorHostKind = HostBridgeChannel.detectHostKind();
+  // The activity report's and the commit log's column widths, so each draws
+  // its first frame at the saved widths.
+  final activityWidths = await activityColumnLayout.load();
+  final riscvCommitWidths = await riscvCommitColumnLayout.load();
   final rootContainer = ProviderContainer(
     overrides: [
+      activityColumnLayout.launchOverride(activityWidths),
+      riscvCommitColumnLayout.launchOverride(riscvCommitWidths),
       if (initialFiles.isNotEmpty)
         initialFilePathProvider.overrideWithValue(initialFiles.first),
       if (initialFiles.length > 1)
