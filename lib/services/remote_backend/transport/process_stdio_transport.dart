@@ -42,7 +42,9 @@ class ProcessStdioTransport implements BackendTransport {
 
   /// Starts [argv] (no shell) and waits for the preamble. Throws
   /// [BackendBannerException] when the child prints anything else first,
-  /// [BackendVersionException] for another protocol major, and a
+  /// [BackendVersionException] for another protocol major,
+  /// [BackendTimeoutException] (after killing the child) when neither the
+  /// preamble nor a failure arrives within [preambleTimeout], and a
   /// [ProcessException] when it cannot start.
   static Future<ProcessStdioTransport> start(
     List<String> argv, {
@@ -61,10 +63,7 @@ class ProcessStdioTransport implements BackendTransport {
       await t._ready.future.timeout(preambleTimeout);
     } on TimeoutException {
       t._killQuietly();
-      throw BackendBannerException(
-        'no answer within ${preambleTimeout.inSeconds} s'
-        '${t._banner.isEmpty ? '' : ': ${t._banner}'}',
-      );
+      throw BackendTimeoutException(preambleTimeout, t.stderr);
     } on Object {
       t._killQuietly();
       rethrow;
@@ -86,7 +85,6 @@ class ProcessStdioTransport implements BackendTransport {
   final List<String> _stderr = [];
   final Completer<void> _stderrDone = Completer<void>();
   int? _exitCode;
-  String _banner = '';
   int _bytesIn = 0;
   int _bytesOut = 0;
 
@@ -117,9 +115,6 @@ class ProcessStdioTransport implements BackendTransport {
         data = rest;
       }
       _splitter.add(data).forEach(_frames.add);
-    } on BackendBannerException catch (e) {
-      _banner = e.banner;
-      _end(e);
     } on Object catch (e) {
       _end(e);
     }

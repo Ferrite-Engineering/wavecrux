@@ -244,6 +244,25 @@ class BackendBannerException implements Exception {
       'The remote shell printed text before the server started: $banner';
 }
 
+/// Nothing arrived within [timeout] of starting the server: the host is
+/// unreachable, or the launcher or the server hangs. Not a banner: no text
+/// came before the preamble.
+class BackendTimeoutException implements Exception {
+  const BackendTimeoutException(this.timeout, this.stderr);
+
+  /// How long the client waited for the preamble.
+  final Duration timeout;
+
+  /// The launcher's last stderr lines when the wait ended (ssh reports its
+  /// own progress and failures there).
+  final List<String> stderr;
+
+  @override
+  String toString() =>
+      'No answer within ${timeout.inSeconds} s'
+      '${stderr.isEmpty ? '' : ': ${stderr.last}'}';
+}
+
 /// The server speaks another protocol major.
 class BackendVersionException implements Exception {
   const BackendVersionException({required this.serverMajor});

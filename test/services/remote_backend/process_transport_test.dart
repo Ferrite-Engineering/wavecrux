@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // The stdio transport against child processes: a shell that prints a banner,
-// a child that exits mid-request, and, when a built CLI is at hand, the real
+// a child that never answers, a child that exits mid-request, and, when a
+// built CLI is at hand, the real
 // `wavecrux serve --stdio`: a scripted session with HOME and TMPDIR pointed
 // at empty directories on both sides, after which neither holds a file.
 @TestOn('!windows')
@@ -42,6 +43,22 @@ void main() {
           'banner',
           contains('Last login'),
         ),
+      ),
+    );
+  });
+
+  test('a child that never answers times out; it is not a banner', () async {
+    // An unreachable host: ssh says nothing on stdout and keeps waiting.
+    await expectLater(
+      ProcessStdioTransport.start([
+        '/bin/sh',
+        '-c',
+        'echo "connecting to node7" >&2; sleep 30',
+      ], preambleTimeout: const Duration(seconds: 2)),
+      throwsA(
+        isA<BackendTimeoutException>()
+            .having((e) => e.timeout, 'timeout', const Duration(seconds: 2))
+            .having((e) => e.stderr, 'stderr', ['connecting to node7']),
       ),
     );
   });
