@@ -94,18 +94,6 @@ const _exemptions = <_Exemption>[
         'the conformance tests of this repository and of the Pro overlay both '
         'import it, and only a lib/ file is importable from both',
   ),
-  _Exemption(
-    'lib/services/remote_backend/client/backend_client.dart',
-    "the remote backend's client. The open-core desktop app opens no remote "
-        'file (`wavecrux serve --stdio`, which bin/wavecrux.dart reaches, is '
-        'the server half); the webview transport and the desktop connection '
-        'manager are its callers, and until they are wired '
-        'tool/perf/remote_backend_bench.dart and the protocol tests run it',
-  ),
-  _Exemption(
-    'lib/services/remote_backend/client/remote_waveform_data_source.dart',
-    'the remote data source over that client; reached the same way',
-  ),
 ];
 
 /// The programs this package builds: the app, and the headless command line.

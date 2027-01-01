@@ -1381,6 +1381,9 @@ CxpMessage? decodeHostBridgePayload(String kind, Map<String, Object?> payload) {
   if (kind == kHostBridgeOpenWaveformChunkKind) {
     return HostBridgeOpenWaveformChunk.tryFromJson(payload);
   }
+  if (kind == kHostBridgeOpenWaveformBackendKind) {
+    return HostBridgeOpenWaveformBackend.tryFromJson(payload);
+  }
   if (kind == kHostBridgeThemeKind) {
     return HostBridgeThemeTokens.tryFromJson(payload);
   }
@@ -1515,6 +1518,94 @@ class HostBridgeOpenWaveform extends CxpMessage {
   @override
   String toString() =>
       'HostBridgeOpenWaveform($displayName, ${bytes.lengthInBytes} bytes)';
+}
+
+// ── The remote backend through the host ─────────────────────────────────────
+
+/// Frame `type` for one remote backend protocol frame relayed by the host
+/// (`spec/remote-backend/protocol.md` §2.2).
+///
+/// The host runs `wavecrux serve --stdio` beside the file and relays between
+/// the process's stdio and this build: one message per frame, the payload as
+/// `frame` (bytes, no length prefix). The host also says when the process
+/// ended (`ended: true`, with `detail`), and this build asks it to stop the
+/// process with `close: true`. These frames carry no CXP envelope: they are
+/// the backend protocol's, not CXP's.
+const String kHostBridgeBackendFrameType = 'crux.backend';
+
+/// "Open this waveform through the backend you run beside it": the host's
+/// alternative to [kHostBridgeOpenWaveformKind] for a file whose bytes should
+/// not cross the bridge (a dump on a remote machine, or one too large for the
+/// single-threaded WebAssembly parser).
+///
+/// Payload: `path` (the file's path where the backend runs, which the backend
+/// opens) and `display_name`. Answered with CXP's `request_open_artifact_ack`,
+/// like the byte path. The host relays only an `open` of this exact path.
+const String kHostBridgeOpenWaveformBackendKind = 'crux.open_waveform_backend';
+
+/// The global this build sets at startup, when it is hosted, to tell the host
+/// what it can do: `{remoteBackend: <protocol major>}`. The host's shim reads
+/// it at first frame and reports it in its first-frame diagnostic; a host that
+/// finds no `remoteBackend` there sends bytes.
+const String kHostBridgeCapabilitiesGlobal = 'cruxWaveCruxCapabilities';
+
+/// The capability key in [kHostBridgeCapabilitiesGlobal]: the remote backend
+/// protocol major this build speaks.
+const String kHostBridgeRemoteBackendCapability = 'remoteBackend';
+
+/// The longest path [HostBridgeOpenWaveformBackend] accepts.
+const int kHostBridgeMaxBackendPathLength = 4096;
+
+/// "Open the waveform at [path] through the backend the host runs." See
+/// [kHostBridgeOpenWaveformBackendKind].
+@immutable
+class HostBridgeOpenWaveformBackend extends CxpMessage {
+  /// Creates the message.
+  const HostBridgeOpenWaveformBackend({
+    required this.path,
+    required this.displayName,
+  });
+
+  /// Decodes the payload, or returns `null` when it is malformed: a missing or
+  /// empty field, a path longer than [kHostBridgeMaxBackendPathLength], or a
+  /// path holding a NUL.
+  static HostBridgeOpenWaveformBackend? tryFromJson(Map<String, Object?> json) {
+    final path = json['path'];
+    final displayName = json['display_name'];
+    if (path is! String || path.isEmpty) return null;
+    if (path.length > kHostBridgeMaxBackendPathLength) return null;
+    if (path.contains('\u0000')) return null;
+    if (displayName is! String || displayName.isEmpty) return null;
+    return HostBridgeOpenWaveformBackend(path: path, displayName: displayName);
+  }
+
+  /// The file's path where the backend runs.
+  final String path;
+
+  /// The file's basename, the tab label.
+  final String displayName;
+
+  @override
+  String get kind => kHostBridgeOpenWaveformBackendKind;
+
+  @override
+  Map<String, Object?> toJson() => <String, Object?>{
+    'path': path,
+    'display_name': displayName,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is HostBridgeOpenWaveformBackend &&
+          other.path == path &&
+          other.displayName == displayName);
+
+  @override
+  int get hashCode => Object.hash(path, displayName);
+
+  @override
+  String toString() => 'HostBridgeOpenWaveformBackend($displayName)';
 }
 
 /// One slice of a chunked waveform transfer. See

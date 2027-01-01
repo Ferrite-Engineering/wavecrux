@@ -50,6 +50,33 @@ not parse.
 On a message channel (the VS Code transport) each message carries one frame;
 the relay adds and strips the `u32 N` prefix and enforces the size limit.
 
+### 2.4 The VS Code message channel
+
+The webview and the extension host exchange host-bridge messages
+(`lib/services/host_bridge/host_bridge_messages.dart`), all versioned by the
+bridge's `protocol` field:
+
+- `{"type": "crux.backend", "protocol": 1, "frame": <bytes>}` carries one
+  frame, without its `u32 N`, in either direction.
+- `{"type": "crux.backend", "protocol": 1, "close": true}` from the webview
+  asks the host to stop the backend.
+- `{"type": "crux.backend", "protocol": 1, "ended": true, "detail": "<text>"}`
+  from the host says the backend stopped, did not start, printed text before
+  its preamble, or sent an oversized frame. The webview treats the connection
+  as closed and shows `detail`.
+
+The host consumes the preamble itself. A webview build that speaks this
+channel advertises it by setting the page global `cruxWaveCruxCapabilities`
+to `{"remoteBackend": <major>}` at startup; the host starts a backend and
+sends `{"type": "crux.open_waveform_backend", "path": ..., "display_name": ...}`
+only when the major matches its own, and sends the file's bytes otherwise.
+
+The host starts one backend per editor tab, so request ids stay the
+webview's own. It answers two requests itself, with the error shape of §3,
+and never forwards them: `list` (`unsupported`; an editor tab has no file
+browser) and an `open` of any path other than the file the tab holds
+(`bad_request`).
+
 ### 2.3 Compression
 
 A body larger than 1 KiB may be compressed with raw deflate (RFC 1951, no

@@ -40,6 +40,7 @@ class RemoteWaveformDataSource
     this.client, {
     this.signalCap = kDefaultSignalCap,
     int analysisBudgetBytes = kDefaultAnalysisBudgetBytes,
+    this.ownsClient = false,
   }) : analysis = AnalysisSet(analysisBudgetBytes);
 
   /// The most changes one signal may have to be loaded whole.
@@ -48,8 +49,16 @@ class RemoteWaveformDataSource
   /// The analysis set's budget on desktop.
   static const int kDefaultAnalysisBudgetBytes = 512 * 1024 * 1024;
 
+  /// The analysis set's budget in the webview, whose heap is the browser's.
+  static const int kWebviewAnalysisBudgetBytes = 128 * 1024 * 1024;
+
   final BackendClient client;
   final int signalCap;
+
+  /// Whether [close] also ends [client]'s connection: the webview opens one
+  /// connection per file, so closing the file ends it (and the host stops
+  /// the backend process).
+  final bool ownsClient;
 
   /// The signals loaded whole.
   final AnalysisSet analysis;
@@ -70,7 +79,7 @@ class RemoteWaveformDataSource
 
   @override
   Future<void> openFile(String path) async {
-    if (_file != null) close();
+    if (_file != null) _closeFile();
     final open = await client.request(BackendOp.open, {'path': path});
     final h = open.header;
     final file = h['file']! as int;
@@ -99,6 +108,11 @@ class RemoteWaveformDataSource
 
   @override
   void close() {
+    _closeFile();
+    if (ownsClient && !client.isClosed) unawaited(client.close());
+  }
+
+  void _closeFile() {
     final file = _file;
     _file = null;
     analysis.clear();

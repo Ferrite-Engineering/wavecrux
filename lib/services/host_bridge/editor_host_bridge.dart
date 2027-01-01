@@ -70,13 +70,22 @@
 // (`editorHostStemsDialogRequestsProvider`); the viewer screen opens the
 // dialog, because that needs a `BuildContext`.
 //
-// ### Two ways a waveform arrives
+// ### Three ways a waveform arrives
 //
 // The extension's `CustomEditorProvider` posts [kHostBridgeOpenWaveformKind]
 // for a file small enough to cross `postMessage` whole, and a run of
 // [kHostBridgeOpenWaveformChunkKind] frames for one that is not. Both end at
 // the same [_openWaveform]: chunking is a transport concern that ends at
 // [HostBridgeTransferAssembler], and the open path has one shape.
+//
+// The third carries no bytes. When the extension host runs the remote
+// backend (`wavecrux serve --stdio`) beside the file, it posts
+// [kHostBridgeOpenWaveformBackendKind] with the file's path, and
+// [_openBackendWaveform] opens it through a `RemoteWaveformDataSource` whose
+// frames ride `crux.backend` messages ([PostMessageTransport]). The host only
+// does that after this build advertised [kHostBridgeRemoteBackendCapability]
+// in [kHostBridgeCapabilitiesGlobal] (`host_bridge_web.dart`), so a host and
+// an app from different releases fall back to bytes.
 
 import 'dart:async';
 
@@ -88,6 +97,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:wavecrux/core/theme/editor_host_theme_synthesizer.dart';
 import 'package:wavecrux/core/theme/wavecrux_color_theme_bootstrap.dart';
 import 'package:wavecrux/domain/enums/editor_host_kind.dart';
+import 'package:wavecrux/domain/interfaces/waveform_data_source.dart';
 import 'package:wavecrux/features/viewer/providers/org_session_template_seed.dart';
 import 'package:wavecrux/features/viewer/providers/waveform_source_provider.dart';
 import 'package:wavecrux/features/workspace/providers/workspace_provider.dart';
@@ -99,6 +109,7 @@ import 'package:wavecrux/services/host_bridge/host_bridge_messages.dart';
 import 'package:wavecrux/services/host_bridge/host_bridge_transport.dart';
 import 'package:wavecrux/services/remote/cxp/cxp_inbound_handlers.dart';
 import 'package:wavecrux/services/remote/cxp/cxp_selection_emitter.dart';
+import 'package:wavecrux/services/remote_backend/client/host_backend_connection.dart';
 import 'package:wavecrux/services/tabs/active_tab_container.dart';
 import 'package:wavecrux/services/tabs/tab_container_manager.dart';
 
@@ -120,14 +131,20 @@ class EditorHostBridge {
     required HostBridgeTransport channel,
     CxpSelectionEmitter Function(Ref ref, CxpSelectionSink sink)?
     selectionEmitterFactory,
+    HostBackendOpener? backendOpener,
   }) : _ref = ref,
        _channel = channel,
+       _backendOpener = backendOpener ?? openHostBackendWaveform,
        _selectionEmitterFactory =
            selectionEmitterFactory ??
            ((ref, sink) => CxpSelectionEmitter(ref: ref, sink: sink));
 
   final Ref _ref;
   final HostBridgeTransport _channel;
+
+  /// Opens a file through the host's backend. A parameter only so a test can
+  /// count the opens; production always uses [openHostBackendWaveform].
+  final HostBackendOpener _backendOpener;
   final CxpSelectionEmitter Function(Ref ref, CxpSelectionSink sink)
   _selectionEmitterFactory;
 
@@ -545,6 +562,21 @@ class EditorHostBridge {
       return;
     }
 
+    if (message is HostBridgeOpenWaveformBackend) {
+      // The same acknowledgement as the byte path: `honored` says whether
+      // the file is open, `reason` why not (the backend's own message, such
+      // as a file it could not parse).
+      final result = await _openBackendWaveform(message);
+      postCxp(
+        RequestOpenArtifactAck(
+          inReplyTo: inReplyTo,
+          honored: result.honored,
+          reason: result.reason,
+        ),
+      );
+      return;
+    }
+
     // A kind this build does not act on — including one a newer host invented.
     // Answered, not ignored and not thrown on: that graceful reply is what
     // CXP's open kind vocabulary requires of every receiver.
@@ -626,7 +658,54 @@ class EditorHostBridge {
       }
     }
   }
+
+  /// Opens the waveform the host serves from its backend, through
+  /// `WaveformSourceNotifier.openRemote`, into a tab opened first for the
+  /// reason [_openWaveform] gives.
+  ///
+  /// The dump's bytes never reach this build: the backend beside the file
+  /// answers the hierarchy and the signals the viewer asks for, over the
+  /// bridge. Unlike the byte path the acknowledgement says whether the open
+  /// worked, with the backend's reason when it did not (a file it cannot
+  /// parse, a process that would not start).
+  Future<CruxCxpHandlerResult> _openBackendWaveform(
+    HostBridgeOpenWaveformBackend message,
+  ) async {
+    Future<WaveformDataSource> connect() =>
+        _backendOpener(_channel, message.path);
+    WaveformSourceNotifier notifier;
+    ProviderContainer? tab;
+    try {
+      final tabId = await _ref.wavecruxWorkspace.openFile(
+        message.displayName,
+        displayName: message.displayName,
+      );
+      if (_disposed) return CruxCxpHandlerResult.ok;
+      tab = _ref.read(tabContainerManagerProvider).containerFor(tabId);
+      notifier = tab.read(waveformSourceProvider.notifier);
+    } on Object {
+      // As in [_openWaveform]: a host with no tab machinery still gets the
+      // waveform, through the active-tab resolver.
+      notifier = readActive(_ref, waveformSourceProvider.notifier);
+    }
+    final error = await notifier.openRemote(connect, message.displayName);
+    if (error != null) {
+      return CruxCxpHandlerResult(
+        honored: false,
+        reason: 'could not open ${message.displayName}: $error',
+      );
+    }
+    if (tab != null) await seedOrgSessionTemplateLogging(tab);
+    return CruxCxpHandlerResult.ok;
+  }
 }
+
+/// Opens a file through the host's backend; see [openHostBackendWaveform].
+typedef HostBackendOpener =
+    Future<WaveformDataSource> Function(
+      HostBridgeTransport channel,
+      String path,
+    );
 
 /// One stems request awaiting the host's answer.
 class _PendingStemsRequest {

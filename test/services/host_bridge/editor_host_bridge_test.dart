@@ -717,6 +717,113 @@ void main() {
     );
   });
 
+  group('inbound open through the host backend', () {
+    test('opens through openRemote with the path the host named, and the '
+        'source becomes the active waveform', () async {
+      late _RecordingSourceNotifier recorder;
+      final container = makeContainer(
+        sourceNotifier: () => recorder = _RecordingSourceNotifier(),
+      );
+      final transport = FakeHostBridgeTransport();
+      final opened = <String>[];
+      final source = FakeWaveformDataSource(scopes: [buildScope()]);
+      final bridge = EditorHostBridge(
+        ref: container.read(_refProvider),
+        channel: transport,
+        backendOpener: (channel, path) async {
+          expect(channel, same(transport));
+          opened.add(path);
+          return source;
+        },
+      )..start();
+      addTearDown(bridge.dispose);
+      container.read(waveformSourceProvider);
+
+      await bridge.handleFrame(
+        frameOf(kHostBridgeOpenWaveformBackendKind, <String, Object?>{
+          'path': '/remote/sim/big dump.fst',
+          'display_name': 'big dump.fst',
+        }),
+      );
+
+      expect(opened, ['/remote/sim/big dump.fst']);
+      expect(recorder.remoteName, 'big dump.fst');
+      expect(recorder.openedBytes, isNull, reason: 'no bytes were parsed');
+      expect(container.read(waveformSourceProvider).value, same(source));
+      final ack = postedOfType<RequestOpenArtifactAck>(transport).single;
+      expect(ack.honored, isTrue);
+      expect(ack.inReplyTo, 'm1');
+    });
+
+    test('a backend that fails to open becomes an unhonoured ack with its '
+        'reason', () async {
+      final container = makeContainer(
+        sourceNotifier: _RecordingSourceNotifier.new,
+      );
+      final transport = FakeHostBridgeTransport();
+      final bridge = EditorHostBridge(
+        ref: container.read(_refProvider),
+        channel: transport,
+        backendOpener: (_, _) async =>
+            throw StateError('the backend process ended'),
+      )..start();
+      addTearDown(bridge.dispose);
+      container.read(waveformSourceProvider);
+
+      await bridge.handleFrame(
+        frameOf(kHostBridgeOpenWaveformBackendKind, <String, Object?>{
+          'path': '/remote/dump.fst',
+          'display_name': 'dump.fst',
+        }),
+      );
+
+      final ack = postedOfType<RequestOpenArtifactAck>(transport).single;
+      expect(ack.honored, isFalse);
+      expect(ack.reason, contains('dump.fst'));
+      expect(ack.reason, contains('the backend process ended'));
+      expect(container.read(waveformSourceProvider).hasError, isTrue);
+    });
+
+    for (final (label, payload) in <(String, Map<String, Object?>)>[
+      ('no path', {'display_name': 'a.fst'}),
+      ('an empty path', {'path': '', 'display_name': 'a.fst'}),
+      ('a path with a NUL', {'path': '/a\u0000b.fst', 'display_name': 'a'}),
+      (
+        'a path over the limit',
+        {
+          'path': '/${'a' * kHostBridgeMaxBackendPathLength}',
+          'display_name': 'a',
+        },
+      ),
+      ('no display name', {'path': '/a.fst'}),
+    ]) {
+      test('a payload with $label is ignored, and nothing opens', () async {
+        final container = makeContainer(
+          sourceNotifier: _RecordingSourceNotifier.new,
+        );
+        final transport = FakeHostBridgeTransport();
+        var opens = 0;
+        final bridge = EditorHostBridge(
+          ref: container.read(_refProvider),
+          channel: transport,
+          backendOpener: (_, _) async {
+            opens++;
+            return FakeWaveformDataSource();
+          },
+        )..start();
+        addTearDown(bridge.dispose);
+        container.read(waveformSourceProvider);
+
+        await bridge.handleFrame(
+          frameOf(kHostBridgeOpenWaveformBackendKind, payload),
+        );
+
+        expect(opens, 0);
+        expect(postedOfType<RequestOpenArtifactAck>(transport), isEmpty);
+      });
+    }
+  });
+
   group('untrusted input', () {
     test('a frame that does not decode is ignored, not answered', () async {
       // Not answered on purpose: with no valid envelope there is no message id
@@ -964,5 +1071,19 @@ class _RecordingSourceNotifier extends WaveformSourceNotifier {
     openedBytes = bytes;
     openedName = displayName;
     if (throwOnOpen) throw StateError('WebAssembly unavailable');
+  }
+
+  String? remoteName;
+
+  /// Runs the real `openRemote`, recording the name: the reset it does reads
+  /// providers the flat container has, and what is under test is that the
+  /// bridge reaches it and reports its outcome.
+  @override
+  Future<Object?> openRemote(
+    Future<WaveformDataSource> Function() connect,
+    String displayName,
+  ) {
+    remoteName = displayName;
+    return super.openRemote(connect, displayName);
   }
 }
