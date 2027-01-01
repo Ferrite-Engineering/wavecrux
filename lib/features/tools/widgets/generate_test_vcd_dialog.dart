@@ -16,6 +16,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:wavecrux/features/diagnostics/providers/dev_tools_provider.dart';
+import 'package:wavecrux/features/viewer/providers/org_session_template_seed.dart';
 import 'package:wavecrux/features/viewer/providers/waveform_source_provider.dart';
 import 'package:wavecrux/features/workspace/providers/workspace_provider.dart';
 import 'package:wavecrux/l10n/generated/l10n.dart';
@@ -189,9 +190,13 @@ class _GenerateTestVcdDialogState extends ConsumerState<GenerateTestVcdDialog> {
       final container = ref
           .read(tabContainerManagerProvider)
           .containerFor(tabId);
-      unawaited(
-        container.read(waveformSourceProvider.notifier).openFile(path),
-      );
+      // Not awaited: the dialog closes while the file parses. The new tab has
+      // no saved session, so once the file is open it is offered the
+      // organization's session template, as File > Open's is.
+      unawaited(() async {
+        await container.read(waveformSourceProvider.notifier).openFile(path);
+        await seedOrgSessionTemplateLogging(container);
+      }());
       if (mounted) Navigator.of(context).pop();
     } finally {
       if (mounted) setState(() => _isGenerating = false);
@@ -264,7 +269,7 @@ class _GenerateTestVcdDialogState extends ConsumerState<GenerateTestVcdDialog> {
             label: l10n.toolsGenerateTestVcdSeed,
             child: SizedBox(
               width: 120,
-              child: TextField(
+              child: CruxTextField(
                 controller: _seedController,
                 keyboardType: TextInputType.number,
                 inputFormatters: [FilteringTextInputFormatter.digitsOnly],
@@ -302,11 +307,11 @@ class _GenerateTestVcdDialogState extends ConsumerState<GenerateTestVcdDialog> {
                 ),
               ),
               const SizedBox(width: 8),
-              OutlinedButton.icon(
+              CruxButton(
+                label: l10n.toolsGenerateTestVcdChooseDestination,
                 key: const Key('generate_test_vcd_choose_destination'),
                 onPressed: _isGenerating ? null : _chooseDestination,
-                icon: const Icon(Icons.folder_open, size: 16),
-                label: Text(l10n.toolsGenerateTestVcdChooseDestination),
+                icon: Icons.folder_open,
               ),
             ],
           ),

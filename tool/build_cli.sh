@@ -12,20 +12,16 @@
 #   <output-dir>/bundle/lib/libwellen_ffi.{dylib,so} (wellen_ffi.dll)
 #
 # `openWellenFfiLibrary` looks beside the executable and in `../lib/`, so the
-# bundle runs from wherever it is unpacked.
+# bundle runs from wherever it is unpacked. The library is taken from
+# native/wellen_ffi/target/release, built there with cargo when it is missing.
 #
-# Why `dart build cli` and not `dart compile exe`: `dart compile` refuses to
-# run when any package in the resolution declares a native build hook, and
-# `objective_c` does, pulled in by a Flutter plugin the desktop app needs and
-# this binary never touches (resolution is per package, not per entry point).
-# `dart build cli` compiles the same AOT executable and puts any hook assets
-# in `bundle/lib/`, where the wellen library joins them. LintCrux and
-# SimCrux build their binaries the same way.
-#
-# This script is also a proof that the binary's import closure is
-# Flutter-free: a `package:flutter/...` import anywhere in it fails the
-# compile here (`test/static/headless_cli_closure_test.dart` catches it
-# sooner).
+# The build itself is crux-shared/tool/build-cli.sh, the suite's one CLI
+# build (`dart build cli`, the library copied into the bundle, the binary run
+# with --version and --help); its header says why `dart build cli` and not
+# `dart compile exe`. That compile is also a proof that the binary's import
+# closure is Flutter-free (`test/static/headless_cli_closure_test.dart`
+# catches it sooner). Here: the entry point, the library and one smoke command
+# that reads a waveform, so the bundled library is found and loads.
 #
 # Usage:
 #   tool/build_cli.sh [output-dir]        # default: build/cli
@@ -33,37 +29,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-OUT_DIR="${1:-build/cli}"
-BUNDLE="${OUT_DIR}/bundle"
-
-case "$(uname -s)" in
-  Darwin) LIB_NAME="libwellen_ffi.dylib"; EXE="wavecrux" ;;
-  Linux) LIB_NAME="libwellen_ffi.so"; EXE="wavecrux" ;;
-  MINGW*|MSYS*|CYGWIN*) LIB_NAME="wellen_ffi.dll"; EXE="wavecrux.exe" ;;
-  *) echo "error: no build for $(uname -s)" >&2; exit 1 ;;
-esac
-
-LIB="native/wellen_ffi/target/release/${LIB_NAME}"
-if [[ ! -f "${LIB}" ]]; then
-  echo "==> cargo build --release (wellen_ffi)"
-  cargo build --release --manifest-path native/wellen_ffi/Cargo.toml
-fi
-
-echo "==> dart build cli -t bin/wavecrux.dart -o ${OUT_DIR}"
-dart build cli -t bin/wavecrux.dart -o "${OUT_DIR}"
-mkdir -p "${BUNDLE}/lib"
-cp "${LIB}" "${BUNDLE}/lib/${LIB_NAME}"
-
-BIN="${BUNDLE}/bin/${EXE}"
-if [[ ! -x "${BIN}" ]]; then
-  echo "error: expected executable at ${BIN}" >&2
-  exit 1
-fi
-
-echo "==> smoke test"
-"${BIN}" --version
-"${BIN}" --help > /dev/null
-# Reads a waveform, so the bundled library is found and loads.
-"${BIN}" info spec/fixtures/handshake.vcd --json > /dev/null
-
-echo "==> built ${BIN}"
+crux-shared/tool/build-cli.sh \
+  --native-crate native/wellen_ffi --native-name wellen_ffi \
+  --smoke "info spec/fixtures/handshake.vcd --json" \
+  . bin/wavecrux.dart "${1:-build/cli}"

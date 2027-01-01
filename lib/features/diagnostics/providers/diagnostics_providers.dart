@@ -1,23 +1,34 @@
 // Copyright 2026 Ferrite Engineering LLC
 // SPDX-License-Identifier: Apache-2.0
 
+import 'package:flutter/foundation.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
+import 'package:wavecrux/features/settings/providers/settings_providers.dart';
 
 part 'diagnostics_providers.g.dart';
+
+/// Whether the build mode alone turns the diagnostics surfaces on: true in
+/// debug and profile builds, false in release.
+///
+/// A provider rather than a bare `kReleaseMode` check so a test, which
+/// always runs in debug mode, can take the release path.
+@Riverpod(keepAlive: true)
+bool diagnosticsForcedByBuildMode(Ref ref) => !kReleaseMode;
 
 /// Whether the diagnostics surfaces (Tab Diagnostics drawer, App Diagnostics
 /// dialog, Pane Render Stats popover) are currently accessible.
 ///
-/// The diagnostics surfaces ship in every build (debug, profile, and release)
-/// because they are part of the Open Core feature set — engineers reviewing a
-/// waveform on a colleague's machine, on mobile, or in a release build all
-/// benefit from being able to inspect file stats, signal health, and parser
-/// behavior. Toolbar / menu / command-palette / drawer entries gate visibility
-/// on this provider rather than checking `kDebugMode` directly so the rule
-/// lives in one place.
+/// Always in debug and profile builds, where someone is investigating the
+/// app itself. In a release build, only once the user turns on Settings >
+/// General > Enable diagnostics, which is off by default: the same
+/// release-build opt-in LintCrux, NetCrux and SimCrux have. While the
+/// settings are still loading the answer is false.
 ///
-/// Renamed from `diagnosticsAvailableProvider` — the rename
-/// reflects that the provider gates the three diagnostics surfaces
-/// uniformly (see `docs/ARCHITECTURE.md` §8.8).
+/// Toolbar / menu / command-palette / drawer entries gate visibility on
+/// this provider rather than checking `kDebugMode` directly so the rule
+/// lives in one place (see `docs/ARCHITECTURE.md` §8.8).
 @Riverpod(keepAlive: true)
-bool diagnosticsEnabled(Ref ref) => true;
+bool diagnosticsEnabled(Ref ref) {
+  if (ref.watch(diagnosticsForcedByBuildModeProvider)) return true;
+  return ref.watch(appSettingsProvider).value?.diagnosticsEnabled ?? false;
+}

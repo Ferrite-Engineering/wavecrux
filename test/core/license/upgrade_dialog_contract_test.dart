@@ -12,6 +12,7 @@
 // own adapter, so the English expectations below are literally the same
 // sentence in all four.
 
+import 'package:crux_ide_layout/crux_ide_layout.dart' show CruxButton;
 import 'package:crux_license/crux_license.dart';
 import 'package:crux_material/crux_material.dart';
 import 'package:crux_material/crux_material_localizations.dart';
@@ -103,7 +104,7 @@ void main() {
 
         expect(
           find.descendant(
-            of: find.byType(TextButton),
+            of: find.byType(CruxButton),
             matching: find.text(material.okButtonLabel),
           ),
           findsOneWidget,

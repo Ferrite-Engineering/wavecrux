@@ -358,15 +358,6 @@ class DiffNotifier extends _$DiffNotifier {
 
 // ── derived providers ─────────────────────────────────────────────────────────
 
-/// Derived provider returning the XOR traces map from [DiffNotifier].
-///
-/// The canvas watches this to inject XOR diff lanes after each matched signal
-/// that has divergences.  Returns an empty map when no comparison is active.
-@riverpod
-Map<String, List<SignalChange>> diffXorTraces(Ref ref) {
-  return ref.watch(diffProvider).xorTraces;
-}
-
 /// Derived provider that maps each primary-file signal's opaque [signalRef] to
 /// its [DiffSignalStatus] when a comparison is active.
 ///

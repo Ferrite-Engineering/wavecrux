@@ -2316,10 +2316,43 @@
   "@decoderConfigSelectSignal": {
     "description": "Placeholder hint text in a signal binding dropdown in the decoder config dialog"
   },
+  "decoderConfigSignalPickerTitle": "为 {signalName} 选择信号",
+  "@decoderConfigSignalPickerTitle": {
+    "description": "Title of the filterable signal list opened from a signal binding in the decoder configuration; signalName is the binding's name, e.g. rx",
+    "placeholders": {
+      "signalName": {
+        "type": "String"
+      }
+    }
+  },
+  "decoderConfigSignalFilterHint": "输入以按信号路径筛选",
+  "@decoderConfigSignalFilterHint": {
+    "description": "Hint in the filter field of the signal list opened from a decoder signal binding"
+  },
+  "decoderConfigSignalNoMatch": "没有信号匹配此筛选条件。",
+  "@decoderConfigSignalNoMatch": {
+    "description": "Shown in the decoder signal list when no signal path contains the typed text"
+  },
+  "decoderConfigSignalNone": "无",
+  "@decoderConfigSignalNone": {
+    "description": "First row of the decoder signal list for an optional binding: leaves the binding empty"
+  },
   "decoderConfigValidationError": "必须为所有必需信号绑定分配信号",
   "@decoderConfigValidationError": {
     "description": "Validation error shown when the user tries to add a decoder without assigning all required signal bindings"
   },
+  "decoderConfigInputsSection": "输入",
+  "decoderConfigSelectInput": "选择解码器",
+  "decoderConfigInputNone": "无",
+  "decoderConfigInputRequiredError": "请为每个必需输入选择解码器。",
+  "decoderPickerReadsStream": "读取 {stream}",
+  "decoderInputStatusUnbound": "未选择输入解码器",
+  "decoderInputStatusUnavailable": "其输入解码器在此版本中不可用",
+  "decoderInputStatusWithheld": "其输入解码器未在此席位获得许可",
+  "decoderInputStatusFailed": "其输入解码器因错误停止，因此未解码任何内容",
+  "decoderInputStatusCycle": "其输入形成循环",
+  "decoderInputStatusIncompatible": "其输入解码器不再生成匹配的数据流",
+  "decoderInputStatusOnInput": "{input}：{status}",
   "decoderConfigAddButton": "添加解码器",
   "@decoderConfigAddButton": {
     "description": "Confirm button label in the decoder config dialog that creates and activates the decoder"
@@ -2544,6 +2577,14 @@
   "decoderLaneConfigure": "配置…",
   "@decoderLaneConfigure": {
     "description": "Context menu item on a transaction overlay lane label that opens the config dialog for that decoder instance"
+  },
+  "decoderLaneResetColor": "重置颜色",
+  "@decoderLaneResetColor": {
+    "description": "Context menu item on a decoder row that removes the color the user gave it, so the row takes the color of its data signal again (or its palette color when it has none)"
+  },
+  "decoderColorPickerTitle": "解码器颜色",
+  "@decoderColorPickerTitle": {
+    "description": "Title of the color picker dialog opened from a decoder row"
   },
   "shortcutActionToggleTransactionTable": "切换事务表格",
   "@shortcutActionToggleTransactionTable": {
@@ -3512,6 +3553,79 @@
   "@stageInstanceRemoveTooltip": {
     "description": "Tooltip on the close icon that removes a Stage widget instance from the panel"
   },
+  "stageOverlayLoadingSignals": "正在加载信号：{loaded} / {total}",
+  "@stageOverlayLoadingSignals": {
+    "description": "Progress text over a Stage widget while the signals bound to it load. loaded is how many of its bound signals have loaded, total how many it binds.",
+    "placeholders": {
+      "loaded": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "stageOverlayBuilding": "正在准备控件：{percent}%",
+  "@stageOverlayBuilding": {
+    "description": "Progress text over a Stage widget while it builds its state from the loaded signals (a framebuffer walking every pixel-clock edge up to the cursor). percent is 0 to 100.",
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "stageOverlayCancel": "取消",
+  "@stageOverlayCancel": {
+    "description": "Button over a Stage widget that stops its signal loads or its state build"
+  },
+  "stageOverlayRetry": "重试",
+  "@stageOverlayRetry": {
+    "description": "Button over a Stage widget, after Cancel, that starts its signal loads or its state build again"
+  },
+  "stageOverlayLoadCancelled": "已取消信号加载",
+  "@stageOverlayLoadCancelled": {
+    "description": "Text over a Stage widget after the user canceled the loading of its bound signals"
+  },
+  "stageOverlayBuildCancelled": "已取消控件准备",
+  "@stageOverlayBuildCancelled": {
+    "description": "Text over a Stage widget after the user canceled the build of its state"
+  },
+  "stageOverlayAnnounceLoading": "{widget}：正在加载信号",
+  "@stageOverlayAnnounceLoading": {
+    "description": "Screen reader announcement when a Stage widget starts waiting for its bound signals to load. widget is the widget's name.",
+    "placeholders": {
+      "widget": {
+        "type": "String"
+      }
+    }
+  },
+  "stageOverlayAnnounceBuilding": "{widget}：正在准备",
+  "@stageOverlayAnnounceBuilding": {
+    "description": "Screen reader announcement when a Stage widget starts building its state. widget is the widget's name.",
+    "placeholders": {
+      "widget": {
+        "type": "String"
+      }
+    }
+  },
+  "stageOverlayAnnounceCancelled": "{widget}：已取消",
+  "@stageOverlayAnnounceCancelled": {
+    "description": "Screen reader announcement after the user canceled a Stage widget's signal loads or state build. widget is the widget's name.",
+    "placeholders": {
+      "widget": {
+        "type": "String"
+      }
+    }
+  },
+  "stageOverlayAnnounceReady": "{widget}：已就绪",
+  "@stageOverlayAnnounceReady": {
+    "description": "Screen reader announcement when a Stage widget that was loading or preparing is ready. widget is the widget's name.",
+    "placeholders": {
+      "widget": {
+        "type": "String"
+      }
+    }
+  },
   "stageInstanceUnboundLabel": "绑定信号…",
   "@stageInstanceUnboundLabel": {
     "description": "Placeholder text shown for an unbound Stage widget pin"
@@ -3548,6 +3662,47 @@
   "stageBindingsPaneOptionalLabel": "可选",
   "@stageBindingsPaneOptionalLabel": {
     "description": "Sub-label shown under a pin name in the bindings pane to indicate the binding is optional"
+  },
+  "stageConfigEntryWholeNumberError": "请输入整数。",
+  "@stageConfigEntryWholeNumberError": {
+    "description": "Error under a numeric field of the Stage widget Configuration editor when the typed text is empty or not a whole number. Nothing is saved until it is corrected."
+  },
+  "stageConfigEntryNumberError": "请输入数字。",
+  "@stageConfigEntryNumberError": {
+    "description": "Error under a decimal field of the Stage widget Configuration editor when the typed text is empty or not a number. Nothing is saved until it is corrected."
+  },
+  "stageConfigEntryBelowMinError": "请输入不小于 {min} 的值。",
+  "@stageConfigEntryBelowMinError": {
+    "description": "Error under a numeric field of the Stage widget Configuration editor when the typed value is below the smallest allowed value. Nothing is saved until it is corrected.",
+    "placeholders": {
+      "min": {
+        "type": "num",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "stageConfigEntryAboveMaxError": "请输入不大于 {max} 的值。",
+  "@stageConfigEntryAboveMaxError": {
+    "description": "Error under a numeric field of the Stage widget Configuration editor when the typed value is above the largest allowed value. Nothing is saved until it is corrected.",
+    "placeholders": {
+      "max": {
+        "type": "num",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "stageConfigPresetsLabel": "{label}预设",
+  "@stageConfigPresetsLabel": {
+    "description": "Accessible name of the presets pop-up button beside a numeric field in the Stage widget Configuration editor, for example 'Sample rate presets'. label is the field's own label.",
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "stageConfigPresetCustom": "自定义",
+  "@stageConfigPresetCustom": {
+    "description": "Shown in the presets pop-up button beside a numeric field in the Stage widget Configuration editor when the field holds a typed value that matches no preset."
   },
   "stageCreatePanelDialogTitle": "为新的 Stage 面板命名",
   "@stageCreatePanelDialogTitle": {
@@ -3728,6 +3883,38 @@
   "@stageRgbLedChannelNote": {
     "description": "Neutral variant of stageRgbLedProUpgradeHint used on iOS/Android. States the same behavior without the 'Open Core ... only' framing or the external upgrade call-to-action, both of which read as an unfinished feature plus an outside purchase link under App Store review guidelines 2.2 and 3.1.1."
   },
+  "stageBoardSegPinHelp": "SEG：显示器共用的阴极总线 seg[6:0]（CA 至 CG，位 0 = A 段），低电平有效。与 AN 一起绑定时，显示器按多路复用方式工作，不再使用 AN[i] 数字值。",
+  "@stageBoardSegPinHelp": {
+    "description": "Bindings-pane help for the SEG chip on the Basys 3 and Nexys A7 board widgets (the shared active-low cathode bus of the multiplexed seven-segment display). SEG, AN, CA, CG and seg[6:0] are pin names: keep them untranslated."
+  },
+  "stageBoardDpPinHelp": "DP：共用的小数点，低电平有效。可选。",
+  "@stageBoardDpPinHelp": {
+    "description": "Bindings-pane help for the DP chip (shared active-low decimal point) on the Basys 3 and Nexys A7 board widgets. DP is a pin name."
+  },
+  "stageBoardAnPinHelp": "AN：阳极使能 an[N-1:0]，每位数字一个，低电平有效；an[0] 为最右侧的数字。每位数字显示其阳极最后一次单独有效时的 SEG 图案，阳极停止后经过一个扫描周期熄灭。",
+  "@stageBoardAnPinHelp": {
+    "description": "Bindings-pane help for the AN chip (active-low anode enables, one per digit) on the Basys 3 and Nexys A7 board widgets. AN, SEG and an[0] are pin names."
+  },
+  "stageBoardMuxDigitHelp": "{name}：4 位数字值，以十六进制数字显示。绑定 SEG 和 AN 时不使用。",
+  "@stageBoardMuxDigitHelp": {
+    "description": "Bindings-pane help for a digit slot (AN[0]..AN[7]) on the Basys 3 and Nexys A7 board widgets; {name} is the slot label.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "AN[0]"
+      }
+    }
+  },
+  "stageBoardCathodeDigitHelp": "{name}：该显示器自身的阴极总线，低电平有效（7 位，或 8 位且位 7 为小数点；位 0 = A 段），或以十六进制数字显示的 4 位数字值。",
+  "@stageBoardCathodeDigitHelp": {
+    "description": "Bindings-pane help for a HEX0..HEX5 digit slot on the DE10-Lite board widget; {name} is the slot label.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "HEX0"
+      }
+    }
+  },
   "fsmPanelTitle": "状态机：{signalPath}",
   "@fsmPanelTitle": {
     "description": "Title bar of the FSM bubble-diagram panel; shows the source signal path",
@@ -3891,6 +4078,66 @@
     "placeholders": {
       "count": {
         "type": "int"
+      }
+    }
+  },
+  "rtlGenerateMatchCount": "{total} 条 stems 路径中有 {matched} 条与打开的波形匹配。一个不匹配的例子：{example}",
+  "@rtlGenerateMatchCount": {
+    "description": "Sentence appended to the Generate RTL Stems result: how many of the generated stems paths are in the open waveform's hierarchy, with one path that is not",
+    "placeholders": {
+      "matched": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      },
+      "example": {
+        "type": "String"
+      }
+    }
+  },
+  "rtlGenerateMatchAll": "{count} 条 stems 路径中有 {count} 条与打开的波形匹配。",
+  "@rtlGenerateMatchAll": {
+    "description": "Sentence appended to the Generate RTL Stems result when every generated stems path is in the open waveform's hierarchy",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "rtlGenerateHostTooManyFiles": "所选内容包含超过 {max} 个 HDL 文件。请减少文件或选择更小的文件夹。",
+  "@rtlGenerateHostTooManyFiles": {
+    "description": "Error in the Generate RTL Stems dialog inside an editor host when the picked files or folder hold more HDL files than the limit",
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "rtlGenerateHostSourcesTooLarge": "所选源文件总计超过 {max} MB。请减少文件。",
+  "@rtlGenerateHostSourcesTooLarge": {
+    "description": "Error in the Generate RTL Stems dialog inside an editor host when the picked HDL sources are larger in total than the limit, in megabytes",
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "rtlGenerateHostStemsTooLarge": "stems 文件将超过 {max} MB，编辑器不会为其建立索引。请选择更小的顶层模块。",
+  "@rtlGenerateHostStemsTooLarge": {
+    "description": "Error in the Generate RTL Stems dialog inside an editor host when the generated stems file is larger than the editor's stems index reads, in megabytes",
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "rtlGenerateHostRefused": "编辑器拒绝了该请求（{reason}）。",
+  "@rtlGenerateHostRefused": {
+    "description": "Error in the Generate RTL Stems dialog inside an editor host when the editor refused to pick or save files; reason is a short code such as malformed",
+    "placeholders": {
+      "reason": {
+        "type": "String"
       }
     }
   },
@@ -7040,6 +7287,8 @@
   "settingsExtensionsSection": "扩展",
   "settingsRestoreTabsOnLaunchLabel": "启动时恢复标签页",
   "settingsRestoreTabsOnLaunchDescription": "WaveCrux 启动时重新打开上次会话的标签页。关闭后，已保存的会话仍保留在磁盘上，重新开启即可恢复。",
+  "settingsDiagnosticsEnabledLabel": "启用诊断",
+  "settingsDiagnosticsEnabledDescription": "在“工具”菜单中启用“标签页诊断”和“应用诊断”。调试版本和性能分析版本中始终启用。",
   "editorDiscardConfirmTitle": "放弃更改？",
   "editorDiscardConfirmBody": "您有未保存的更改。是否放弃？",
   "editorDiscardConfirmDiscard": "放弃",

@@ -9,6 +9,8 @@ import 'package:wavecrux/core/telemetry/wavecrux_telemetry_strings.dart';
 import 'package:wavecrux/domain/enums/device_class.dart';
 import 'package:wavecrux/l10n/generated/l10n.dart';
 
+import '../../../helpers/crux_control_finders.dart';
+
 // The disclosure widget itself now lives in `crux_telemetry`, and its own
 // behaviour — the callbacks, the pre-armed toggle, the 44 dp floor, the
 // PopScope — is tested there. What is left here is the *binding*, which is the
@@ -79,7 +81,7 @@ void main() {
     // an advertisement.
     expect(find.text(l10n.telemetryConsentTitle), findsOneWidget);
     expect(find.text(l10n.telemetryConsentBody), findsOneWidget);
-    expect(find.text(l10n.telemetryConsentLearnMore), findsOneWidget);
+    expect(findCruxButton(l10n.telemetryConsentLearnMore), findsOneWidget);
     expect(find.text(l10n.telemetryConsentToggleLabel), findsOneWidget);
     expect(find.text(l10n.telemetryConsentContinue), findsOneWidget);
   });

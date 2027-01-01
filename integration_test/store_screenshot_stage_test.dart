@@ -85,7 +85,7 @@ void main() {
 
     // The empty canvas offers the bundled sample; that is the first thing a
     // new install can do, so it is also what the screenshots show.
-    final sample = find.text('Open Sample Waveform');
+    final sample = find.byKey(const Key('emptyCanvasOpenSampleButton'));
     await pumpUntil(
       tester,
       () => sample.evaluate().isNotEmpty,

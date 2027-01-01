@@ -9,7 +9,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:wavecrux/domain/models/workspace.dart';
 import 'package:wavecrux/features/workspace/providers/workspace_provider.dart';
 import 'package:wavecrux/services/workspace/wavecrux_workspace_codec.dart';
-import 'package:wavecrux/services/workspace/window_bounds_store.dart';
 
 import '../../../helpers/product_telemetry_config.dart';
 
@@ -495,6 +494,32 @@ void main() {
           logger: (_) {},
         ).load();
         expect(windowBoundsFromExtras(reloaded.extras), bounds);
+      });
+    });
+
+    test('the launch-time peek reads back what a save wrote', () async {
+      await _withTempDir((dir) async {
+        final c = _containerFor(dir);
+        addTearDown(c.dispose);
+        final notifier = c.wavecruxWorkspace;
+        await c.read(workspaceProvider.future);
+
+        const bounds = WindowBounds(
+          left: -1600,
+          top: 24,
+          width: 1440,
+          height: 900,
+          maximized: true,
+        );
+        await notifier.setWindowBounds(bounds);
+        await notifier.flushPendingSave();
+
+        // What bootstrap() reads before the first frame, from the same
+        // directory and file the workspace service writes.
+        expect(
+          await peekPersistedWindowBounds(directoryFactory: () async => dir),
+          bounds,
+        );
       });
     });
 

@@ -18,10 +18,14 @@ import 'package:wavecrux/services/remote/wcp_server.dart';
 
 class _WcpSocket {
   _WcpSocket(this._socket) {
-    _socket.listen(
-      _onData,
-      onDone: _markClosed,
-      onError: (Object _) => _markClosed(),
+    // An error that is not a drop is completed into a future nobody may be
+    // awaiting; it then surfaces as an unhandled error and fails the test.
+    _socket.listen(_onData, onDone: _markReadClosed, onError: _onReadError);
+    // A server that drops a socket with unread input can reset it instead of
+    // closing it, and a write still in flight then fails here, outside any
+    // await in the test body.
+    unawaited(
+      _socket.done.then<void>((_) => _markClosed(), onError: _onSocketError),
     );
   }
 
@@ -31,11 +35,60 @@ class _WcpSocket {
   Completer<void>? _waiting;
   final Completer<void> _closed = Completer<void>();
 
+  /// Completed only by the read stream ending (clean close or a drop error),
+  /// never by the write side, so it shows that reading really failed.
+  final Completer<void> _readClosed = Completer<void>();
+
   /// Whether the server has hung up on this connection.
   bool get isClosed => _closed.isCompleted;
 
+  /// Whether the read stream has ended.
+  bool get isReadClosed => _readClosed.isCompleted;
+
+  void _markReadClosed() {
+    if (!_readClosed.isCompleted) _readClosed.complete();
+    _markClosed();
+  }
+
+  void _onReadError(Object error, [StackTrace? stack]) {
+    if (isConnectionDropError(error)) {
+      _markReadClosed();
+    } else {
+      if (!_readClosed.isCompleted) _readClosed.completeError(error, stack);
+      _onSocketError(error, stack);
+    }
+  }
+
+  /// Completes when the read stream has ended; throws [TimeoutException] if
+  /// reads still work.
+  Future<void> awaitReadClosed({
+    Duration timeout = const Duration(seconds: 3),
+  }) => _readClosed.future.timeout(timeout);
+
   void _markClosed() {
     if (!_closed.isCompleted) _closed.complete();
+  }
+
+  /// A drop (reset or broken pipe) counts as the server hanging up; any other
+  /// error is a real failure and is what [awaitClose] reports.
+  void _onSocketError(Object error, [StackTrace? stack]) {
+    if (_closed.isCompleted) return;
+    if (isConnectionDropError(error)) {
+      _markClosed();
+    } else {
+      _closed.completeError(error, stack);
+    }
+  }
+
+  /// Writes [bytes] without letting a drop that already happened fail the
+  /// test: the server may close mid-write, and either outcome is a drop.
+  void writeRaw(List<int> bytes) {
+    try {
+      _socket.add(bytes);
+    } on SocketException catch (e) {
+      if (!isConnectionDropError(e)) rethrow;
+      _markClosed();
+    }
   }
 
   /// Completes when the server closes the connection; throws
@@ -257,10 +310,14 @@ void main() {
           sent <= WcpServer.maxFrameBytes;
           sent += chunk.length
         ) {
-          ws._socket.add(chunk);
+          ws.writeRaw(chunk);
         }
 
+        // Clean close or reset: both are the server dropping the client.
         await ws.awaitClose();
+        await ws.awaitReadClosed();
+        expect(ws.isReadClosed, isTrue, reason: 'reads fail once dropped');
+        await untilNoClients(server);
         expect(server.connectedClients, 0);
       },
     );
@@ -1063,6 +1120,67 @@ void main() {
     });
   });
 
+  group('isConnectionDropError', () {
+    SocketException withErrno(int code) =>
+        SocketException('socket', osError: OSError('os', code));
+
+    test("accepts this host's connection reset and broken pipe", () {
+      // Literal per-host codes, not the helper's own getters.
+      final codes = Platform.isWindows
+          ? const [10054, 10058]
+          : Platform.isLinux
+          ? const [104, 32]
+          : const [54, 32];
+      for (final code in codes) {
+        expect(isConnectionDropError(withErrno(code)), isTrue, reason: '$code');
+      }
+    });
+
+    test('rejects a connection abort, a neighbouring code', () {
+      final aborted = Platform.isWindows
+          ? 10053
+          : Platform.isLinux
+          ? 103
+          : 53;
+      expect(isConnectionDropError(withErrno(aborted)), isFalse);
+    });
+
+    test('rejects every other failure', () {
+      expect(
+        isConnectionDropError(withErrno(Platform.isWindows ? 10024 : 24)),
+        isFalse,
+        reason: 'EMFILE is a fault, not a drop',
+      );
+      expect(
+        isConnectionDropError(const SocketException('no os error')),
+        isFalse,
+      );
+      expect(isConnectionDropError(StateError('not a socket error')), isFalse);
+    });
+  });
+
+  group('_WcpSocket drop handling', () {
+    test('a server that resets the client is seen as a drop', () async {
+      // A raw listener that closes with unread input pending: the platform may
+      // send FIN or RST, and both must read as "dropped".
+      final raw = await ServerSocket.bind('127.0.0.1', 0);
+      addTearDown(raw.close);
+      raw.listen((s) async {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        s.destroy();
+      });
+      final socket = await Socket.connect('127.0.0.1', raw.port);
+      addTearDown(socket.destroy);
+      final ws = _WcpSocket(socket);
+      for (var i = 0; i < 64; i++) {
+        ws.writeRaw(utf8.encode('x' * 65536));
+      }
+      await ws.awaitClose();
+      await ws.awaitReadClosed();
+      expect(ws.isReadClosed, isTrue);
+    });
+  });
+
   group('isPeerGoneSocketError', () {
     SocketException withErrno(int code) =>
         SocketException('socket', osError: OSError('os', code));
@@ -1102,3 +1220,24 @@ int get peerResetErrno => Platform.isWindows
     : Platform.isLinux
     ? 104
     : 54;
+
+/// EPIPE as this host numbers it (WSAESHUTDOWN on Windows).
+int get brokenPipeErrno => Platform.isWindows ? 10058 : 32;
+
+/// Whether [error] is how a client sees the server dropping its connection
+/// other than by a clean close: a reset (ECONNRESET) on read, or a broken pipe
+/// (EPIPE) on write. Anything else, including other [SocketException]s, is not
+/// a drop.
+bool isConnectionDropError(Object error) {
+  if (error is! SocketException) return false;
+  final code = error.osError?.errorCode;
+  return code == peerResetErrno || code == brokenPipeErrno;
+}
+
+/// Waits (up to 3 s) for the server to have released every client.
+Future<void> untilNoClients(WcpServer server) async {
+  final deadline = DateTime.now().add(const Duration(seconds: 3));
+  while (server.connectedClients != 0 && DateTime.now().isBefore(deadline)) {
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+  }
+}

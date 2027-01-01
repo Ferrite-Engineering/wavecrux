@@ -9,6 +9,7 @@ import 'package:wavecrux/domain/enums/display_format.dart';
 import 'package:wavecrux/domain/enums/var_direction.dart';
 import 'package:wavecrux/domain/enums/var_type.dart';
 import 'package:wavecrux/domain/interfaces/waveform_data_source.dart';
+import 'package:wavecrux/domain/models/app_settings.dart';
 import 'package:wavecrux/domain/models/bitfield_translator_config.dart';
 import 'package:wavecrux/domain/models/scope.dart';
 import 'package:wavecrux/domain/models/signal_change.dart';
@@ -16,6 +17,7 @@ import 'package:wavecrux/domain/models/signal_filter.dart';
 import 'package:wavecrux/domain/models/signal_group.dart';
 import 'package:wavecrux/domain/models/timescale.dart';
 import 'package:wavecrux/domain/models/variable.dart';
+import 'package:wavecrux/features/settings/providers/settings_providers.dart';
 import 'package:wavecrux/features/viewer/providers/signal_group_providers.dart';
 
 Variable _v(String name) => Variable(
@@ -1636,6 +1638,155 @@ void main() {
       expect(identical(c.read(signalGroupsProvider), before), isTrue);
     });
   });
+
+  // ── Settings > Default Display Format ────────────────────────────────────────
+
+  group('new rows use Settings > Default Display Format', () {
+    Variable bus(String name, {int width = 8}) => Variable(
+      name: name,
+      varType: VarType.wire,
+      direction: VarDirection.unknown,
+      signalRef: 'ref_$name',
+      scopePath: 'top',
+      bitWidth: width,
+    );
+
+    Future<ProviderContainer> withFormat(DisplayFormat f) async {
+      final c = ProviderContainer(
+        overrides: [
+          appSettingsProvider.overrideWith(() => _FixedSettings(f)),
+        ],
+      );
+      addTearDown(c.dispose);
+      await c.read(appSettingsProvider.future);
+      return c;
+    }
+
+    test('addSignal: a multi-bit signal starts in the chosen format', () async {
+      final c = await withFormat(DisplayFormat.binary);
+      c.read(signalGroupsProvider.notifier).addSignal(bus('data'));
+      expect(
+        c.read(signalGroupsProvider).entries.single.format,
+        DisplayFormat.binary,
+      );
+    });
+
+    test(
+      'addSignals: every multi-bit signal starts in the chosen format',
+      () async {
+        final c = await withFormat(DisplayFormat.unsignedDecimal);
+        c.read(signalGroupsProvider.notifier).addSignals([
+          bus('a'),
+          bus('b', width: 16),
+        ]);
+        expect(
+          c.read(signalGroupsProvider).entries.map((e) => e.format),
+          everyElement(DisplayFormat.unsignedDecimal),
+        );
+      },
+    );
+
+    test('addSignalsChunked uses the chosen format', () async {
+      final c = await withFormat(DisplayFormat.octal);
+      final ok = await c.read(signalGroupsProvider.notifier).addSignalsChunked([
+        bus('a'),
+        bus('b'),
+      ], chunkSize: 1);
+      expect(ok, isTrue);
+      expect(
+        c.read(signalGroupsProvider).entries.map((e) => e.format),
+        everyElement(DisplayFormat.octal),
+      );
+    });
+
+    test('prependArrangement uses the chosen format', () async {
+      final c = await withFormat(DisplayFormat.binary);
+      c
+          .read(signalGroupsProvider.notifier)
+          .prependArrangement(
+            lead: [bus('a')],
+            groups: [
+              (name: 'g', signals: [bus('b')]),
+            ],
+          );
+      final rows = c.read(signalGroupsProvider).entries;
+      expect(rows.first.format, DisplayFormat.binary);
+      expect(rows.last.children.single.format, DisplayFormat.binary);
+    });
+
+    test('1-bit, real and string signals keep hexadecimal', () async {
+      final c = await withFormat(DisplayFormat.binary);
+      const real = Variable(
+        name: 'r',
+        varType: VarType.real,
+        direction: VarDirection.unknown,
+        signalRef: 'ref_r',
+        scopePath: 'top',
+      );
+      c.read(signalGroupsProvider.notifier).addSignals([
+        bus('bit', width: 1),
+        real,
+      ]);
+      expect(
+        c.read(signalGroupsProvider).entries.map((e) => e.format),
+        everyElement(DisplayFormat.hexadecimal),
+      );
+    });
+
+    test('formats that need a per-signal config stay hexadecimal', () async {
+      for (final f in [DisplayFormat.fixedPointQ, DisplayFormat.namedEnum]) {
+        final c = await withFormat(f);
+        c.read(signalGroupsProvider.notifier).addSignal(bus('data'));
+        expect(
+          c.read(signalGroupsProvider).entries.single.format,
+          DisplayFormat.hexadecimal,
+        );
+      }
+    });
+
+    test('settings not yet loaded: hexadecimal', () {
+      final c = _container();
+      c.read(signalGroupsProvider.notifier).addSignal(bus('data'));
+      expect(
+        c.read(signalGroupsProvider).entries.single.format,
+        DisplayFormat.hexadecimal,
+      );
+    });
+
+    test('a session restore keeps the saved hexadecimal rows', () async {
+      final c = await withFormat(DisplayFormat.binary);
+      c
+          .read(signalGroupsProvider.notifier)
+          .restoreFromSession(
+            SignalGroup(
+              entries: [
+                SignalEntry.signal(
+                  id: 'saved',
+                  signalRef: 'ref_data',
+                  displayName: 'data',
+                  // The saved format is the point of the test, so it is named
+                  // even though it equals the constructor default.
+                  // ignore: avoid_redundant_argument_values
+                  format: DisplayFormat.hexadecimal,
+                ),
+              ],
+            ),
+          );
+      expect(
+        c.read(signalGroupsProvider).entries.single.format,
+        DisplayFormat.hexadecimal,
+      );
+    });
+  });
+}
+
+/// Serves a fixed Settings > Default Display Format.
+class _FixedSettings extends AppSettingsNotifier {
+  _FixedSettings(this._format);
+  final DisplayFormat _format;
+  @override
+  Future<AppSettings> build() async =>
+      AppSettings(defaultDisplayFormat: _format);
 }
 
 /// Minimal [WaveformDataSource] stub for [reresolveSignalRefs] tests. Only

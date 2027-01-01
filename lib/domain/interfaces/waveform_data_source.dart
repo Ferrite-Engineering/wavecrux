@@ -116,6 +116,82 @@ abstract class WaveformDataSource {
   String? get version;
 }
 
+/// A [WaveformDataSource] that loads several signals together for less than
+/// the cost of loading them one by one (the FFI provider reads an FST file
+/// once for the whole set instead of once per signal).
+///
+/// Callers use the [WaveformDataSourceLoadSignals.loadSignals] extension,
+/// which picks this up and otherwise falls back to one [loadSignal] call at a
+/// time.
+abstract interface class BatchSignalSource {
+  /// Loads every ref in [signalRefs], with the semantics of
+  /// [WaveformDataSourceLoadSignals.loadSignals].
+  Future<void> loadSignals(Iterable<String> signalRefs);
+}
+
+/// Loading a set of signals through any [WaveformDataSource].
+extension WaveformDataSourceLoadSignals on WaveformDataSource {
+  /// Loads every signal in [signalRefs]. A ref that fails to load does not
+  /// stop the others: every ref is attempted, and the returned future then
+  /// completes with the first failure, or normally when all loaded. Refs
+  /// already loaded cost nothing.
+  ///
+  /// A [BatchSignalSource] loads the set together; any other source loads one
+  /// signal at a time with [loadSignal].
+  Future<void> loadSignals(Iterable<String> signalRefs) async {
+    if (this case final BatchSignalSource batch) {
+      await batch.loadSignals(signalRefs);
+      return;
+    }
+    Object? firstError;
+    StackTrace? firstStack;
+    for (final ref in signalRefs) {
+      if (isSignalLoaded(ref)) continue;
+      try {
+        await loadSignal(ref);
+      } on Object catch (e, st) {
+        firstError ??= e;
+        firstStack ??= st;
+      }
+    }
+    if (firstError != null) Error.throwWithStackTrace(firstError, firstStack!);
+  }
+}
+
+/// A [WaveformDataSource] whose loads run in the background and can be
+/// stopped one signal at a time (the FFI provider's worker isolate).
+///
+/// Callers use the [WaveformDataSourceCancelLoads.cancelSignalLoads]
+/// extension, which is a no-op for a source whose loads finish at once.
+abstract interface class CancellableSignalSource {
+  /// Stops the loads of [signalRefs] that have not finished. Each stopped
+  /// load completes with a [SignalLoadCancelledException]; a signal already
+  /// loaded stays loaded.
+  void cancelSignalLoads(Iterable<String> signalRefs);
+}
+
+/// Stopping signal loads through any [WaveformDataSource].
+extension WaveformDataSourceCancelLoads on WaveformDataSource {
+  /// Stops the unfinished loads of [signalRefs] (see
+  /// [CancellableSignalSource.cancelSignalLoads]). Does nothing for a source
+  /// that is not a [CancellableSignalSource].
+  void cancelSignalLoads(Iterable<String> signalRefs) {
+    if (this case final CancellableSignalSource cancellable) {
+      cancellable.cancelSignalLoads(signalRefs);
+    }
+  }
+}
+
+/// Completes a signal load that was stopped before it finished: the source
+/// opened another file or closed, or its pending loads were cancelled. The
+/// signal is not loaded; asking again loads it.
+class SignalLoadCancelledException implements Exception {
+  const SignalLoadCancelledException();
+
+  @override
+  String toString() => 'Signal load cancelled';
+}
+
 /// Thrown by a [WaveformDataSource] when it fails to open a file.
 ///
 /// [reason] is the underlying parser's own message — e.g. for a malformed

@@ -72,6 +72,13 @@ final class FileWatchDeleted extends FileWatchState {
 // has settled.
 const _watchSettleDuration = Duration(seconds: 2);
 
+/// Builds the service a [FileWatcherNotifier] watches with. Tests replace it
+/// with one fed by a stream they control, so no platform file watch (which
+/// macOS does not always deliver) is involved.
+@visibleForTesting
+FileWatcherService Function() fileWatcherServiceFactory =
+    FileWatcherService.new;
+
 @Riverpod(keepAlive: true)
 class FileWatcherNotifier extends _$FileWatcherNotifier {
   late final FileWatcherService _service;
@@ -81,7 +88,7 @@ class FileWatcherNotifier extends _$FileWatcherNotifier {
 
   @override
   FileWatchState build() {
-    _service = FileWatcherService();
+    _service = fileWatcherServiceFactory();
 
     ref
       ..onDispose(() {
@@ -93,7 +100,18 @@ class FileWatcherNotifier extends _$FileWatcherNotifier {
       ..listen<AsyncValue<WaveformDataSource?>>(
         waveformSourceProvider,
         (_, next) {
-          if (!next.isLoading) _restartWatch();
+          if (next.isLoading) {
+            // A (re)load of the file settles whatever change was pending
+            // against the old one, so settle it when the load starts, not
+            // when it ends: the old watch stays live through the load, and a
+            // change that lands during it is newer than the data being read
+            // and must survive to prompt again. Without this reset a
+            // `FileWatchChanged` survived a reload from the menu or a script,
+            // so the next real change (an equal state) raised no notice.
+            state = const FileWatchIdle();
+          } else {
+            _restartWatch();
+          }
         },
       );
 
@@ -115,7 +133,6 @@ class FileWatcherNotifier extends _$FileWatcherNotifier {
     _settleTimer = null;
     _settling = false;
     _service.stopWatching();
-
     final path = ref.read(waveformSourceProvider.notifier).currentFilePath;
     if (path == null) {
       state = const FileWatchIdle();

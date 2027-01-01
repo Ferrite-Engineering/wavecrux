@@ -109,7 +109,9 @@ class _ValueColumnPanelState extends ConsumerState<ValueColumnPanel> {
     // in the centre pane. This pane reserves their *rendered* height (invisibly,
     // below) so its value rows start at the same y as the canvas lanes — without
     // it the values sit one overlay-height (e.g. 10 dp SVA) above their waves.
-    final overlayLayers = ref.watch(timelineOverlayLayersProvider);
+    // The same visible set as the canvas column: a hidden layer is not
+    // mounted there, so it reserves nothing here either.
+    final overlayLayers = watchVisibleTimelineOverlayLayers(ref);
     // Bottom padding equal to the total transaction-lane height appended to
     // the canvas. Matches [SignalListPanel]'s padding so the three columns
     // share an identical scroll extent and stay vertically aligned when the

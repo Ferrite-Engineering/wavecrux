@@ -1,6 +1,7 @@
 // Copyright 2026 Ferrite Engineering LLC
 // SPDX-License-Identifier: Apache-2.0
 
+import 'package:crux_ide_layout/crux_ide_layout.dart';
 import 'package:crux_material/crux_material.dart';
 import 'package:crux_theme/crux_theme.dart'
     show kCruxMonoFontFamily, kCruxMonoFontFamilyFallback;
@@ -180,7 +181,7 @@ class StageBindingsPane extends ConsumerWidget {
                   ),
                 ),
                 if (autoBindService != null && widgetDef != null)
-                  IconButton(
+                  CruxIconButton(
                     icon: const Icon(Icons.auto_fix_high, size: 16),
                     tooltip: l10n.stageBoardAutoBindButton,
                     onPressed: () => _runAutoBind(
@@ -192,7 +193,7 @@ class StageBindingsPane extends ConsumerWidget {
                       title: autoBindTitle,
                     ),
                   ),
-                IconButton(
+                CruxIconButton(
                   icon: const Icon(Icons.close, size: 16),
                   tooltip: l10n.stageBindingsPaneCloseTooltip,
                   onPressed: () =>
@@ -438,12 +439,7 @@ class StageBindingRow extends ConsumerWidget {
                     ),
                   ),
                   if (!isUnbound)
-                    IconButton(
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(
-                        maxWidth: 24,
-                        maxHeight: 24,
-                      ),
+                    CruxIconButton(
                       icon: const Icon(Icons.close, size: 14),
                       tooltip: l10n.stageInstanceClearBindingTooltip,
                       onPressed: () => ref

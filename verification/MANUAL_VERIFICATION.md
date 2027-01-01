@@ -22,7 +22,7 @@
 
 ## 1. Pre-flight
 
-- [ ] Debug or profile build with diagnostics panel always available, OR release build with diagnostics opt-in enabled in Settings → Advanced
+- [ ] Debug or profile build with diagnostics panel always available, OR release build with diagnostics opt-in enabled in Settings → General → Enable diagnostics (release builds only, off by default)
 - [ ] All fixtures present under `verification/fixtures/` (one-time per release)
 - [ ] Baseline diagnostics report captured: `baseline_report_<release>.txt`
 

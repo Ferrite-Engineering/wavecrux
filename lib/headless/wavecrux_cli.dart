@@ -38,6 +38,9 @@ const String kWaveCruxOpenCoreLicenseHelp =
     'A license file for the tools that need one. The five tools of this '
     'binary are free and read none.';
 
+/// What a person types to run the open-core binary.
+const String kWaveCruxBinaryName = 'wavecrux';
+
 /// The headless command line: `wavecrux <command> ...`.
 class WaveCruxCli {
   /// A command line serving [commands], opening files through [cache].
@@ -47,12 +50,15 @@ class WaveCruxCli {
   /// by default the one that sends under the consent the desktop app
   /// recorded (never when `CI` is set). [instructions] is the paragraph
   /// `initialize` returns and [licenseHelp] the `mcp --license-file` help:
-  /// another edition serving more commands gives its own. [mapFailure]
+  /// another edition serving more commands gives its own. [binaryName] is
+  /// what a person types to run this binary: help, errors and `--version`
+  /// say it, while the documents name [program]. [mapFailure]
   /// exists for the mutation proof only.
   WaveCruxCli({
     List<WaveCommand>? commands,
     WaveFileCache? cache,
     this.program = kWaveCruxProgram,
+    this.binaryName = kWaveCruxBinaryName,
     this.instructions = kWaveCruxMcpInstructions,
     this.licenseHelp = kWaveCruxOpenCoreLicenseHelp,
     McpExitCodes? exitCodes,
@@ -75,6 +81,9 @@ class WaveCruxCli {
   /// The program the documents name.
   final McpProgram program;
 
+  /// The binary's own name, which help, errors and `--version` say.
+  final String binaryName;
+
   /// The `instructions` paragraph the server's `initialize` returns.
   final String instructions;
 
@@ -88,6 +97,16 @@ class WaveCruxCli {
   final WaveCommandContext commandContext;
 
   final FutureOr<McpTelemetry?> Function() _telemetry;
+
+  /// [command]'s usage line, run by this binary's name: the open core's
+  /// commands spell theirs with `wavecrux`.
+  String _invocation(WaveCommand command) {
+    const core = '$kWaveCruxBinaryName ';
+    final line = command.invocation;
+    return line.startsWith(core)
+        ? '$binaryName ${line.substring(core.length)}'
+        : line;
+  }
 
   WaveCommand? _command(String name) {
     for (final c in commands) {
@@ -147,7 +166,7 @@ class WaveCruxCli {
       return argv.isEmpty ? exitCodes.usageError : 0;
     }
     if (argv.first == '--version') {
-      out.writeln('${program.name} ${program.version}');
+      out.writeln('$binaryName ${program.version}');
       return 0;
     }
     final name = argv.first;
@@ -164,7 +183,7 @@ class WaveCruxCli {
     final command = _command(name);
     if (command == null) {
       err
-        ..writeln('${program.name}: unknown command `$name`')
+        ..writeln('$binaryName: unknown command `$name`')
         ..write(usage());
       return exitCodes.usageError;
     }
@@ -172,7 +191,7 @@ class WaveCruxCli {
       out
         ..writeln(command.summary)
         ..writeln()
-        ..writeln('Usage: ${command.invocation}')
+        ..writeln('Usage: ${_invocation(command)}')
         ..writeln(_parserFor(command).usage);
       return 0;
     }
@@ -194,7 +213,7 @@ class WaveCruxCli {
         if (d.fix != null) err.writeln('  fix: ${d.fix}');
       }
       if (doc.outcome == McpOutcome.usageError) {
-        err.writeln('Usage: ${command.invocation}');
+        err.writeln('Usage: ${_invocation(command)}');
       }
     }
     return exitCodes.exitCodeFor(doc.outcome);
@@ -204,7 +223,7 @@ class WaveCruxCli {
   String usage() {
     final b = StringBuffer()
       ..writeln(
-        '${program.name} ${program.version}: read waveforms from the '
+        '$binaryName ${program.version}: read waveforms from the '
         'command line, or serve them to an agent over MCP.',
       )
       ..writeln()
@@ -218,7 +237,7 @@ class WaveCruxCli {
       )
       ..writeln()
       ..writeln(
-        'Add --json for the JSON document; `${program.name} <command> '
+        'Add --json for the JSON document; `$binaryName <command> '
         "--help` for a command's flags.",
       );
     return b.toString();
@@ -268,7 +287,7 @@ class WaveCruxCli {
       parsed = parser.parse(args);
     } on FormatException catch (e) {
       err
-        ..writeln('${program.name} mcp: ${e.message}')
+        ..writeln('$binaryName mcp: ${e.message}')
         ..writeln(parser.usage);
       return exitCodes.usageError;
     }
@@ -280,14 +299,14 @@ class WaveCruxCli {
         )
         ..writeln()
         ..writeln(
-          'Usage: ${program.name} mcp [--root <dir>] '
+          'Usage: $binaryName mcp [--root <dir>] '
           '[--license-file <path>]',
         )
         ..writeln(parser.usage);
       return 0;
     }
     if (parsed.rest.isNotEmpty) {
-      err.writeln('${program.name} mcp: unexpected `${parsed.rest.first}`');
+      err.writeln('$binaryName mcp: unexpected `${parsed.rest.first}`');
       return exitCodes.usageError;
     }
     final root = parsed.option('root')!;
@@ -295,7 +314,7 @@ class WaveCruxCli {
     final server = this.server(root: root, telemetry: await _telemetry());
     final problem = server.confinement.rootProblem();
     if (problem != null) {
-      err.writeln('${program.name} mcp: $problem');
+      err.writeln('$binaryName mcp: $problem');
       return exitCodes.usageError;
     }
     try {
@@ -303,7 +322,7 @@ class WaveCruxCli {
     } on Object catch (e) {
       // A broken stdin ends the session: the server has answered the
       // requests it already read. Say so and fail, never exit 0.
-      err.writeln('${program.name} mcp: the input failed: $e');
+      err.writeln('$binaryName mcp: the input failed: $e');
       return exitCodes.engineError;
     } finally {
       await commandContext.cache.closeAll();

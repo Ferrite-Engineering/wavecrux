@@ -8,15 +8,18 @@ import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:wavecrux/domain/enums/display_format.dart';
 import 'package:wavecrux/domain/enums/scope_type.dart';
 import 'package:wavecrux/domain/enums/var_direction.dart';
 import 'package:wavecrux/domain/enums/var_type.dart';
 import 'package:wavecrux/domain/interfaces/waveform_data_source.dart';
+import 'package:wavecrux/domain/models/app_settings.dart';
 import 'package:wavecrux/domain/models/scope.dart';
 import 'package:wavecrux/domain/models/signal_filter.dart';
 import 'package:wavecrux/domain/models/variable.dart';
 import 'package:wavecrux/domain/models/workspace.dart';
 import 'package:wavecrux/features/cursors/providers/cursor_providers.dart';
+import 'package:wavecrux/features/settings/providers/settings_providers.dart';
 import 'package:wavecrux/features/tabs/providers/tab_providers.dart';
 import 'package:wavecrux/features/viewer/providers/signal_group_providers.dart';
 import 'package:wavecrux/features/viewer/providers/time_providers.dart';
@@ -1731,4 +1734,112 @@ void main() {
       expect(again, isNotNull);
     });
   });
+
+  // Settings > Default Display Format must reach rows that add_items creates.
+  group(
+    'RemoteControlNotifier — add_items uses the default display format',
+    () {
+      late ProviderContainer container;
+      late TabContainerManager tcm;
+      late _MockSource source;
+      late int port;
+
+      const wide = Variable(
+        name: 'wide',
+        varType: VarType.wire,
+        direction: VarDirection.unknown,
+        signalRef: 'W',
+        scopePath: 'top',
+        bitWidth: 8,
+      );
+      const bit = Variable(
+        name: 'bit',
+        varType: VarType.wire,
+        direction: VarDirection.unknown,
+        signalRef: 'B1',
+        scopePath: 'top',
+        bitWidth: 1,
+      );
+
+      setUp(() async {
+        source = _MockSource();
+        when(
+          () => source.findVariables(const SignalFilter()),
+        ).thenReturn([wide, bit]);
+        when(() => source.rootScopes).thenReturn(const [
+          Scope(
+            name: 'top',
+            type: ScopeType.module,
+            path: 'top',
+            variables: [wide, bit],
+          ),
+        ]);
+        when(() => source.startTime).thenReturn(0);
+        when(() => source.isSignalLoaded(any())).thenReturn(false);
+        when(() => source.loadSignal(any())).thenAnswer((_) async {});
+        when(() => source.valueAt(any(), any())).thenReturn('42');
+        when(source.close).thenReturn(null);
+
+        tcm = TabContainerManager(
+          extraTabOverrides: [
+            waveformSourceProvider.overrideWith(
+              () => _ReloadableFakeNotifier(source),
+            ),
+          ],
+        );
+        container = ProviderContainer(
+          overrides: [
+            productTelemetryConfig,
+            tabContainerManagerProvider.overrideWithValue(tcm),
+            appSettingsProvider.overrideWith(_BinaryDefaultSettings.new),
+          ],
+        );
+        tcm.init(container);
+        // The settings load is async; the add must see the loaded value.
+        await container.read(appSettingsProvider.future);
+        await container.read(remoteControlProvider.notifier).startServer(0);
+        port = container.read(remoteControlProvider).port;
+      });
+
+      tearDown(() async {
+        await container.read(remoteControlProvider.notifier).stopServer();
+        tcm.dispose();
+        container.dispose();
+      });
+
+      test(
+        'a multi-bit signal added over WCP is binary, a 1-bit is not forced',
+        () async {
+          final socket = await Socket.connect('127.0.0.1', port);
+          addTearDown(socket.destroy);
+          final ws = _WcpSocket(socket);
+          await ws.next(); // greeting
+          ws.send({
+            'type': 'command',
+            'id': 7,
+            'command': 'add_items',
+            'data': {
+              'paths': ['top.wide', 'top.bit'],
+            },
+          });
+          final msg = await ws.next();
+          expect(msg['type'], 'response');
+          final rows = tcm
+              .containerFor(container.read(activeTabIdProvider))
+              .read(signalGroupsProvider)
+              .entries;
+          expect(rows, hasLength(2));
+          expect(rows[0].format, DisplayFormat.binary);
+          expect(rows[1].format, DisplayFormat.hexadecimal);
+        },
+      );
+    },
+  );
+}
+
+/// Serves Binary as the Settings > Default Display Format.
+class _BinaryDefaultSettings extends AppSettingsNotifier {
+  @override
+  Future<AppSettings> build() async =>
+      const AppSettings(defaultDisplayFormat: DisplayFormat.binary);
 }

@@ -134,7 +134,29 @@ class WaveformSourceNotifier extends _$WaveformSourceNotifier {
   int? sourceFileSizeBytes;
 
   @override
-  AsyncValue<WaveformDataSource?> build() => const AsyncData(null);
+  AsyncValue<WaveformDataSource?> build() {
+    ref.onDispose(_releaseOnDispose);
+    return const AsyncData(null);
+  }
+
+  /// Closing a tab disposes its container, and with it this notifier: the
+  /// tab's source must go too, or its worker isolate keeps running the load
+  /// it was given and holds the whole waveform in memory until the app
+  /// exits (wavecrux#140). Closing a [WellenProvider] cancels its loads,
+  /// stops its worker and clears its caches; an open still in flight is
+  /// superseded and its source closed the same way.
+  void _releaseOnDispose() {
+    _loadToken++;
+    _activeSource?.close();
+    _activeSource = null;
+    _pendingSource?.close();
+    _pendingSource = null;
+    final accessing = _accessingPath;
+    _accessingPath = null;
+    if (accessing != null) {
+      unawaited(SecurityScopedBookmarkService.stopAccessing(accessing));
+    }
+  }
 
   /// Records `file.opened` for a load that has already committed to [state].
   ///
@@ -279,6 +301,9 @@ class WaveformSourceNotifier extends _$WaveformSourceNotifier {
         originalFormat = legacyOrigin;
       }
 
+      // Superseded, cancelled or disposed (the tab closed) while the file was
+      // probed: spawn no worker for it.
+      if (_loadToken != token) return;
       final wellenSource = WellenProvider();
       _pendingSource = wellenSource;
       await wellenSource.openFile(openPath);

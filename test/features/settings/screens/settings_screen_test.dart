@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import 'package:crux_ide_layout/crux_ide_layout.dart'
-    show CruxPopUpButton, CruxSegmentedControl;
+    show CruxButton, CruxButtonVariant, CruxPopUpButton, CruxSegmentedControl;
 import 'package:crux_material/crux_material.dart';
 import 'package:crux_settings/crux_settings.dart';
 import 'package:crux_settings_ui/crux_settings_ui.dart';
@@ -16,12 +16,14 @@ import 'package:wavecrux/core/telemetry/wavecrux_telemetry_storage.dart';
 import 'package:wavecrux/core/telemetry/wavecrux_telemetry_strings.dart';
 import 'package:wavecrux/domain/enums/display_format.dart';
 import 'package:wavecrux/domain/models/app_settings.dart';
+import 'package:wavecrux/features/diagnostics/providers/diagnostics_providers.dart';
 import 'package:wavecrux/features/settings/providers/settings_providers.dart';
 import 'package:wavecrux/features/settings/screens/settings_screen.dart';
 import 'package:wavecrux/features/settings/widgets/color_theme_section.dart';
 import 'package:wavecrux/l10n/generated/l10n.dart';
 import 'package:wavecrux/services/settings/settings_service.dart';
 
+import '../../../helpers/crux_control_finders.dart';
 import '../../../helpers/cxp_test_overrides.dart';
 
 // ── Mock ─────────────────────────────────────────────────────────────────────
@@ -37,12 +39,19 @@ const _locales = <Locale>[
   Locale('ko'),
 ];
 
-Widget _wrap({WaveCruxSettingsService? service, Locale? locale}) {
+Widget _wrap({
+  WaveCruxSettingsService? service,
+  Locale? locale,
+  bool diagnosticsForcedByBuildMode = true,
+}) {
   final mock = service ?? _defaultMock();
   return ProviderScope(
     overrides: [
       ...cxpTestOverrides,
       settingsServiceProvider.overrideWithValue(mock),
+      diagnosticsForcedByBuildModeProvider.overrideWithValue(
+        diagnosticsForcedByBuildMode,
+      ),
     ],
     child: MaterialApp(
       localizationsDelegates: L10N.localizationsDelegates,
@@ -243,6 +252,21 @@ void main() {
       );
     });
 
+    testWidgets('Reset session is the owned control, in the destructive role', (
+      tester,
+    ) async {
+      await tester.pumpWidget(_wrap());
+      await tester.pumpAndSettle();
+      await _selectCategory(tester, 'File Handling');
+      final reset = find.byKey(const Key('settingsResetSessionButton'));
+      await tester.ensureVisible(reset);
+      expect(tester.widget(reset), isA<CruxButton>());
+      expect(
+        tester.widget<CruxButton>(reset).variant,
+        CruxButtonVariant.destructive,
+      );
+    });
+
     testWidgets('selecting File Handling reveals the auto-reload segments', (
       tester,
     ) async {
@@ -274,9 +298,9 @@ void main() {
       await tester.pumpAndSettle();
       await _selectCategory(tester, 'Keyboard Shortcuts');
       // The editable section exposes import/export/reset-all controls.
-      expect(find.text('Import…'), findsOneWidget);
-      expect(find.text('Export…'), findsOneWidget);
-      expect(find.text('Reset all'), findsOneWidget);
+      expect(findCruxButton('Import…'), findsOneWidget);
+      expect(findCruxButton('Export…'), findsOneWidget);
+      expect(findCruxButton('Reset all'), findsOneWidget);
     });
 
     testWidgets('selecting Remote Control (enabled) shows port + status rows', (
@@ -363,6 +387,67 @@ void main() {
             any(
               that: predicate<AppSettings>((s) => !s.autoCheckForUpdates),
             ),
+          ),
+        ).called(1);
+      },
+    );
+
+    testWidgets(
+      'General → Enable diagnostics is hidden in debug and profile builds, '
+      'where the surfaces are always on',
+      (tester) async {
+        await tester.pumpWidget(_wrap());
+        await tester.pumpAndSettle();
+        await _selectCategory(tester, 'General');
+        expect(find.text('Enable diagnostics'), findsNothing);
+        expect(
+          find.byKey(const Key('settings.diagnosticsEnabled')),
+          findsNothing,
+        );
+      },
+    );
+
+    testWidgets(
+      'General → Enable diagnostics (release build) is off by default, sits '
+      'after the other toggles and persists when turned on',
+      (tester) async {
+        final mock = _defaultMock();
+        await tester.pumpWidget(
+          _wrap(service: mock, diagnosticsForcedByBuildMode: false),
+        );
+        await tester.pumpAndSettle();
+        await _selectCategory(tester, 'General');
+
+        final switchFinder = find.byKey(
+          const Key('settings.diagnosticsEnabled'),
+        );
+        expect(switchFinder, findsOneWidget);
+        expect(find.text('Enable diagnostics'), findsOneWidget);
+        expect(tester.widget<CruxFormRow>(switchFinder).value, isFalse);
+
+        // Order, as LintCrux, SimCrux and NetCrux: restore tabs, update
+        // check, diagnostics, then WaveCrux's log verbosity.
+        double top(Key k) => tester.getTopLeft(find.byKey(k)).dy;
+        expect(
+          top(const Key('settingsRestoreTabsSwitch')),
+          lessThan(top(const Key('settingsAutoCheckUpdatesSwitch'))),
+        );
+        expect(
+          top(const Key('settingsAutoCheckUpdatesSwitch')),
+          lessThan(top(const Key('settings.diagnosticsEnabled'))),
+        );
+        expect(
+          top(const Key('settings.diagnosticsEnabled')),
+          lessThan(top(const Key('settingsLogVerbosityDropdown'))),
+        );
+
+        await tester.tap(switchFinder);
+        await tester.pumpAndSettle();
+
+        expect(tester.widget<CruxFormRow>(switchFinder).value, isTrue);
+        verify(
+          () => mock.save(
+            any(that: predicate<AppSettings>((s) => s.diagnosticsEnabled)),
           ),
         ).called(1);
       },

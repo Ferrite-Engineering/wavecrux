@@ -88,7 +88,7 @@ class BindCustomTranslatorDialog extends ConsumerWidget {
                   ),
                 if (presets.isNotEmpty) const Divider(),
                 // Built-in RISC-V disassembly translator (Open Core).
-                ListTile(
+                CruxListRow(
                   leading: const Icon(Icons.memory_outlined),
                   title: Text(l10n.bindCustomTranslatorRiscv),
                   onTap: () => Navigator.of(context).pop(
@@ -111,7 +111,7 @@ class BindCustomTranslatorDialog extends ConsumerWidget {
                   )
                 else
                   for (final def in translators)
-                    ListTile(
+                    CruxListRow(
                       leading: const Icon(Icons.account_tree_outlined),
                       title: Text(def.name),
                       subtitle: Text(
@@ -179,7 +179,7 @@ class _PresetTile extends ConsumerWidget {
     final showBadge =
         preset.requiredTier != LicenseTier.openCore &&
         preset.requiredTier != LicenseTier.edu;
-    return ListTile(
+    return CruxListRow(
       key: ValueKey('translator_preset_${preset.id}'),
       leading: Icon(preset.icon),
       title: Row(

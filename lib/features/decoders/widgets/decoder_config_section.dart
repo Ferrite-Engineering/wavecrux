@@ -3,9 +3,9 @@
 
 import 'dart:async';
 
+import 'package:crux_a11y/crux_a11y.dart' show CruxFocusRing, CruxPressable;
 import 'package:crux_dock/crux_dock.dart';
-import 'package:crux_ide_layout/crux_ide_layout.dart'
-    show CruxPopUpButton, CruxPopUpItem, announceCrux;
+import 'package:crux_ide_layout/crux_ide_layout.dart';
 import 'package:crux_material/crux_material.dart';
 import 'package:crux_policy/crux_policy.dart' show PolicySource;
 import 'package:crux_settings_ui/crux_settings_ui.dart';
@@ -18,21 +18,25 @@ import 'package:wavecrux/domain/enums/decoder_parameter_type.dart';
 import 'package:wavecrux/domain/models/decoder_config.dart';
 import 'package:wavecrux/domain/models/decoder_definition.dart';
 import 'package:wavecrux/domain/models/decoder_parameter.dart';
+import 'package:wavecrux/domain/models/decoder_stream.dart';
 import 'package:wavecrux/domain/models/signal_binding.dart';
 import 'package:wavecrux/domain/models/variable.dart';
 import 'package:wavecrux/features/decoders/l10n/decoder_strings.dart';
 import 'package:wavecrux/features/decoders/providers/active_decoders_provider.dart';
 import 'package:wavecrux/features/decoders/providers/decoder_config_label_resolver_provider.dart';
 import 'package:wavecrux/features/decoders/widgets/decoder_auto_bind_preview_dialog.dart';
+import 'package:wavecrux/features/decoders/widgets/decoder_signal_picker_dialog.dart';
 import 'package:wavecrux/features/signal_tree/providers/signal_tree_providers.dart';
 import 'package:wavecrux/features/viewer/inspector_openers.dart';
 import 'package:wavecrux/features/viewer/providers/inspector_providers.dart';
 import 'package:wavecrux/l10n/generated/l10n.dart';
 import 'package:wavecrux/plugins/decoder_registry.dart';
 import 'package:wavecrux/services/decoders/decoder_auto_bind_service.dart';
+import 'package:wavecrux/services/decoders/decoder_chain.dart';
 import 'package:wavecrux/services/policy/org_decoder_settings.dart';
 
-/// The Inspector's decoder sections: signal bindings, then parameters, for
+/// The Inspector's decoder sections: inputs (for a decoder that reads
+/// another decoder's output), signal bindings, then parameters, for
 /// an active decoder ([InspectedDecoder]) or one being added
 /// ([InspectedNewDecoder]). Null when [target] is neither or the decoder no
 /// longer exists.
@@ -117,7 +121,8 @@ class _DecoderConfigSectionState extends ConsumerState<DecoderConfigSection> {
     final seed = _seed;
     if (seed != null &&
         seed.initialBindingsMatch(active.config) &&
-        seed.initialParamsMatch(active.config)) {
+        seed.initialParamsMatch(active.config) &&
+        seed.initialInputsMatch(active.config)) {
       return seed;
     }
     return _seed = seedDecoderDraft(
@@ -126,6 +131,7 @@ class _DecoderConfigSectionState extends ConsumerState<DecoderConfigSection> {
       signalsByPath: _signals,
       instanceId: active.id,
       initialConfig: active.config,
+      activeDecoders: ref.read(activeDecodersProvider),
     );
   }
 
@@ -154,6 +160,15 @@ class _DecoderConfigSectionState extends ConsumerState<DecoderConfigSection> {
           name: path == null ? null : (_signals[path]?.signalRef ?? path),
         },
         bindingPaths: <String, String?>{...draft.bindingPaths, name: path},
+        showValidationError: false,
+      ),
+    );
+  }
+
+  void _onInput(DecoderDraft draft, String name, DecoderInputRef? input) {
+    _put(
+      draft.copyWith(
+        inputs: <String, DecoderInputRef?>{...draft.inputs, name: input},
         showValidationError: false,
       ),
     );
@@ -211,12 +226,25 @@ class _DecoderConfigSectionState extends ConsumerState<DecoderConfigSection> {
         (s) => (draft.bindings[s.name] ?? '').isNotEmpty,
       );
 
+  bool _allRequiredInputsBound(
+    DecoderDefinition definition,
+    DecoderDraft draft,
+  ) => definition.inputNames.every(
+    (name) => !definition.isInputRequired(name) || draft.inputs[name] != null,
+  );
+
   void _apply(DecoderDefinition definition) {
     final draft = _currentDraft(definition);
     if (draft == null) return;
+    final l10n = L10N.of(context);
     if (!_allRequiredBound(definition, draft)) {
       _put(draft.copyWith(showValidationError: true));
-      announceCrux(context, L10N.of(context).decoderConfigValidationError);
+      announceCrux(context, l10n.decoderConfigValidationError);
+      return;
+    }
+    if (!_allRequiredInputsBound(definition, draft)) {
+      _put(draft.copyWith(showValidationError: true));
+      announceCrux(context, l10n.decoderConfigInputRequiredError);
       return;
     }
     final config = DecoderConfig(
@@ -226,6 +254,10 @@ class _DecoderConfigSectionState extends ConsumerState<DecoderConfigSection> {
             entry.key: entry.value!,
       },
       parameters: Map<String, dynamic>.unmodifiable(draft.params),
+      inputs: <String, DecoderInputRef>{
+        for (final entry in draft.inputs.entries)
+          if (entry.value != null) entry.key: entry.value!,
+      },
     );
     final decoders = ref.read(activeDecodersProvider.notifier);
     final drafts = ref.read(decoderDraftsProvider.notifier);
@@ -295,30 +327,64 @@ class _DecoderConfigSectionState extends ConsumerState<DecoderConfigSection> {
       onApply: dirty ? () => _apply(definition) : null,
       onRevert: dirty ? _revert : null,
     );
-    final validation = draft.showValidationError
-        ? Padding(
+    final validationMessage = !draft.showValidationError
+        ? null
+        : !_allRequiredBound(definition, draft)
+        ? l10n.decoderConfigValidationError
+        : !_allRequiredInputsBound(definition, draft)
+        ? l10n.decoderConfigInputRequiredError
+        : null;
+    final validation = validationMessage == null
+        ? null
+        : Padding(
             padding: const EdgeInsets.only(top: 4),
             child: Text(
-              l10n.decoderConfigValidationError,
+              validationMessage,
               style: TextStyle(
                 color: Theme.of(context).colorScheme.error,
                 fontSize: 12,
               ),
             ),
+          );
+    final hasParameters = definition.parameters.isNotEmpty;
+    // A decoder that reads records declares no signals: no Signal Bindings
+    // section and no Auto-bind for it.
+    final hasBindings = definition.inputs.isEmpty;
+    final offered = _offered(draft);
+    final footer = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[?validation, applyBar],
+    );
+
+    final inputs = definition.hasInputs
+        ? CruxInspectorSection(
+            title: l10n.decoderConfigInputsSection,
+            onSubmit: dirty ? () => _apply(definition) : null,
+            footer: hasBindings || hasParameters ? null : footer,
+            children: <Widget>[
+              for (final name in definition.inputNames)
+                _InputRow(
+                  key: ValueKey<String>('decoderInput-$name'),
+                  label: definition.inputNamed(name)?.displayName ?? name,
+                  isRequired: definition.isInputRequired(name),
+                  current: draft.inputs[name],
+                  candidates: compatibleInputs(
+                    definition: definition,
+                    input: name,
+                    state: ref.read(activeDecodersProvider),
+                    registry: DecoderRegistry.instance,
+                    readerId: draft.instanceId,
+                  ),
+                  onChanged: (v) => _onInput(draft, name, v),
+                ),
+            ],
           )
         : null;
-    final hasParameters = definition.parameters.isNotEmpty;
-    final offered = _offered(draft);
 
     final bindings = CruxInspectorSection(
       title: l10n.decoderConfigSignalBindingsSection,
       onSubmit: dirty ? () => _apply(definition) : null,
-      footer: hasParameters
-          ? null
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[?validation, applyBar],
-            ),
+      footer: hasParameters ? null : footer,
       children: <Widget>[
         _AutoBindButton(
           enabled: offered.isNotEmpty,
@@ -343,15 +409,13 @@ class _DecoderConfigSectionState extends ConsumerState<DecoderConfigSection> {
           ),
       ],
     );
-    if (!hasParameters) return bindings;
+    final sections = <Widget>[?inputs, if (hasBindings) bindings];
+    if (!hasParameters && sections.length == 1) return sections.single;
 
     final parameters = CruxInspectorSection(
       title: l10n.decoderConfigParametersSection,
       onSubmit: dirty ? () => _apply(definition) : null,
-      footer: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[?validation, applyBar],
-      ),
+      footer: footer,
       children: <Widget>[
         for (final p in definition.parameters)
           _ParameterRow(
@@ -378,7 +442,15 @@ class _DecoderConfigSectionState extends ConsumerState<DecoderConfigSection> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[bindings, const Divider(height: 24), parameters],
+        children: <Widget>[
+          for (final (i, section) in [
+            ...sections,
+            if (hasParameters) parameters,
+          ].indexed) ...[
+            if (i > 0) const Divider(height: 24),
+            section,
+          ],
+        ],
       ),
     );
   }
@@ -393,6 +465,79 @@ extension on DecoderDraft {
         !config.parameters.containsKey(e.key) ||
         config.parameters[e.key] == e.value,
   );
+
+  bool initialInputsMatch(DecoderConfig config) =>
+      initialInputs.entries.every((e) => config.inputs[e.key] == e.value);
+}
+
+// ── Input row ─────────────────────────────────────────────────────────────────
+
+/// One input of a decoder that reads another decoder's output: a pop-up of
+/// the active rows whose output it can read (never one that reads this
+/// decoder, so no loop), labelled with the row's instance label and, when
+/// that decoder has several outputs, the output's name.
+class _InputRow extends StatelessWidget {
+  const _InputRow({
+    required this.label,
+    required this.isRequired,
+    required this.current,
+    required this.candidates,
+    required this.onChanged,
+    super.key,
+  });
+
+  final String label;
+  final bool isRequired;
+  final DecoderInputRef? current;
+  final List<InputCandidate> candidates;
+  final ValueChanged<DecoderInputRef?> onChanged;
+
+  static DecoderInputRef _refOf(InputCandidate c) => DecoderInputRef(
+    decoderId: c.producer.decoderId,
+    instanceNumber: c.producer.instanceNumber,
+    output: c.output?.name,
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = L10N.of(context);
+    final refs = [for (final c in candidates) _refOf(c)];
+    String labelOf(InputCandidate c) {
+      final def = DecoderRegistry.instance.getDefinition(c.producer.decoderId);
+      final instance = l10n.decoderInstanceLabel(
+        DecoderStrings.decoderName(
+          l10n,
+          c.producer.decoderId,
+          def?.displayName ?? c.producer.decoderId,
+        ),
+        c.producer.instanceNumber,
+      );
+      final output = c.output;
+      return output != null && (def?.outputs.length ?? 0) > 1
+          ? '$instance · ${output.name}'
+          : instance;
+    }
+
+    return CruxFormRow(
+      label: label,
+      help: isRequired ? l10n.decoderConfigRequiredLabel : null,
+      child: CruxPopUpButton<DecoderInputRef?>(
+        value: refs.contains(current) ? current : null,
+        items: [
+          if (!isRequired)
+            CruxPopUpItem<DecoderInputRef?>(
+              value: null,
+              label: l10n.decoderConfigInputNone,
+            ),
+          for (final (i, c) in candidates.indexed)
+            CruxPopUpItem<DecoderInputRef?>(value: refs[i], label: labelOf(c)),
+        ],
+        placeholder: l10n.decoderConfigSelectInput,
+        expand: true,
+        onChanged: onChanged,
+      ),
+    );
+  }
 }
 
 // ── Auto-bind button ──────────────────────────────────────────────────────────
@@ -415,10 +560,10 @@ class _AutoBindButton extends StatelessWidget {
         message: tooltip,
         // Manual trigger keeps long-press from competing with a context menu.
         triggerMode: TooltipTriggerMode.manual,
-        child: TextButton.icon(
+        child: CruxButton(
+          label: l10n.decoderConfigAutoBindButton,
           onPressed: enabled ? onPressed : null,
-          icon: const Icon(Icons.auto_fix_high, size: 18),
-          label: Text(l10n.decoderConfigAutoBindButton),
+          icon: Icons.auto_fix_high,
         ),
       ),
     );
@@ -446,7 +591,9 @@ class _SignalBindingRow extends StatelessWidget {
   /// resolve.
   final String? currentValue;
 
-  /// Width a signal must have to be offered, or `null` for any width.
+  /// Width a signal must have to be offered, or `null` for any width. A
+  /// binding of another width cannot decode, so such signals are not listed;
+  /// every signal listed fits, and the list is ordered by path.
   final int? expectedWidth;
 
   /// Available signals keyed by [Variable.fullPath].
@@ -455,27 +602,33 @@ class _SignalBindingRow extends StatelessWidget {
   /// Called with the picked [Variable.fullPath] (or `null` for none).
   final ValueChanged<String?> onChanged;
 
+  Future<void> _open(BuildContext context, L10N l10n) async {
+    final signals = <DecoderSignalChoice>[
+      for (final path in signalMap.keys.toList()..sort())
+        if (expectedWidth == null || signalMap[path]?.bitWidth == expectedWidth)
+          DecoderSignalChoice(path: path, bitWidth: signalMap[path]?.bitWidth),
+    ];
+    final pick = await DecoderSignalPickerDialog.show(
+      context,
+      title: l10n.decoderConfigSignalPickerTitle(signalBinding.name),
+      hintText: l10n.decoderConfigSignalFilterHint,
+      emptyLabel: l10n.decoderConfigSignalNoMatch,
+      noneLabel: l10n.decoderConfigSignalNone,
+      matchCountLabel: l10n.searchDialogResultCount,
+      signals: signals,
+      // A reconfigured decoder can name a signal the width filter excludes,
+      // or one the trace no longer has: the picker lists the current binding
+      // first either way, so it stays visible and selectable.
+      current: currentValue,
+      allowNone: !isRequired,
+    );
+    if (pick == null || pick.path == currentValue) return;
+    onChanged(pick.path);
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = L10N.of(context);
-    final sortedPaths =
-        signalMap.keys
-            .where(
-              (path) =>
-                  expectedWidth == null ||
-                  signalMap[path]?.bitWidth == expectedWidth,
-            )
-            .toList()
-          ..sort();
-    // The current binding must be exactly one item, or the pop-up shows its
-    // placeholder instead of it. A reconfigured decoder can name a signal the width filter
-    // excludes, or one the trace no longer has: list it first so it stays
-    // visible and selectable.
-    final dropdownValues = [
-      if (currentValue != null && !sortedPaths.contains(currentValue))
-        currentValue!,
-      ...sortedPaths,
-    ];
     final description = DecoderStrings.signalDescription(
       l10n,
       decoderId,
@@ -487,26 +640,79 @@ class _SignalBindingRow extends StatelessWidget {
       help: isRequired
           ? '${l10n.decoderConfigRequiredLabel}. $description'
           : description,
-      // The row label names the pop-up, so it takes no label of its own.
-      child: CruxPopUpButton<String?>(
+      // The row label names the button, so it takes no label of its own.
+      child: _SignalPickerButton(
+        key: ValueKey<String>('decoderSignalPicker-${signalBinding.name}'),
         value: currentValue,
-        items: [
-          if (!isRequired)
-            CruxPopUpItem<String?>(
-              value: null,
-              label: l10n.decoderConfigSelectSignal,
-            ),
-          for (final value in dropdownValues)
-            CruxPopUpItem<String?>(value: value, label: value),
-        ],
         placeholder: l10n.decoderConfigSelectSignal,
-        expand: true,
-        valueStyle: const TextStyle(
-          fontFamily: kCruxMonoFontFamily,
-          fontFamilyFallback: kCruxMonoFontFamilyFallback,
-        ),
-        onChanged: onChanged,
+        onPressed: () => unawaited(_open(context, l10n)),
       ),
+    );
+  }
+}
+
+/// The field a signal binding shows: the bound path in the mono face, or the
+/// placeholder. Activating it opens the filterable picker.
+class _SignalPickerButton extends StatelessWidget {
+  const _SignalPickerButton({
+    super.key,
+    required this.value,
+    required this.placeholder,
+    required this.onPressed,
+  });
+
+  final String? value;
+  final String placeholder;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return CruxPressable(
+      onPressed: onPressed,
+      semanticValue: value ?? placeholder,
+      builder: (context, state) {
+        final hot = state.hovered || state.pressed;
+        return CruxFocusRing(
+          focused: state.focused,
+          color: scheme.primary,
+          radius: 4,
+          child: Container(
+            height: 32,
+            width: double.infinity,
+            padding: const EdgeInsetsDirectional.only(start: 10, end: 6),
+            decoration: BoxDecoration(
+              color: hot ? scheme.surfaceContainerHigh : scheme.surface,
+              borderRadius: BorderRadius.circular(4),
+              border: Border.all(
+                color: hot ? scheme.onSurfaceVariant : scheme.outlineVariant,
+              ),
+            ),
+            child: Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    value ?? placeholder,
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: kCruxMonoFontFamily,
+                      fontFamilyFallback: kCruxMonoFontFamilyFallback,
+                      color: value == null
+                          ? scheme.onSurfaceVariant
+                          : scheme.onSurface,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Icon(Icons.search, size: 16, color: scheme.onSurfaceVariant),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }
@@ -610,7 +816,7 @@ class _ParameterRow extends StatelessWidget {
           expand: true,
         );
       case DecoderParameterType.integer:
-        return TextFormField(
+        return CruxTextFormField(
           initialValue: value?.toString(),
           keyboardType: TextInputType.number,
           inputFormatters: [FilteringTextInputFormatter.digitsOnly],
@@ -618,13 +824,11 @@ class _ParameterRow extends StatelessWidget {
             final parsed = int.tryParse(s);
             if (parsed != null) onChanged(parsed);
           },
-          decoration: const InputDecoration(isDense: true),
         );
       case DecoderParameterType.string:
-        return TextFormField(
+        return CruxTextFormField(
           initialValue: value?.toString(),
           onChanged: onChanged,
-          decoration: const InputDecoration(isDense: true),
         );
     }
   }

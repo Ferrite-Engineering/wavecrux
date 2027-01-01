@@ -33,3 +33,19 @@ final timelineOverlayLayersProvider = Provider<List<TimelineOverlayLayer>>(
     ]..sort((a, b) => a.priority.compareTo(b.priority));
   },
 );
+
+/// The layers the host mounts now: [timelineOverlayLayersProvider] without
+/// those whose [TimelineOverlayLayer.isVisible] is `false`, still in
+/// ascending priority order.
+///
+/// Every widget that lays out against the strips (the canvas column, the
+/// signal-names column and the value column, which must all reserve the
+/// same height to keep their synced scroll extents equal) calls this from
+/// its own `build`, so each layer's visibility read is watched by that
+/// widget in its own scope. A function of the widget's [ref] rather than a
+/// derived provider: a layer's visibility may read per-tab providers, and a
+/// root-scoped derived provider would read the root's copies instead.
+List<TimelineOverlayLayer> watchVisibleTimelineOverlayLayers(WidgetRef ref) => [
+  for (final layer in ref.watch(timelineOverlayLayersProvider))
+    if (layer.isVisible(ref)) layer,
+];

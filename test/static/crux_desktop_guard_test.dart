@@ -20,6 +20,29 @@ import 'package:flutter_test/flutter_test.dart';
 // pattern behind `// crux-desktop: phone-only, <why>` on the line above its
 // statement or member. `crux_desktop_allow_list.txt` holds the exact counts of
 // sites that have not moved yet; it only shrinks.
+//
+// The stock leaf controls (buttons, icon buttons, fields, checkboxes,
+// radios, chips, sliders, list tiles) joined the scan after every other
+// pattern was already at zero. Only they may have entries: a site the owned
+// control cannot carry yet, with its reason.
+
+/// The patterns that were at zero before the stock leaf controls joined the
+/// scan, and stay there: none of them may have an allow-list entry.
+const _alwaysEmpty = <CruxDesktopPattern>{
+  CruxDesktopPattern.showDialog,
+  CruxDesktopPattern.alertDialog,
+  CruxDesktopPattern.simpleDialog,
+  CruxDesktopPattern.snackBar,
+  CruxDesktopPattern.showSnackBar,
+  CruxDesktopPattern.moreVert,
+  CruxDesktopPattern.materialSwitch,
+  CruxDesktopPattern.switchListTile,
+  CruxDesktopPattern.switchAdaptive,
+  CruxDesktopPattern.checkboxListTile,
+  CruxDesktopPattern.segmentedButton,
+  CruxDesktopPattern.dropdownButton,
+  CruxDesktopPattern.dropdownButtonFormField,
+};
 
 void main() {
   test('no raw Material pattern the Crux Desktop layer replaces', () {
@@ -37,12 +60,17 @@ void main() {
       File('test/static/crux_desktop_allow_list.txt').readAsStringSync(),
     );
 
-    // The allow-list is empty and stays empty: every site is on the Crux
-    // Desktop layer or marked phone-only.
+    // Every other pattern stays at zero: no entry for a dialog, snack bar,
+    // switch, checkbox tile, overflow icon, segmented button or dropdown.
     expect(
-      allowances,
+      [
+        for (final a in allowances)
+          if (_alwaysEmpty.contains(a.pattern)) a.toString(),
+      ],
       isEmpty,
-      reason: 'crux_desktop_allow_list.txt must stay empty',
+      reason:
+          'crux_desktop_allow_list.txt holds only stock leaf controls the '
+          'owned controls cannot carry yet',
     );
 
     final result = cruxAuditCruxDesktop(

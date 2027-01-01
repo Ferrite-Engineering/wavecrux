@@ -1,6 +1,7 @@
 // Copyright 2026 Ferrite Engineering LLC
 // SPDX-License-Identifier: Apache-2.0
 
+import 'package:crux_ide_layout/crux_ide_layout.dart' show CruxIconButton;
 import 'package:crux_material/crux_material.dart';
 import 'package:crux_theme/crux_theme.dart';
 import 'package:crux_workspace/crux_workspace.dart' as crux;
@@ -225,6 +226,24 @@ void main() {
     },
   );
 
+  testWidgets('the split-right action is the owned icon button and splits', (
+    tester,
+  ) async {
+    final container = _makeContainer();
+    addTearDown(container.dispose);
+    await container.read(workspaceProvider.future);
+    await container.wavecruxWorkspace.openFile('/tmp/cpu.vcd');
+    await container.wavecruxWorkspace.openFile('/tmp/alu.vcd');
+    await _pumpHost(tester, container: container);
+
+    final split = find.byKey(const ValueKey('tabBarSplitPaneRightButton'));
+    expect(tester.widget(split), isA<CruxIconButton>());
+    expect(find.byKey(const ValueKey('paneSplitter')), findsNothing);
+    await tester.tap(split);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('paneSplitter')), findsOneWidget);
+  });
+
   group('split-pane splitter colours (crux-shared#21 item 2)', () {
     Future<ProviderContainer> split() async {
       final container = _makeContainer();
@@ -306,10 +325,10 @@ void main() {
     );
 
     // Close-button tooltip carries the tab name (re-uses tabChipCloseTooltip).
-    final closeButton = tester.widget<IconButton>(
+    final closeButton = tester.widget<CruxIconButton>(
       find.ancestor(
         of: find.byIcon(Icons.close),
-        matching: find.byType(IconButton),
+        matching: find.byType(CruxIconButton),
       ),
     );
     expect(closeButton.tooltip, 'Close cpu.vcd');

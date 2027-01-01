@@ -99,9 +99,13 @@ class CocotbLogEntryRow extends ConsumerWidget {
     final isError =
         entry.severity == CocotbLogSeverity.error ||
         entry.severity == CocotbLogSeverity.critical;
+    // A test start is bold and, in the standard theme, tinted with the
+    // primary container. A high-contrast theme's primary container is light
+    // on dark and dark on light, the reverse of the row's text, so under high
+    // contrast the start keeps the surface and its bold weight marks it.
     final backgroundColor = isError
         ? style.color.withValues(alpha: 0.08)
-        : (entry.isTestStart
+        : (entry.isTestStart && !MediaQuery.highContrastOf(context)
               ? theme.colorScheme.primaryContainer.withValues(alpha: 0.18)
               : null);
 

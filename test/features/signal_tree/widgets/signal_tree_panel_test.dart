@@ -1,6 +1,7 @@
 // Copyright 2026 Ferrite Engineering LLC
 // SPDX-License-Identifier: Apache-2.0
 
+import 'package:crux_ide_layout/crux_ide_layout.dart';
 import 'package:crux_material/crux_material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
@@ -285,8 +286,8 @@ void main() {
       await tester.pumpWidget(_buildApp());
       await tester.pumpAndSettle();
 
-      final btn = tester.widget<IconButton>(
-        find.widgetWithIcon(IconButton, Icons.unfold_more),
+      final btn = tester.widget<CruxIconButton>(
+        find.widgetWithIcon(CruxIconButton, Icons.unfold_more),
       );
       expect(btn.onPressed, isNull);
     });
@@ -304,8 +305,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final btn = tester.widget<IconButton>(
-        find.widgetWithIcon(IconButton, Icons.unfold_more),
+      final btn = tester.widget<CruxIconButton>(
+        find.widgetWithIcon(CruxIconButton, Icons.unfold_more),
       );
       expect(btn.onPressed, isNotNull);
     });
@@ -328,7 +329,7 @@ void main() {
       // Verify clk is initially hidden (collapsed).
       expect(find.text('clk'), findsNothing);
 
-      await tester.tap(find.widgetWithIcon(IconButton, Icons.unfold_more));
+      await tester.tap(find.widgetWithIcon(CruxIconButton, Icons.unfold_more));
       await tester.pumpAndSettle();
 
       expect(find.text('clk'), findsOneWidget);

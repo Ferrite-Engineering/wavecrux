@@ -87,11 +87,11 @@ class _RenameStagePanelDialogState extends State<RenameStagePanelDialog> {
       width: 360,
       content: CruxFormRow(
         label: l10n.stageRenamePanelLabel,
-        child: TextField(
+        child: CruxTextField(
           controller: _controller,
           focusNode: _focusNode,
           autofocus: true,
-          decoration: InputDecoration(hintText: l10n.stageRenamePanelHint),
+          placeholder: l10n.stageRenamePanelHint,
           textInputAction: TextInputAction.done,
           onSubmitted: (_) => _submit(),
         ),

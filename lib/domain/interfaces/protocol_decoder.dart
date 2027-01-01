@@ -4,6 +4,7 @@
 import 'package:wavecrux/domain/models/decoded_transaction.dart';
 import 'package:wavecrux/domain/models/decoder_config.dart';
 import 'package:wavecrux/domain/models/decoder_definition.dart';
+import 'package:wavecrux/domain/models/decoder_stream.dart';
 import 'package:wavecrux/domain/models/timescale.dart';
 
 /// Callback that returns the signal value string at [time] for the signal
@@ -58,10 +59,11 @@ typedef DecoderFactory = ProtocolDecoder Function(DecoderConfig config);
 /// parent decoder rather than (or in addition to) raw signal data.
 ///
 /// A stacked decoder's [DecoderDefinition.parentDecoderId] is non-null and
-/// points to the parent decoder's registry id. The two-pass loop in
-/// `ActiveDecodersNotifier.decodeAll()` calls [decodeStacked] after all base
-/// decoders have run, supplying the concatenated parent transactions sorted by
-/// start time.
+/// points to the parent decoder's registry id. Each instance is bound to one
+/// instance of that type through its `parent` input
+/// (`DecoderConfig.inputs`); `ActiveDecodersNotifier.decodeAll()` runs the
+/// bound instance first and calls [decodeStacked] with its transactions
+/// sorted by start time.
 ///
 /// The [query] and [changesQuery] callbacks are provided for stacked decoders
 /// that need to cross-reference raw signal values (e.g., to read a timestamp
@@ -71,8 +73,8 @@ abstract class StackedDecoder implements ProtocolDecoder {
 
   /// Decode by consuming [parentTransactions] from the parent decoder.
   ///
-  /// [parentTransactions] is the merged, time-sorted list of all transactions
-  /// produced by every active instance of the parent decoder type.
+  /// [parentTransactions] is the time-sorted list of the transactions of the
+  /// bound instance of the parent decoder type.
   /// [startTime] and [endTime] bound the decode range (same as [decode]).
   List<DecodedTransaction> decodeStacked(
     List<DecodedTransaction> parentTransactions,
@@ -101,4 +103,57 @@ abstract class StackedDecoder implements ProtocolDecoder {
     changesQuery,
     timescale: timescale,
   );
+}
+
+/// What a decoder run gives: its transactions and, for each requested
+/// output, its records. [complete] is false when the run stopped early (a
+/// non-zero return, a panic, an invalid record).
+class DecoderOutput {
+  /// Creates an output.
+  const DecoderOutput({
+    required this.transactions,
+    this.records = const {},
+    this.complete = true,
+  });
+
+  /// The run's display transactions.
+  final List<DecodedTransaction> transactions;
+
+  /// The records of each requested output, keyed by output name, in the
+  /// order the decoder handed them over.
+  final Map<String, List<StreamRecord>> records;
+
+  /// Whether the run finished: false after a fault, so a reader of its
+  /// records gets nothing rather than part of a stream.
+  final bool complete;
+}
+
+/// A decoder that produces typed record streams
+/// ([DecoderDefinition.outputs]) for other decoders to read.
+abstract interface class StreamProducerDecoder implements ProtocolDecoder {
+  /// Decodes as [ProtocolDecoder.decode] does and also returns the records
+  /// of exactly the outputs named in [outputs].
+  DecoderOutput decodeWithOutputs(
+    int startTime,
+    int endTime,
+    SignalValueQuery query,
+    SignalChangesQuery changesQuery, {
+    required Set<String> outputs,
+    Timescale? timescale,
+  });
+}
+
+/// A decoder that reads typed record streams ([DecoderDefinition.inputs])
+/// instead of signals.
+abstract interface class StreamConsumerDecoder implements ProtocolDecoder {
+  /// Decodes [inputs]: for each bound input, the bound output's records
+  /// projected to this decoder's declared fields, in host order
+  /// (`decoder_chain.dart`). An unbound optional input is absent. Returns the
+  /// records of the outputs named in [outputs], for a decoder in the middle
+  /// of a chain.
+  DecoderOutput decodeRecords(
+    Map<String, List<StreamRecord>> inputs, {
+    required Set<String> outputs,
+    Timescale? timescale,
+  });
 }

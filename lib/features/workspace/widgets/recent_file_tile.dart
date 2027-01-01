@@ -1,6 +1,7 @@
 // Copyright 2026 Ferrite Engineering LLC
 // SPDX-License-Identifier: Apache-2.0
 
+import 'package:crux_ide_layout/crux_ide_layout.dart';
 import 'package:crux_material/crux_material.dart';
 import 'package:wavecrux/core/theme/wavecrux_colors.dart';
 import 'package:wavecrux/l10n/generated/l10n.dart';
@@ -77,11 +78,10 @@ class RecentFileTile extends StatelessWidget {
             ),
             // Hit area is widened to ≥ 44 dp via the default IconButton padding
             // (48 dp) — meets ARCHITECTURE.md §3.1.8.3 on touch device classes.
-            IconButton(
+            CruxIconButton(
               icon: const Icon(Icons.close, size: 16),
               tooltip: l10n.emptyCanvasRemoveRecentFile,
               color: colorScheme.onSurfaceVariant,
-              visualDensity: VisualDensity.compact,
               onPressed: onRemove,
             ),
           ],

@@ -14,12 +14,16 @@
 #   ./scripts/build_android.sh
 #
 # Prerequisites:
-#   - Android NDK installed via Android Studio → SDK Manager → SDK Tools → NDK (Side by side)
-#     (NDK r28 / 28.2.13676358 is recommended — matches the ndkVersion in build.gradle.kts)
+#   - The Android NDK version that android/app/build.gradle.kts pins as ndkVersion,
+#     installed via Android Studio → SDK Manager → SDK Tools → NDK (Side by side)
+#     (tick "Show Package Details"). The script uses that version, not the newest
+#     installed, and stops with an install hint when it is missing.
 #   - Rust Android targets:
 #       rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
-#   - ANDROID_NDK_HOME set, or ANDROID_HOME / ANDROID_SDK_ROOT pointing to the SDK root,
-#     or the NDK is in the default location ($HOME/Library/Android/sdk on macOS).
+#   - ANDROID_HOME / ANDROID_SDK_ROOT pointing to the SDK root, or the SDK in its
+#     default location ($HOME/Library/Android/sdk on macOS, $HOME/Android/Sdk on Linux).
+#   - ANDROID_NDK_HOME, when set, overrides the choice; the script warns if its
+#     Pkg.Revision (source.properties) is not the pinned version.
 #
 # Output (.so files written to jniLibs — included automatically by the Flutter build):
 #   android/app/src/main/jniLibs/
@@ -40,9 +44,33 @@ MIN_API=24
 CARGO_PROFILE="${CARGO_PROFILE:-release}"
 
 # ── NDK discovery ──────────────────────────────────────────────────────────────
+#
+# The NDK is the one android/app/build.gradle.kts pins (ndkVersion), so the .so
+# files and the APK are built by the same compiler. NDK_PIN_GRADLE overrides
+# which build file is read (a Pro overlay passes its own). ANDROID_NDK_HOME
+# still wins when set, with a warning when its Pkg.Revision is not the pin.
+
+PIN_GRADLE="${NDK_PIN_GRADLE:-$REPO_ROOT/android/app/build.gradle.kts}"
+if [ ! -f "$PIN_GRADLE" ]; then
+  echo "ERROR: cannot read the pinned NDK version: $PIN_GRADLE not found."
+  exit 1
+fi
+NDK_PINNED="$(sed -n -E 's/^[[:space:]]*ndkVersion[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' "$PIN_GRADLE" | head -n 1)"
+if [ -z "$NDK_PINNED" ]; then
+  echo "ERROR: no ndkVersion = \"...\" line in $PIN_GRADLE."
+  exit 1
+fi
 
 if [ -n "${ANDROID_NDK_HOME:-}" ] && [ -d "$ANDROID_NDK_HOME" ]; then
   NDK_ROOT="$ANDROID_NDK_HOME"
+  NDK_HOME_REV=""
+  if [ -f "$NDK_ROOT/source.properties" ]; then
+    NDK_HOME_REV="$(sed -n -E 's/^Pkg\.Revision[[:space:]]*=[[:space:]]*([^[:space:]]+).*/\1/p' "$NDK_ROOT/source.properties" | head -n 1 || true)"
+  fi
+  if [ "$NDK_HOME_REV" != "$NDK_PINNED" ]; then
+    echo "WARNING: ANDROID_NDK_HOME is NDK ${NDK_HOME_REV:-of unknown revision}, but $PIN_GRADLE pins $NDK_PINNED." >&2
+    echo "  Gradle will build the app with $NDK_PINNED; unset ANDROID_NDK_HOME to use it here too." >&2
+  fi
 else
   # Resolve SDK root from common env vars and default locations.
   if [ -n "${ANDROID_HOME:-}" ] && [ -d "$ANDROID_HOME" ]; then
@@ -55,17 +83,14 @@ else
     SDK_ROOT="$HOME/Android/Sdk"
   fi
 
-  NDK_DIR="$SDK_ROOT/ndk"
-  if [ ! -d "$NDK_DIR" ]; then
-    echo "ERROR: Android NDK not found."
-    echo "  Install via Android Studio: SDK Manager → SDK Tools → NDK (Side by side)"
-    echo "  Or set ANDROID_NDK_HOME to the NDK root directory."
+  NDK_ROOT="$SDK_ROOT/ndk/$NDK_PINNED"
+  if [ ! -d "$NDK_ROOT" ]; then
+    echo "ERROR: Android NDK $NDK_PINNED (pinned in $PIN_GRADLE) is not installed under $SDK_ROOT/ndk."
+    echo "  Install it: Android Studio → SDK Manager → SDK Tools → NDK (Side by side)"
+    echo "  → tick \"Show Package Details\" → $NDK_PINNED."
+    echo "  Or set ANDROID_NDK_HOME to that NDK's root directory."
     exit 1
   fi
-
-  # Pick the latest installed NDK version.
-  NDK_ROOT="$(ls -d "$NDK_DIR"/*/ 2>/dev/null | sort -V | tail -1)"
-  NDK_ROOT="${NDK_ROOT%/}"  # Strip trailing slash from ls -d output.
 fi
 
 if [ ! -d "$NDK_ROOT" ]; then
@@ -74,6 +99,11 @@ if [ ! -d "$NDK_ROOT" ]; then
 fi
 
 echo "NDK:     $NDK_ROOT"
+
+# Test hook: stop once the NDK is chosen.
+if [ -n "${BUILD_ANDROID_RESOLVE_NDK_ONLY:-}" ]; then
+  exit 0
+fi
 
 # ── Host tag detection (toolchain subdir name) ────────────────────────────────
 
@@ -126,7 +156,7 @@ build_target() {
 
   if [ ! -f "$LINKER_PATH" ]; then
     echo "ERROR: NDK linker not found: $LINKER_PATH"
-    echo "  Ensure NDK r28 (28.2.13676358) or later is installed."
+    echo "  Ensure the NDK pinned in $PIN_GRADLE ($NDK_PINNED) is fully installed."
     exit 1
   fi
 

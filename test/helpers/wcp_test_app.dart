@@ -30,6 +30,15 @@ class WcpTestClient {
     _socket.listen(_onData, onDone: () {}, onError: (_) {});
   }
 
+  /// A client connected to the WCP server on [port], past the greeting.
+  static Future<WcpTestClient> connect(int port) async {
+    final socket = await Socket.connect('127.0.0.1', port);
+    addTearDown(socket.destroy);
+    final client = WcpTestClient(socket);
+    await client.next(); // greeting
+    return client;
+  }
+
   final Socket _socket;
   final List<int> _buf = [];
   final List<Map<String, dynamic>> _frames = [];
@@ -172,16 +181,8 @@ class WcpTestApp {
   }
 
   /// A connected client, past the greeting.
-  Future<WcpTestClient> connect() async {
-    final socket = await Socket.connect(
-      '127.0.0.1',
-      container.read(remoteControlProvider).port,
-    );
-    addTearDown(socket.destroy);
-    final client = WcpTestClient(socket);
-    await client.next(); // greeting
-    return client;
-  }
+  Future<WcpTestClient> connect() =>
+      WcpTestClient.connect(container.read(remoteControlProvider).port);
 
   /// The active tab's container.
   ProviderContainer get activeTab =>

@@ -6,6 +6,7 @@ import 'dart:convert' show utf8;
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:crux_ide_layout/crux_ide_layout.dart';
 import 'package:crux_material/crux_material.dart';
 import 'package:crux_theme/crux_theme.dart'
     show kCruxMonoFontFamily, kCruxMonoFontFamilyFallback;
@@ -260,27 +261,21 @@ class _NamedEnumTableFormState extends State<NamedEnumTableForm> {
           crossAxisAlignment: WrapCrossAlignment.center,
           spacing: 4,
           children: [
-            IconButton(
+            CruxIconButton(
               icon: const Icon(Icons.add),
               onPressed: _addRow,
               tooltip: l10n.namedEnumEditorAddTooltip,
               iconSize: 18,
             ),
-            TextButton(
+            CruxButton(
+              label: l10n.namedEnumEditorImport,
               onPressed: _dialogInFlight ? null : () => _importFile(l10n),
-              child: Text(
-                l10n.namedEnumEditorImport,
-                style: const TextStyle(fontSize: 12),
-              ),
             ),
-            TextButton(
+            CruxButton(
+              label: l10n.namedEnumEditorExport,
               onPressed: (allValid && !_dialogInFlight)
                   ? () => _exportFile(l10n)
                   : null,
-              child: Text(
-                l10n.namedEnumEditorExport,
-                style: const TextStyle(fontSize: 12),
-              ),
             ),
           ],
         ),
@@ -348,18 +343,11 @@ class _RowWidget extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(
-            child: TextField(
+            child: CruxTextField(
               controller: value,
               onChanged: (_) => onChanged(),
-              decoration: InputDecoration(
-                isDense: true,
-                hintText: l10n.namedEnumEditorValueHeader,
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 8,
-                  vertical: 6,
-                ),
-                errorText: invalid ? l10n.namedEnumEditorInvalidValue : null,
-              ),
+              placeholder: l10n.namedEnumEditorValueHeader,
+              errorText: invalid ? l10n.namedEnumEditorInvalidValue : null,
               style: const TextStyle(
                 fontSize: 12,
                 fontFamily: kCruxMonoFontFamily,
@@ -370,26 +358,18 @@ class _RowWidget extends StatelessWidget {
           const SizedBox(width: 8),
           Expanded(
             flex: 2,
-            child: TextField(
+            child: CruxTextField(
               controller: label,
               onChanged: (_) => onChanged(),
-              decoration: InputDecoration(
-                isDense: true,
-                hintText: l10n.namedEnumEditorLabelHeader,
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 8,
-                  vertical: 6,
-                ),
-              ),
+              placeholder: l10n.namedEnumEditorLabelHeader,
               style: const TextStyle(fontSize: 12),
             ),
           ),
-          IconButton(
+          CruxIconButton(
             tooltip: l10n.namedEnumEditorDeleteRowTooltip,
             icon: const Icon(Icons.delete_outline, size: 16),
             onPressed: onDelete,
             iconSize: 16,
-            visualDensity: VisualDensity.compact,
           ),
         ],
       ),

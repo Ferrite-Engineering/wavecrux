@@ -26,13 +26,15 @@ import 'package:crux_theme/crux_theme.dart';
 import 'package:crux_updates/crux_updates.dart';
 import 'package:crux_window_chrome/crux_window_chrome.dart';
 import 'package:flutter/foundation.dart'
-    show TargetPlatform, defaultTargetPlatform, kIsWeb;
+    show TargetPlatform, defaultTargetPlatform, kIsWeb, kReleaseMode;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart' show BrowserContextMenu;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
 import 'package:logging/logging.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:path_provider/path_provider.dart'
+    show getApplicationSupportDirectory;
 import 'package:wavecrux/core/initial_additional_file_paths_provider.dart';
 import 'package:wavecrux/core/initial_file_path_provider.dart';
 import 'package:wavecrux/core/initial_session_path_provider.dart';
@@ -78,8 +80,8 @@ import 'package:wavecrux/features/tabs/providers/tab_providers.dart';
 import 'package:wavecrux/features/telemetry/wavecrux_telemetry_overrides.dart';
 import 'package:wavecrux/features/update/providers/observed_server_time_provider.dart';
 import 'package:wavecrux/features/update/wavecrux_update_overrides.dart';
-import 'package:wavecrux/features/viewer/providers/org_session_template_seed.dart';
 import 'package:wavecrux/features/viewer/providers/session_providers.dart';
+import 'package:wavecrux/features/viewer/providers/unloaded_tab_load.dart';
 import 'package:wavecrux/features/viewer/providers/waveform_source_provider.dart';
 import 'package:wavecrux/features/workspace/commands/open_workspace_command.dart';
 import 'package:wavecrux/features/workspace/providers/other_tabs_from_last_session_provider.dart';
@@ -117,7 +119,7 @@ import 'package:wavecrux/services/links/wavecrux_link.dart';
 import 'package:wavecrux/services/links/wavecrux_link_handler.dart';
 import 'package:wavecrux/services/logging/severe_log_stderr_sink.dart';
 import 'package:wavecrux/services/panes/pane_container_manager.dart';
-import 'package:wavecrux/services/platform/bring_window_forward.dart';
+import 'package:wavecrux/services/platform/file_handoff.dart';
 import 'package:wavecrux/services/platform/incoming_file_service.dart';
 import 'package:wavecrux/services/platform/incoming_link_service.dart';
 import 'package:wavecrux/services/platform/single_instance_handoff.dart';
@@ -134,7 +136,6 @@ import 'package:wavecrux/services/tabs/active_tab_navigator.dart';
 import 'package:wavecrux/services/tabs/tab_container_manager.dart';
 import 'package:wavecrux/services/workspace/last_session_migration.dart';
 import 'package:wavecrux/services/workspace/wavecrux_workspace_codec.dart';
-import 'package:wavecrux/services/workspace/window_bounds_store.dart';
 import 'package:wavecrux/shared/layouts/device_class_provider.dart';
 import 'package:wavecrux/shared/widgets/display_size_feed.dart';
 import 'package:wavecrux/shared/widgets/fold_feed.dart';
@@ -172,8 +173,9 @@ const Set<PointerDeviceKind> kAppScrollDragDevices = <PointerDeviceKind>{
 };
 
 /// Runs [bootstrap] and ends the process when it handled a headless
-/// invocation, or handed its `wavecrux://` link to the running instance — the
-/// entry point both `lib/main.dart` files call.
+/// invocation, or handed its `wavecrux://` link, its files or a request to
+/// come forward to the running instance — the entry point both `lib/main.dart`
+/// files call.
 ///
 /// A Flutter desktop runner creates its window at launch and keeps its event
 /// loop alive after Dart's `main` returns, so `wavecrux --help` used to print
@@ -242,6 +244,10 @@ ProviderContainer? _lastBootstrapRootContainer;
 /// when this process is the running instance.
 AppLifecycleListener? _singleInstanceExitListener;
 
+/// Whether [bootstrap] has shown the window, after which a later launch's
+/// delivery brings it forward. Before that the window is about to show anyway.
+bool _windowCanComeForward = false;
+
 /// Entry-point body shared by the open-core `lib/main.dart` and the
 /// Pro overlay's `lib/main.dart` (through [runWaveCrux]).
 /// Open-core runs `bootstrap(args: args)`; the Pro overlay adds
@@ -308,28 +314,41 @@ Future<bool> bootstrap({
     return true;
   }
 
-  // Windows and Linux start a new process for every link. When another
-  // instance is running, this launch hands its link over and ends (the exit is
-  // [runWaveCrux]'s, as for `--help`), before a window is shown; the running
-  // instance opens the link and comes forward. macOS delivers the link to the
-  // running application itself, and the web and mobile have no scheme, so
-  // there the claim is skipped. [singleInstance] replaces the platform's claim
-  // in tests.
+  // Windows and Linux start a new process for every link and every opened
+  // file. When another instance is running, this launch hands its link or its
+  // files over, or with nothing on its command line asks that instance to come
+  // forward, and ends (the exit is [runWaveCrux]'s, as for `--help`), before a
+  // window is shown; the running instance opens what it was handed and comes
+  // forward. macOS delivers links and files to the running application itself,
+  // and the web and mobile start no second process, so there the claim is
+  // skipped. [singleInstance] replaces the platform's claim in tests.
+  //
+  // A debug or profile build (`flutter run`, an integration test) hands over
+  // links only, as every build once did: otherwise it would hand its files,
+  // or a request to come forward, to an installed WaveCrux that happens to be
+  // running (or, in an integration-test file that boots the app twice, to
+  // itself) and vanish. Tests that pass [singleInstance] get the release
+  // behaviour.
   final claim = await claimSingleInstance(
     desktopApp: linuxDesktopApp ?? kWaveCruxLinuxDesktopApp,
     launchLinks: launch.links,
+    launchArgs: argv,
+    linksOnly: !kReleaseMode && singleInstance == null,
     singleInstance: singleInstance,
   );
   if (claim is SingleInstanceDelivered) return true;
   if (claim is SingleInstancePrimary) {
-    // Each link a later launch forwards brings the window in front as it
-    // arrives, whenever the app first listens to the stream.
-    IncomingLinkService.attachForwardedLinks(
-      claim.links.map((link) {
-        unawaited(bringWindowForward());
-        return link;
-      }),
+    // Every later launch's delivery brings the window in front as it
+    // arrives, once the window is up; links go to the link inbox and files to
+    // the viewer, each held until it listens.
+    final forwarded = ForwardedDeliveries(
+      claim.deliveries,
+      onDelivery: () {
+        if (_windowCanComeForward) unawaited(bringWindowForward());
+      },
     );
+    IncomingLinkService.attachForwardedLinks(forwarded.links);
+    HandedOverFiles.attach(forwarded.files);
   }
 
   // Required before any platform-channel calls or await in main.
@@ -374,18 +393,24 @@ Future<bool> bootstrap({
   // (drop shadow + drag-to-resize edges) is restored in this app's
   // MaterialApp.builder. window_manager access is behind the conditional-import
   // facade so it never reaches the web build. See features/window_chrome/.
-  if (useCustomWindowChrome) {
-    // Restore the previous session's window geometry before the first show so
-    // the window opens at its saved size/position with no visible jump. Read
-    // straight from workspace.json (a side-effect-free peek — the provider
-    // hasn't hydrated yet); skipped under `--reset`, which intentionally
-    // launches fresh at the default geometry. Null (first launch / restore
-    // unavailable) falls through to the centered 1280×720 default.
-    final restoreBounds = argv.contains('--reset')
+  //
+  // Restore the previous session's window geometry before the first show so
+  // the window opens at its saved size/position with no visible jump. Read
+  // straight from workspace.json (a side-effect-free peek — the provider
+  // hasn't hydrated yet); skipped under `--reset`, which intentionally
+  // launches fresh at the default geometry. Null (first launch / restore
+  // unavailable) falls through to the centered 1280×720 default. A no-op on
+  // macOS, web and mobile (`useCustomWindowChrome`).
+  await initDesktopWindowChrome(
+    restoreFrom: argv.contains('--reset')
         ? null
-        : await peekPersistedWindowBounds();
-    await initWindowChrome(restore: restoreBounds);
-  }
+        : () => peekPersistedWindowBounds(
+            directoryFactory: getApplicationSupportDirectory,
+          ),
+  );
+  // From here a later launch's delivery may raise the window: raising it
+  // earlier would show it before its saved geometry is restored.
+  _windowCanComeForward = true;
 
   // BEFORE any provider is constructed, so early-startup warnings (decoder
   // plugin scan, workspace hydration, theme registration) are captured.
@@ -1505,29 +1530,13 @@ class _WaveCruxAppState extends ConsumerState<WaveCruxApp>
     // through the normal open flow, which loads itself).
     if (source.isLoading || source.value != null) return;
     _deferredInFlight.add(tabId);
-    final service = ref.read(workspaceServiceProvider);
     final filePath = path;
     unawaited(
       () async {
         try {
-          final sidecarPath = await service.sidecarPathFor(tabId.value);
-          if (sidecarPath != null && File(sidecarPath).existsSync()) {
-            await container
-                .read(sessionProvider.notifier)
-                .loadFromPath(sidecarPath);
-            return;
-          }
-        } on Object {
-          // Fall through to plain openFile.
-        }
-        try {
-          await container
-              .read(waveformSourceProvider.notifier)
-              .openFile(filePath);
-          // No sidecar, so this restored tab has a NEW session — the one
-          // moment an organization's template may seed one. The sidecar
-          // branch above returned, which is what makes this unambiguous.
-          await seedOrgSessionTemplateLogging(container);
+          // Its sidecar when it has one, otherwise a new session offered the
+          // organization's session template.
+          await loadUnloadedTab(container, filePath);
         } on Object {
           // Non-fatal — the tab survives in the list as an unloaded entry so
           // the user can see the failure (empty canvas) rather than losing the
@@ -1894,10 +1903,12 @@ class _WaveCruxAppState extends ConsumerState<WaveCruxApp>
                               // silently no-oped (the app could only be quit
                               // from the Dock). Handle it here, with the same
                               // semantics as the viewer dispatcher's case:
+                              // the window geometry is saved, then
                               // `cruxExit`, so the session is recorded as
                               // ended cleanly before the process goes.
                               if (action == ShortcutAction.quit) {
-                                cruxExit();
+                                unawaited(quitWaveCrux());
+                                return;
                               }
                               final ctx =
                                   WidgetsBinding
@@ -2078,14 +2089,15 @@ class _WaveCruxAppState extends ConsumerState<WaveCruxApp>
         // window-close or a killed `flutter run` session — the same reason tab
         // state persists on mutation rather than only at quit. The quit flush in
         // _flushWorkspace remains a best-effort final capture on top of this.
+        // On a window close (an exit request on Windows and Linux) or a Quit
+        // (`saveWindowGeometryBeforeQuit`) the persister writes the current
+        // geometry at once and then runs onClose, so a resize inside the
+        // debounce is not lost. No catch here: the persister catches a
+        // failed write and writes the geometry again next time, which a
+        // catch here would hide.
         return buildWindowGeometryPersister(
-          onChanged: (bounds) async {
-            try {
-              await ref.wavecruxWorkspace.setWindowBounds(bounds);
-            } on Object {
-              // Best-effort: a resize must never surface an error.
-            }
-          },
+          onChanged: (bounds) => ref.wavecruxWorkspace.setWindowBounds(bounds),
+          onClose: () => ref.wavecruxWorkspace.flushPendingSave(),
           child: buildWindowFrame(droppable),
         );
       },

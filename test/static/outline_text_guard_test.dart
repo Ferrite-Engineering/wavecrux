@@ -48,7 +48,7 @@ void main() {
   final exemptions = <CruxOutlineExemption>[
     const CruxOutlineExemption(
       file: 'lib/core/theme/wavecrux_theme.dart',
-      line: 275,
+      line: 284,
       expectedTrimmed: 'borderSide: BorderSide(color: colorScheme.outline),',
       reason:
           'the default TextField border color (OutlineInputBorder.borderSide) '
@@ -107,7 +107,7 @@ void main() {
     ),
     const CruxOutlineExemption(
       file: 'lib/features/decoders/widgets/transaction_table_panel.dart',
-      line: 492,
+      line: 498,
       expectedTrimmed: 'color: Theme.of(context).colorScheme.outline,',
       reason:
           "Border.all() color for the decoder filter button's cell border "
@@ -115,7 +115,7 @@ void main() {
     ),
     const CruxOutlineExemption(
       file: 'lib/features/stage/widgets/riscv/riscv_commit_views.dart',
-      line: 159,
+      line: 160,
       expectedTrimmed: 'color: theme.colorScheme.outline,',
       reason:
           'an Icon(Icons.dashboard_customize_outlined, ...) color — icon '

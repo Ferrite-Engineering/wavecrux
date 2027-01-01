@@ -1,4 +1,4 @@
-# Tab stops inside the transaction table: 9
+# Tab stops inside the transaction table: 15
 1. Decoder filter button All Decoders
 2. Search transactions… edit
 3. Export CSV button
@@ -7,7 +7,13 @@
 6. Start button
 7. End button
 8. Label button
-9. 1, APB #1, 5 to 15, W 0x00000004 = 0xDEADBEEF button
+9. address button
+10. data button
+11. pprot button
+12. pstrb button
+13. response button
+14. type button
+15. 1, APB #1, 5 to 15, W 0x00000004 = 0xDEADBEEF button
 # The rows
 Down: 2, APB #1, 25 to 35, R 0x00000008 to 0x12345678 button
 End: 4, APB #1, 75 to 85, R 0x00000010 to 0xA5A5A5A5 [SLVERR], error: Slave error (PSLVERR) button

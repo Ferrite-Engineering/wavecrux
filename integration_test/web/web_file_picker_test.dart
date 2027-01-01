@@ -55,6 +55,7 @@ import 'package:wavecrux/services/tabs/tab_container_manager.dart';
 import 'package:wavecrux/services/waveform/web_file_loader.dart';
 import 'package:wavecrux/services/waveform/wellen_wasm_provider.dart';
 
+import '../../test/helpers/crux_control_finders.dart';
 import 'web_app_driver.dart';
 
 // Embedded VCD content — mirrors `vcd/scalar_basics.vcd`. Used as the
@@ -163,10 +164,7 @@ void main() {
       // *below* MaterialApp's Localizations, whereas the MaterialApp element
       // itself is above it (so `L10N.of(MaterialApp element)` returns null).
       final l10n = L10N.of(rootScaffoldMessengerKey.currentContext!);
-      final openFileFinder = find.widgetWithText(
-        FilledButton,
-        l10n.emptyCanvasOpenFile,
-      );
+      final openFileFinder = findCruxButton(l10n.emptyCanvasOpenFile);
       expect(
         openFileFinder,
         findsOneWidget,

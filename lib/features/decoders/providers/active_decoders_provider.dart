@@ -13,10 +13,13 @@ import 'package:wavecrux/domain/interfaces/protocol_decoder.dart';
 import 'package:wavecrux/domain/models/active_decoder.dart';
 import 'package:wavecrux/domain/models/decoded_transaction.dart';
 import 'package:wavecrux/domain/models/decoder_config.dart';
+import 'package:wavecrux/domain/models/decoder_definition.dart';
+import 'package:wavecrux/domain/models/decoder_stream.dart';
 import 'package:wavecrux/domain/models/persisted_decoder.dart';
 import 'package:wavecrux/features/viewer/providers/waveform_source_provider.dart';
 import 'package:wavecrux/plugins/decoder_registry.dart';
 import 'package:wavecrux/services/collaboration/signal_identity_resolver.dart';
+import 'package:wavecrux/services/decoders/decoder_chain.dart';
 
 part 'active_decoders_provider.g.dart';
 
@@ -66,6 +69,24 @@ class ActiveDecodersNotifier extends _$ActiveDecodersNotifier {
   /// Restoring is a whole-set replacement, so this is replaced with it rather
   /// than accumulated.
   List<PersistedDecoder> _unavailable = const [];
+
+  /// Bumped by every state change and by every [decodeAll] start. A run
+  /// whose generation is no longer current assigns nothing: its snapshot is
+  /// stale, and assigning it would undo a removal or a config change made
+  /// while it waited on a signal load, or put a reader built from another
+  /// run's upstream on screen.
+  int _decodeGeneration = 0;
+
+  /// True between a [decodeAll] start and the end of the current run.
+  bool _runInFlight = false;
+
+  /// Called by every state mutator in the same synchronous block as its own
+  /// `state =`: an in-flight run is superseded and will not assign, so a
+  /// fresh one is started from the new state.
+  void _supersede() {
+    _decodeGeneration++;
+    if (_runInFlight) unawaited(decodeAll());
+  }
 
   @override
   List<ActiveDecoder> build() {
@@ -163,12 +184,77 @@ class ActiveDecodersNotifier extends _$ActiveDecodersNotifier {
         instanceNumber: instanceNumber,
       ),
     ];
+    _supersede();
     return id;
   }
 
   /// Removes the decoder instance identified by [id].
+  ///
+  /// Every input bound to it is unbound in the same assignment, and the
+  /// readers that lost it, with everything downstream of them, are emptied
+  /// with [DecoderInputStatus.unbound]: no row ever shows transactions
+  /// derived from a removed input, not even until the next run.
   void removeDecoder(String id) {
-    state = state.where((d) => d.id != id).toList();
+    final removed = state.where((d) => d.id == id).firstOrNull;
+    if (removed == null) {
+      state = [...state];
+      _supersede();
+      return;
+    }
+    final remaining = [
+      for (final d in state)
+        if (d.id != id) d,
+    ];
+    // Unbind every reference to the removed instance.
+    final lostInput = <String, String>{};
+    final unbound = [
+      for (final d in remaining)
+        if (d.config.inputs.values.any(
+          (r) => r.names(removed.decoderId, removed.instanceNumber),
+        ))
+          () {
+            final kept = <String, DecoderInputRef>{};
+            for (final e in d.config.inputs.entries) {
+              if (e.value.names(removed.decoderId, removed.instanceNumber)) {
+                lostInput.putIfAbsent(d.id, () => e.key);
+              } else {
+                kept[e.key] = e.value;
+              }
+            }
+            return d.copyWith(config: d.config.copyWith(inputs: kept));
+          }()
+        else
+          d,
+    ];
+    // The readers that lost an input, and everything downstream of them.
+    final emptied = <String, String?>{...lostInput};
+    var grew = true;
+    while (grew) {
+      grew = false;
+      for (final d in unbound) {
+        if (emptied.containsKey(d.id)) continue;
+        for (final e in d.config.inputs.entries) {
+          final producer = instanceFor(e.value, unbound);
+          if (producer != null && emptied.containsKey(producer.id)) {
+            emptied[d.id] = e.key;
+            grew = true;
+            break;
+          }
+        }
+      }
+    }
+    state = [
+      for (final d in unbound)
+        if (emptied.containsKey(d.id))
+          d.copyWith(
+            transactions: const [],
+            inputStatus: DecoderInputStatus.unbound,
+            inputStatusInput: emptied[d.id],
+          )
+        else
+          d,
+    ];
+    _supersede();
   }
 
   /// The persisted decoders this build cannot instantiate, held for
@@ -183,6 +269,7 @@ class ActiveDecodersNotifier extends _$ActiveDecodersNotifier {
     _unavailable = List.unmodifiable([..._unavailable]..removeAt(index));
     // A fresh list notifies [heldDecodersProvider]; the decoders are unchanged.
     state = [...state];
+    _supersede();
   }
 
   /// Removes all active decoders and clears all decoded transactions.
@@ -207,6 +294,9 @@ class ActiveDecodersNotifier extends _$ActiveDecodersNotifier {
     // when already empty avoids the spurious notify and is behaviorally
     // identical on every platform (clearing nothing changes nothing).
     if (state.isNotEmpty || hadHeld) state = const [];
+    // Even with nothing to clear: a run still in flight belongs to the file
+    // being closed and must not assign.
+    _supersede();
   }
 
   /// Captures the live decoder set as a list of [PersistedDecoder]
@@ -229,6 +319,7 @@ class ActiveDecodersNotifier extends _$ActiveDecodersNotifier {
         decoderId: d.decoderId,
         instanceNumber: d.instanceNumber,
         config: d.config,
+        argbColor: d.argbColor,
       ),
     ..._unavailable,
   ];
@@ -278,6 +369,7 @@ class ActiveDecodersNotifier extends _$ActiveDecodersNotifier {
           decoderId: p.decoderId,
           config: p.config,
           instanceNumber: p.instanceNumber,
+          argbColor: p.argbColor,
         ),
       );
       final next = _nextInstanceNumbers[p.decoderId] ?? 1;
@@ -296,7 +388,67 @@ class ActiveDecodersNotifier extends _$ActiveDecodersNotifier {
       );
     }
     _unavailable = holdUnavailable ? List.unmodifiable(unavailable) : const [];
-    state = restored;
+    state = _migrateInputs(restored, _unavailable);
+    _supersede();
+  }
+
+  /// The input references of [restored] after a restore (design rules, in
+  /// order):
+  ///
+  /// 1. a reference that names no restored and no [held] decoder is dropped,
+  ///    with a warning naming both;
+  /// 2. a reference to a held decoder is kept (the reader shows
+  ///    "unavailable");
+  /// 3. a legacy stacked decoder with no `parent` input (every session written
+  ///    before 2.1) is bound to the one restored instance of its parent type
+  ///    when there is exactly one, and left unbound otherwise: several used to
+  ///    mean "merged", which was the defect, so the user picks one;
+  /// 4. references that form a loop are kept; the run shows "loop".
+  static List<ActiveDecoder> _migrateInputs(
+    List<ActiveDecoder> restored,
+    List<PersistedDecoder> held,
+  ) {
+    bool exists(DecoderInputRef r) =>
+        restored.any((d) => r.names(d.decoderId, d.instanceNumber)) ||
+        held.any((p) => r.names(p.decoderId, p.instanceNumber));
+    return [
+      for (final d in restored)
+        () {
+          final inputs = <String, DecoderInputRef>{};
+          for (final e in d.config.inputs.entries) {
+            if (exists(e.value)) {
+              inputs[e.key] = e.value;
+            } else {
+              _log.warning(
+                'Session restore: ${d.decoderId} #${d.instanceNumber} input '
+                '"${e.key}" names ${e.value.decoderId} '
+                '#${e.value.instanceNumber}, which the session does not '
+                'have; the input is left unbound.',
+              );
+            }
+          }
+          final parentId = DecoderRegistry.instance
+              .getDefinition(d.decoderId)
+              ?.parentDecoderId;
+          if (parentId != null && !inputs.containsKey(kParentInputName)) {
+            final parents = [
+              for (final p in restored)
+                if (p.decoderId == parentId) p,
+            ];
+            if (parents.length == 1) {
+              inputs[kParentInputName] = DecoderInputRef(
+                decoderId: parentId,
+                instanceNumber: parents.single.instanceNumber,
+              );
+            }
+          }
+          if (inputs.length == d.config.inputs.length &&
+              inputs.entries.every((e) => d.config.inputs[e.key] == e.value)) {
+            return d;
+          }
+          return d.copyWith(config: d.config.copyWith(inputs: inputs));
+        }(),
+    ];
   }
 
   // ── view-composition recipe seams ──────────────────────────────────
@@ -304,9 +456,11 @@ class ActiveDecodersNotifier extends _$ActiveDecodersNotifier {
   /// Serialize the active decoders into a **signal-identity-based** recipe:
   /// each binding value (a backend-local `signalRef`) is rewritten to its
   /// canonical signal path via [resolver] so a follower on any backend can
-  /// re-bind. The decoder id, instance number, and parameters ride along
-  /// unchanged; a follower with the decoder registered runs it on local data
-  /// (the identity hash guarantees input parity).
+  /// re-bind. The decoder id, instance number, parameters and the row's own
+  /// color ride along unchanged; a follower with the decoder registered runs
+  /// it on local data (the identity hash guarantees input parity). A row with
+  /// no color of its own goes as none, so the follower's row inherits from the
+  /// follower's own signal rows, as the presenter's does from the presenter's.
   List<PersistedDecoder> toCompositionRecipe(
     SignalIdentityResolver resolver,
   ) => [
@@ -320,7 +474,11 @@ class ActiveDecodersNotifier extends _$ActiveDecodersNotifier {
               e.key: e.value.isEmpty ? e.value : resolver.pathForRef(e.value),
           },
           parameters: d.config.parameters,
+          // Input references name instances by decoder id and instance
+          // number, which a follower's restore keeps, so they ride unchanged.
+          inputs: d.config.inputs,
         ),
+        argbColor: d.argbColor,
       ),
   ];
 
@@ -368,7 +526,9 @@ class ActiveDecodersNotifier extends _$ActiveDecodersNotifier {
           config: DecoderConfig(
             signalBindings: bindings,
             parameters: p.config.parameters,
+            inputs: p.config.inputs,
           ),
+          argbColor: p.argbColor,
         ),
       );
     }
@@ -408,6 +568,7 @@ class ActiveDecodersNotifier extends _$ActiveDecodersNotifier {
         ),
     ]);
     state = next;
+    _supersede();
   }
 
   /// Replaces the [DecoderConfig] for the decoder instance identified by [id]
@@ -417,33 +578,69 @@ class ActiveDecodersNotifier extends _$ActiveDecodersNotifier {
       for (final ActiveDecoder d in state)
         if (d.id == id) d.copyWith(config: config) else d,
     ];
+    _supersede();
+  }
+
+  /// Gives the decoder instance [id] its own row color, as a 32-bit ARGB
+  /// value, or with null takes it back so the row inherits again
+  /// (`decoderRowColors`). Returns false, changing nothing, when no active
+  /// decoder has that id.
+  bool setColor(String id, int? argbColor) {
+    if (!state.any((d) => d.id == id)) return false;
+    state = [
+      for (final ActiveDecoder d in state)
+        if (d.id == id) d.copyWith(argbColor: argbColor) else d,
+    ];
+    return true;
   }
 
   /// Runs all active decoders against the loaded waveform and updates
   /// [ActiveDecoder.transactions] on each instance.
   ///
-  /// Executes in two passes:
+  /// One loop over [planDecodeRun]'s order, so every bound input's producer
+  /// runs, through its flush, before its reader starts:
   ///
-  /// **Pass 1 — base decoders** (no [DecoderDefinition.parentDecoderId]).
-  /// Each decoder receives raw signal data via [SignalValueQuery] and
-  /// [SignalChangesQuery] callbacks built from the loaded waveform.
+  /// - **No inputs**: the decoder gets raw signal data via [SignalValueQuery]
+  ///   and [SignalChangesQuery] callbacks built from the loaded waveform. A
+  ///   [StreamProducerDecoder] that a reader is bound to is asked for exactly
+  ///   the outputs its readers read.
+  /// - **Legacy `parent` input** ([StackedDecoder]): the bound instance's
+  ///   sorted transactions, never the merge of every instance of the type.
+  /// - **Stream inputs** ([StreamConsumerDecoder]): each bound input's
+  ///   records, projected to the reader's fields and in host order
+  ///   (`decoder_chain.dart`).
   ///
-  /// **Pass 2 — stacked decoders** ([StackedDecoder] implementors).
-  /// Each stacked decoder receives the merged, time-sorted transactions from
-  /// all active Pass-1 instances whose [ActiveDecoder.decoderId] matches the
-  /// stacked decoder's [DecoderDefinition.parentDecoderId].
+  /// A reader gets nothing, with its [ActiveDecoder.inputStatus] saying why,
+  /// when a required input is unbound or any bound input's producer is held,
+  /// withheld, stopped early, no longer compatible, in a loop, or itself not
+  /// ok. Records live only inside one run.
   ///
   /// Loads any unloaded signals referenced in each decoder's bindings before
   /// running. No-ops when no waveform is loaded or [state] is empty.
   ///
-  /// A decoder whose tier this seat does not have is not run, in either
-  /// pass: it keeps its place with no transactions, so nothing downstream (the
-  /// transaction lane, the table, an assistant tool reading transactions) has
-  /// anything of it to show. The tier is read once per run, so one run never
-  /// mixes two answers.
+  /// A decoder whose tier this seat does not have is not run: it keeps its
+  /// place with no transactions, so nothing downstream (the transaction lane,
+  /// the table, an assistant tool reading transactions, a reader bound to it)
+  /// has anything of it to show. The tier is read once per run, so one run
+  /// never mixes two answers.
+  ///
+  /// A run superseded by a state change, or by a newer run, assigns nothing
+  /// (see [_supersede]).
   Future<void> decodeAll() async {
+    final gen = ++_decodeGeneration;
+    _runInFlight = true;
+    try {
+      await _decodeAll(gen);
+    } finally {
+      if (gen == _decodeGeneration) _runInFlight = false;
+    }
+  }
+
+  Future<void> _decodeAll(int gen) async {
     final source = ref.read(waveformSourceProvider).value;
     if (source == null || state.isEmpty) return;
+    final snapshot = state;
+    final registry = DecoderRegistry.instance;
 
     // Read directly, not through `tierUnlockedProvider`: this also runs from
     // the licence listener in [build], where the derived provider may not yet
@@ -451,7 +648,7 @@ class ActiveDecodersNotifier extends _$ActiveDecodersNotifier {
     final beta = ref.read(betaPeriodProvider);
     final tier = ref.read(licenseTierProvider);
     final withheld = <String>{
-      for (final d in state)
+      for (final d in snapshot)
         if (!tierUnlocked(
           _requiredTier(d.decoderId),
           beta: beta,
@@ -463,6 +660,23 @@ class ActiveDecodersNotifier extends _$ActiveDecodersNotifier {
     final startTime = source.startTime;
     final endTime = source.endTime;
     final timescale = source.timescale;
+
+    final plan = planDecodeRun(
+      snapshot,
+      registry,
+      held: {for (final p in _unavailable) (p.decoderId, p.instanceNumber)},
+    );
+
+    // The outputs each producer's readers read, keyed by producer id.
+    final requested = <String, Set<String>>{};
+    for (final inputs in plan.inputs.values) {
+      for (final r in inputs) {
+        final output = r.output;
+        if (r.kind == ResolvedInputKind.bound && output != null) {
+          (requested[r.producerId!] ??= <String>{}).add(output.name);
+        }
+      }
+    }
 
     // ── helpers ──────────────────────────────────────────────────────────────
 
@@ -503,122 +717,184 @@ class ActiveDecodersNotifier extends _$ActiveDecodersNotifier {
       return (query, changesQuery);
     }
 
-    // ── Pass 1: base decoders ─────────────────────────────────────────────────
+    // ── the run, in plan order ───────────────────────────────────────────────
 
-    final updated = <ActiveDecoder>[];
-    // Map from decoderId → merged transactions from all pass-1 instances.
-    final parentTransactions = <String, List<DecodedTransaction>>{};
+    final results = <String, ActiveDecoder>{};
+    // What a reader of each instance gets: ok, or the status that propagates.
+    final health = <String, DecoderInputStatus>{};
+    final records = <String, Map<String, List<StreamRecord>>>{};
+    final transactionsOf = <String, List<DecodedTransaction>>{};
 
-    for (final active in state) {
+    for (final active in plan.order) {
+      final def = registry.getDefinition(active.decoderId);
+      final factory = registry.getFactory(active.decoderId);
+
       if (withheld.contains(active.id)) {
-        updated.add(active.copyWith(transactions: const []));
+        results[active.id] = active.copyWith(
+          transactions: const [],
+          inputStatus: DecoderInputStatus.none,
+          inputStatusInput: null,
+        );
+        health[active.id] = DecoderInputStatus.withheld;
         continue;
       }
-      final def = DecoderRegistry.instance.getDefinition(active.decoderId);
-      if (def?.parentDecoderId != null) {
-        // Stacked decoder — defer to pass 2.
-        updated.add(active);
+      if (def == null || factory == null) {
+        results[active.id] = active.copyWith(
+          inputStatus: DecoderInputStatus.none,
+          inputStatusInput: null,
+        );
+        health[active.id] = DecoderInputStatus.unavailable;
         continue;
       }
 
-      final factory = DecoderRegistry.instance.getFactory(active.decoderId);
-      if (factory == null) {
-        updated.add(active);
+      final resolved = plan.inputs[active.id] ?? const <ResolvedInput>[];
+      final (status, statusInput) = plan.inLoop.contains(active.id)
+          ? (
+              DecoderInputStatus.cycle,
+              resolved
+                  .where((r) => plan.inLoop.contains(r.producerId))
+                  .firstOrNull
+                  ?.name,
+            )
+          : _inputStatus(def, resolved, health);
+      if (status != DecoderInputStatus.none &&
+          status != DecoderInputStatus.ok) {
+        results[active.id] = active.copyWith(
+          transactions: const [],
+          inputStatus: status,
+          inputStatusInput: statusInput,
+        );
+        health[active.id] = status;
         continue;
       }
 
       final (query, changesQuery) = await buildCallbacks(
         active.config.signalBindings,
       );
+      if (gen != _decodeGeneration) return;
       final decoder = factory(active.config);
-      List<DecodedTransaction> transactions;
+      final wanted = requested[active.id] ?? const <String>{};
+      var output = const DecoderOutput(transactions: []);
       try {
-        transactions = decoder.decode(
-          startTime,
-          endTime,
-          query,
-          changesQuery,
-          timescale: timescale,
-        );
+        if (def.parentDecoderId != null && decoder is StackedDecoder) {
+          final parent = resolved
+              .where((r) => r.name == kParentInputName)
+              .firstOrNull
+              ?.producerId;
+          output = DecoderOutput(
+            transactions: decoder.decodeStacked(
+              [...?transactionsOf[parent]],
+              startTime,
+              endTime,
+              query,
+              changesQuery,
+              timescale: timescale,
+            ),
+          );
+        } else if (def.inputs.isNotEmpty && decoder is StreamConsumerDecoder) {
+          final inputs = <String, List<StreamRecord>>{
+            for (final r in resolved)
+              if (r.kind == ResolvedInputKind.bound)
+                r.name: projectAndSort(
+                  r.output!,
+                  def.inputNamed(r.name)!,
+                  records[r.producerId]?[r.output!.name] ??
+                      const <StreamRecord>[],
+                ),
+          };
+          output = decoder.decodeRecords(
+            inputs,
+            outputs: wanted,
+            timescale: timescale,
+          );
+        } else if (wanted.isNotEmpty && decoder is StreamProducerDecoder) {
+          output = decoder.decodeWithOutputs(
+            startTime,
+            endTime,
+            query,
+            changesQuery,
+            outputs: wanted,
+            timescale: timescale,
+          );
+        } else {
+          output = DecoderOutput(
+            transactions: decoder.decode(
+              startTime,
+              endTime,
+              query,
+              changesQuery,
+              timescale: timescale,
+            ),
+          );
+        }
       } on Exception catch (_) {
-        transactions = const [];
+        output = const DecoderOutput(transactions: [], complete: false);
       }
       // Sort once at the provider boundary by ascending startTime. Decoders
       // that emit at completion time (AXI4-full and friends) produce unsorted,
       // overlapping transactions; TransactionPainter's binary-searched visible
       // window and the transaction table both require ascending startTime.
-      final sorted = [...transactions]
+      final sorted = [...output.transactions]
         ..sort((a, b) => a.startTime.compareTo(b.startTime));
-      updated.add(active.copyWith(transactions: sorted));
-
-      // Accumulate for stacked-decoder consumption.
-      parentTransactions.update(
-        active.decoderId,
-        (existing) => [...existing, ...sorted],
-        ifAbsent: () => [...sorted],
+      transactionsOf[active.id] = sorted;
+      records[active.id] = output.records;
+      health[active.id] = output.complete
+          ? DecoderInputStatus.ok
+          : DecoderInputStatus.failed;
+      results[active.id] = active.copyWith(
+        transactions: sorted,
+        inputStatus: status,
+        inputStatusInput: null,
       );
     }
 
-    // ── Pass 2: stacked decoders ──────────────────────────────────────────────
+    if (gen != _decodeGeneration) return;
+    // The run worked from the decoders as they were when it started and
+    // awaited signal loads on the way, so a row color set meanwhile (the
+    // picker, `set_item_color`) is on the current state, not on [snapshot].
+    // Take each row's color from the current state, so the run never undoes it.
+    final colorNow = {for (final d in state) d.id: d.argbColor};
+    state = [
+      for (final d in snapshot)
+        if (colorNow.containsKey(d.id) &&
+            colorNow[d.id] != (results[d.id] ?? d).argbColor)
+          (results[d.id] ?? d).copyWith(argbColor: colorNow[d.id])
+        else
+          results[d.id] ?? d,
+    ];
+  }
 
-    final finalState = <ActiveDecoder>[];
-    for (final active in updated) {
-      final def = DecoderRegistry.instance.getDefinition(active.decoderId);
-      final parentId = def?.parentDecoderId;
-      // A withheld stacked decoder already has its empty list from pass 1.
-      if (parentId == null || withheld.contains(active.id)) {
-        finalState.add(active);
-        continue;
+  /// The input status of a reader of [definition] whose inputs resolved as
+  /// [resolved], given the [health] of the instances already run: the first
+  /// input, in declaration order, that is not fine decides it.
+  static (DecoderInputStatus, String?) _inputStatus(
+    DecoderDefinition definition,
+    List<ResolvedInput> resolved,
+    Map<String, DecoderInputStatus> health,
+  ) {
+    if (!definition.hasInputs) return (DecoderInputStatus.none, null);
+    for (final r in resolved) {
+      switch (r.kind) {
+        case ResolvedInputKind.unbound:
+          // An optional input left at None is the user's choice: the reader
+          // runs on its other inputs.
+          if (definition.isInputRequired(r.name)) {
+            return (DecoderInputStatus.unbound, r.name);
+          }
+        case ResolvedInputKind.unavailable:
+          return (DecoderInputStatus.unavailable, r.name);
+        case ResolvedInputKind.incompatible:
+          return (DecoderInputStatus.incompatible, r.name);
+        case ResolvedInputKind.bound:
+          // A bound input, required or optional, whose producer is not ok
+          // gives the reader nothing: partial input is refused.
+          final producer = health[r.producerId];
+          if (producer != DecoderInputStatus.ok) {
+            return (producer ?? DecoderInputStatus.unavailable, r.name);
+          }
       }
-
-      final factory = DecoderRegistry.instance.getFactory(active.decoderId);
-      if (factory == null) {
-        finalState.add(active);
-        continue;
-      }
-
-      // Merge all parent transactions sorted by startTime. Copy into a fresh
-      // growable list before sorting: when the parent decoder is not active
-      // (or produced nothing), the lookup falls back to a `const []`, and
-      // sorting that throws `Unsupported operation: Cannot modify an
-      // unmodifiable list`. A stacked decoder can legitimately outlive its
-      // parent, so this path must not crash.
-      final parentTxs = [...?parentTransactions[parentId]]
-        ..sort((a, b) => a.startTime.compareTo(b.startTime));
-
-      final (query, changesQuery) = await buildCallbacks(
-        active.config.signalBindings,
-      );
-      final decoder = factory(active.config);
-
-      List<DecodedTransaction> transactions;
-      if (decoder is StackedDecoder) {
-        transactions = decoder.decodeStacked(
-          parentTxs,
-          startTime,
-          endTime,
-          query,
-          changesQuery,
-          timescale: timescale,
-        );
-      } else {
-        // Fallback: run as a base decoder if not implementing StackedDecoder.
-        transactions = decoder.decode(
-          startTime,
-          endTime,
-          query,
-          changesQuery,
-          timescale: timescale,
-        );
-      }
-      // Same provider-boundary sort as pass 1: stacked decoders may also emit
-      // out of startTime order.
-      final sorted = [...transactions]
-        ..sort((a, b) => a.startTime.compareTo(b.startTime));
-      finalState.add(active.copyWith(transactions: sorted));
     }
-
-    state = finalState;
+    return (DecoderInputStatus.ok, null);
   }
 }
 

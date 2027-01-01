@@ -1,7 +1,8 @@
 // Copyright 2026 Ferrite Engineering LLC
 // SPDX-License-Identifier: Apache-2.0
 
-import 'package:crux_ide_layout/crux_ide_layout.dart' show CruxPopUpButton;
+import 'package:crux_ide_layout/crux_ide_layout.dart'
+    show CruxButton, CruxButtonVariant, CruxPopUpButton, CruxTextFormField;
 import 'package:crux_material/crux_material.dart';
 import 'package:crux_settings_ui/crux_settings_ui.dart' show CruxFormRow;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -24,6 +25,7 @@ import 'package:wavecrux/features/viewer/providers/time_providers.dart';
 import 'package:wavecrux/features/viewer/providers/waveform_source_provider.dart';
 import 'package:wavecrux/features/viewer/widgets/pattern_search_dialog.dart';
 import 'package:wavecrux/l10n/generated/l10n.dart';
+import '../../../helpers/crux_control_finders.dart';
 
 // ── shared test app builders ──────────────────────────────────────────────────
 
@@ -124,6 +126,24 @@ void main() {
       expect(find.text(l10n.patternSearchDialogTitle), findsOneWidget);
     });
 
+    testWidgets('Search is the primary action, Cancel is not', (tester) async {
+      await tester.pumpWidget(_buildApp());
+      await _openDialog(tester);
+      final l10n = tester.element(find.byType(PatternSearchDialog)).l10n;
+      expect(
+        tester
+            .widget<CruxButton>(findCruxButton(l10n.patternSearchSearchButton))
+            .variant,
+        CruxButtonVariant.primary,
+      );
+      expect(
+        tester
+            .widget<CruxButton>(findCruxButton(l10n.patternSearchCancelButton))
+            .variant,
+        CruxButtonVariant.normal,
+      );
+    });
+
     testWidgets('shows Builder and Expression mode tabs', (tester) async {
       await tester.pumpWidget(_buildApp());
       await _openDialog(tester);
@@ -144,7 +164,7 @@ void main() {
       await tester.pumpWidget(_buildApp(waveformLoaded: true));
       await _openDialog(tester);
       final l10n = tester.element(find.byType(PatternSearchDialog)).l10n;
-      expect(find.text(l10n.patternSearchAddCondition), findsOneWidget);
+      expect(findCruxButton(l10n.patternSearchAddCondition), findsOneWidget);
     });
 
     testWidgets('time range section is present', (tester) async {
@@ -196,14 +216,14 @@ void main() {
       final l10n = tester.element(find.byType(PatternSearchDialog)).l10n;
 
       final value = find.widgetWithText(
-        TextFormField,
+        CruxTextFormField,
         l10n.patternSearchValueHint,
       );
       expect(value, findsOneWidget);
-      await tester.enterText(find.byType(TextFormField).first, '0xFF');
+      await tester.enterText(find.byType(CruxTextFormField).first, '0xFF');
       await tester.pumpAndSettle();
 
-      expect(find.widgetWithText(TextFormField, '0xFF'), findsOneWidget);
+      expect(find.widgetWithText(CruxTextFormField, '0xFF'), findsOneWidget);
       expect(
         find.bySemanticsLabel(l10n.patternSearchValueHint),
         findsOneWidget,
@@ -232,7 +252,7 @@ void main() {
           .evaluate()
           .length;
 
-      await tester.tap(find.text(l10n.patternSearchAddCondition));
+      await tester.tap(findCruxButton(l10n.patternSearchAddCondition));
       await tester.pumpAndSettle();
 
       final signalHintsAfter = find
@@ -252,7 +272,7 @@ void main() {
       await tester.tap(find.text(l10n.patternSearchAdvancedMode));
       await tester.pumpAndSettle();
 
-      expect(find.text(l10n.patternSearchAddCondition), findsNothing);
+      expect(findCruxButton(l10n.patternSearchAddCondition), findsNothing);
     });
 
     testWidgets('switching to Expression mode shows a TextField', (
@@ -345,8 +365,8 @@ void main() {
       await tester.pumpWidget(_buildApp());
       await _openDialog(tester);
       final l10n = tester.element(find.byType(PatternSearchDialog)).l10n;
-      final button = tester.widget<FilledButton>(
-        find.widgetWithText(FilledButton, l10n.patternSearchSearchButton),
+      final button = tester.widget<CruxButton>(
+        findCruxButton(l10n.patternSearchSearchButton),
       );
       expect(button.onPressed, isNull);
     });
@@ -357,8 +377,8 @@ void main() {
       await tester.pumpWidget(_buildApp(waveformLoaded: true));
       await _openDialog(tester);
       final l10n = tester.element(find.byType(PatternSearchDialog)).l10n;
-      final button = tester.widget<FilledButton>(
-        find.widgetWithText(FilledButton, l10n.patternSearchSearchButton),
+      final button = tester.widget<CruxButton>(
+        findCruxButton(l10n.patternSearchSearchButton),
       );
       expect(button.onPressed, isNotNull);
     });

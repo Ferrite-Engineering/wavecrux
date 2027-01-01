@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import 'package:meta/meta.dart';
+import 'package:wavecrux/domain/models/decoder_stream.dart';
 
 /// Runtime configuration for a [ProtocolDecoder] instance.
 ///
@@ -13,6 +14,7 @@ class DecoderConfig {
     required this.signalBindings,
     this.parameters = const {},
     this.signalPaths = const {},
+    this.inputs = const {},
   });
 
   /// Reconstructs a [DecoderConfig] from [json] produced by [toJson].
@@ -39,10 +41,22 @@ class DecoderConfig {
       }
     }
 
+    final inputs = <String, DecoderInputRef>{};
+    final inputsRaw = json['inputs'];
+    if (inputsRaw is Map) {
+      for (final entry in inputsRaw.entries) {
+        final ref = DecoderInputRef.fromJson(entry.value);
+        if (entry.key is String && ref != null) {
+          inputs[entry.key as String] = ref;
+        }
+      }
+    }
+
     return DecoderConfig(
       signalBindings: bindings,
       parameters: parameters,
       signalPaths: paths,
+      inputs: inputs,
     );
   }
 
@@ -83,6 +97,12 @@ class DecoderConfig {
   /// decode time.
   final Map<String, dynamic> parameters;
 
+  /// Which upstream decoder output each input reads, keyed by input name
+  /// (`DecoderDefinition.inputNames`): a stream input, or `parent` for a
+  /// legacy stacked decoder. An input absent here is unbound. Malformed
+  /// entries are dropped on read, as bindings are.
+  final Map<String, DecoderInputRef> inputs;
+
   // ── JSON ───────────────────────────────────────────────────────────────────
 
   /// Serializes to a JSON-natural map for the `.wavecrux` document.
@@ -101,6 +121,8 @@ class DecoderConfig {
       'bindingPaths': Map<String, String>.from(signalPaths),
     if (parameters.isNotEmpty)
       'parameters': Map<String, Object?>.from(parameters),
+    if (inputs.isNotEmpty)
+      'inputs': {for (final e in inputs.entries) e.key: e.value.toJson()},
   };
 
   // ── copyWith ───────────────────────────────────────────────────────────────
@@ -109,10 +131,12 @@ class DecoderConfig {
     Map<String, String>? signalBindings,
     Map<String, dynamic>? parameters,
     Map<String, String>? signalPaths,
+    Map<String, DecoderInputRef>? inputs,
   }) => DecoderConfig(
     signalBindings: signalBindings ?? this.signalBindings,
     parameters: parameters ?? this.parameters,
     signalPaths: signalPaths ?? this.signalPaths,
+    inputs: inputs ?? this.inputs,
   );
 
   // ── equality ───────────────────────────────────────────────────────────────
@@ -123,6 +147,7 @@ class DecoderConfig {
     if (other is! DecoderConfig) return false;
     if (!_stringMapEqual(signalBindings, other.signalBindings)) return false;
     if (!_stringMapEqual(signalPaths, other.signalPaths)) return false;
+    if (!_dynamicMapEqual(inputs, other.inputs)) return false;
     return _dynamicMapEqual(parameters, other.parameters);
   }
 
@@ -131,6 +156,7 @@ class DecoderConfig {
     _mapHash(signalBindings),
     _mapHash(parameters),
     _mapHash(signalPaths),
+    _mapHash(inputs),
   );
 
   /// Prints every field with its values, so two configs that differ only in a
@@ -140,7 +166,8 @@ class DecoderConfig {
   String toString() =>
       'DecoderConfig(bindings: $signalBindings, '
       'paths: $signalPaths, '
-      'params: $parameters)';
+      'params: $parameters, '
+      'inputs: $inputs)';
 
   // ── private helpers ────────────────────────────────────────────────────────
 

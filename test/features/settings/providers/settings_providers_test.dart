@@ -262,22 +262,6 @@ void main() {
       expect(result.autoSaveIntervalSeconds, 180);
     });
 
-    test('setAutoConvertLargeVcd updates state and persists', () async {
-      final mock = _MockSettingsService();
-      when(mock.load).thenAnswer((_) async => const AppSettings());
-      when(() => mock.save(any())).thenAnswer((_) async {});
-
-      final container = _makeContainer(service: mock);
-      await container.read(appSettingsProvider.future);
-
-      await container
-          .read(appSettingsProvider.notifier)
-          .setAutoConvertLargeVcd(enabled: false);
-
-      final result = container.read(appSettingsProvider).value!;
-      expect(result.autoConvertLargeVcd, isFalse);
-    });
-
     test('multiple mutations accumulate correctly', () async {
       final mock = _MockSettingsService();
       when(mock.load).thenAnswer((_) async => const AppSettings());

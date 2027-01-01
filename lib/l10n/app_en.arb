@@ -2449,9 +2449,91 @@
   "@decoderConfigSelectSignal": {
     "description": "Placeholder hint text in a signal binding dropdown in the decoder config dialog"
   },
+  "decoderConfigSignalPickerTitle": "Select signal for {signalName}",
+  "@decoderConfigSignalPickerTitle": {
+    "description": "Title of the filterable signal list opened from a signal binding in the decoder configuration; signalName is the binding's name, e.g. rx",
+    "placeholders": {
+      "signalName": {
+        "type": "String"
+      }
+    }
+  },
+  "decoderConfigSignalFilterHint": "Type to filter by signal path",
+  "@decoderConfigSignalFilterHint": {
+    "description": "Hint in the filter field of the signal list opened from a decoder signal binding"
+  },
+  "decoderConfigSignalNoMatch": "No signals match this filter.",
+  "@decoderConfigSignalNoMatch": {
+    "description": "Shown in the decoder signal list when no signal path contains the typed text"
+  },
+  "decoderConfigSignalNone": "None",
+  "@decoderConfigSignalNone": {
+    "description": "First row of the decoder signal list for an optional binding: leaves the binding empty"
+  },
   "decoderConfigValidationError": "All required signal bindings must be assigned",
   "@decoderConfigValidationError": {
     "description": "Validation error shown when the user tries to add a decoder without assigning all required signal bindings"
+  },
+  "decoderConfigInputsSection": "Inputs",
+  "@decoderConfigInputsSection": {
+    "description": "Section header in the decoder Inspector, above Signal Bindings, for a decoder that reads another decoder's output: one row per input, each picking the decoder row it reads."
+  },
+  "decoderConfigSelectInput": "Select a decoder",
+  "@decoderConfigSelectInput": {
+    "description": "Placeholder of an input's pop-up in the decoder Inspector before a decoder row is chosen."
+  },
+  "decoderConfigInputNone": "None",
+  "@decoderConfigInputNone": {
+    "description": "First item of an optional input's pop-up in the decoder Inspector: leave the input unbound."
+  },
+  "decoderConfigInputRequiredError": "Choose a decoder for every required input.",
+  "@decoderConfigInputRequiredError": {
+    "description": "Validation error shown when Add or Apply is pressed with a required decoder input unbound."
+  },
+  "decoderPickerReadsStream": "Reads {stream}",
+  "@decoderPickerReadsStream": {
+    "description": "Badge next to a decoder in the picker that reads another decoder's record stream; stream is the stream name, e.g. pcie.tlp.",
+    "placeholders": {
+      "stream": {
+        "type": "String"
+      }
+    }
+  },
+  "decoderInputStatusUnbound": "No input decoder chosen",
+  "@decoderInputStatusUnbound": {
+    "description": "Status line on a decoder row that reads another decoder's output: a required input has no decoder chosen, so it shows nothing."
+  },
+  "decoderInputStatusUnavailable": "Its input decoder is not available in this build",
+  "@decoderInputStatusUnavailable": {
+    "description": "Status line on a decoder row whose input decoder is held from the session but cannot run in this build."
+  },
+  "decoderInputStatusWithheld": "Its input decoder is not licensed on this seat",
+  "@decoderInputStatusWithheld": {
+    "description": "Status line on a decoder row whose input decoder needs a licence tier this seat does not have."
+  },
+  "decoderInputStatusFailed": "Its input decoder stopped with an error, so nothing was decoded",
+  "@decoderInputStatusFailed": {
+    "description": "Status line on a decoder row whose input decoder stopped early or produced an invalid record; the row shows nothing rather than part of the input."
+  },
+  "decoderInputStatusCycle": "Its inputs form a loop",
+  "@decoderInputStatusCycle": {
+    "description": "Status line on a decoder row whose inputs read, directly or through other rows, its own output."
+  },
+  "decoderInputStatusIncompatible": "Its input decoder no longer produces a matching stream",
+  "@decoderInputStatusIncompatible": {
+    "description": "Status line on a decoder row whose input decoder (after a plugin update) no longer declares an output the input can read."
+  },
+  "decoderInputStatusOnInput": "{input}: {status}",
+  "@decoderInputStatusOnInput": {
+    "description": "Status line on a decoder row with several inputs: input is the input's name, status one of the decoderInputStatus sentences.",
+    "placeholders": {
+      "input": {
+        "type": "String"
+      },
+      "status": {
+        "type": "String"
+      }
+    }
   },
   "decoderConfigAddButton": "Add Decoder",
   "@decoderConfigAddButton": {
@@ -2677,6 +2759,14 @@
   "decoderLaneConfigure": "Configure…",
   "@decoderLaneConfigure": {
     "description": "Context menu item on a transaction overlay lane label that opens the config dialog for that decoder instance"
+  },
+  "decoderLaneResetColor": "Reset Color",
+  "@decoderLaneResetColor": {
+    "description": "Context menu item on a decoder row that removes the color the user gave it, so the row takes the color of its data signal again (or its palette color when it has none)"
+  },
+  "decoderColorPickerTitle": "Decoder Color",
+  "@decoderColorPickerTitle": {
+    "description": "Title of the color picker dialog opened from a decoder row"
   },
   "shortcutActionToggleTransactionTable": "Toggle Transaction Table",
   "@shortcutActionToggleTransactionTable": {
@@ -3654,6 +3744,79 @@
   "@stageInstanceRemoveTooltip": {
     "description": "Tooltip on the close icon that removes a Stage widget instance from the panel"
   },
+  "stageOverlayLoadingSignals": "Loading signals: {loaded} of {total}",
+  "@stageOverlayLoadingSignals": {
+    "description": "Progress text over a Stage widget while the signals bound to it load. loaded is how many of its bound signals have loaded, total how many it binds.",
+    "placeholders": {
+      "loaded": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "stageOverlayBuilding": "Preparing the widget: {percent}%",
+  "@stageOverlayBuilding": {
+    "description": "Progress text over a Stage widget while it builds its state from the loaded signals (a framebuffer walking every pixel-clock edge up to the cursor). percent is 0 to 100.",
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "stageOverlayCancel": "Cancel",
+  "@stageOverlayCancel": {
+    "description": "Button over a Stage widget that stops its signal loads or its state build"
+  },
+  "stageOverlayRetry": "Retry",
+  "@stageOverlayRetry": {
+    "description": "Button over a Stage widget, after Cancel, that starts its signal loads or its state build again"
+  },
+  "stageOverlayLoadCancelled": "Signal loading canceled",
+  "@stageOverlayLoadCancelled": {
+    "description": "Text over a Stage widget after the user canceled the loading of its bound signals"
+  },
+  "stageOverlayBuildCancelled": "Widget preparation canceled",
+  "@stageOverlayBuildCancelled": {
+    "description": "Text over a Stage widget after the user canceled the build of its state"
+  },
+  "stageOverlayAnnounceLoading": "{widget}: loading signals",
+  "@stageOverlayAnnounceLoading": {
+    "description": "Screen reader announcement when a Stage widget starts waiting for its bound signals to load. widget is the widget's name.",
+    "placeholders": {
+      "widget": {
+        "type": "String"
+      }
+    }
+  },
+  "stageOverlayAnnounceBuilding": "{widget}: preparing",
+  "@stageOverlayAnnounceBuilding": {
+    "description": "Screen reader announcement when a Stage widget starts building its state. widget is the widget's name.",
+    "placeholders": {
+      "widget": {
+        "type": "String"
+      }
+    }
+  },
+  "stageOverlayAnnounceCancelled": "{widget}: canceled",
+  "@stageOverlayAnnounceCancelled": {
+    "description": "Screen reader announcement after the user canceled a Stage widget's signal loads or state build. widget is the widget's name.",
+    "placeholders": {
+      "widget": {
+        "type": "String"
+      }
+    }
+  },
+  "stageOverlayAnnounceReady": "{widget}: ready",
+  "@stageOverlayAnnounceReady": {
+    "description": "Screen reader announcement when a Stage widget that was loading or preparing is ready. widget is the widget's name.",
+    "placeholders": {
+      "widget": {
+        "type": "String"
+      }
+    }
+  },
   "stageInstanceUnboundLabel": "Bind a signal…",
   "@stageInstanceUnboundLabel": {
     "description": "Placeholder text shown for an unbound Stage widget pin"
@@ -3690,6 +3853,47 @@
   "stageBindingsPaneOptionalLabel": "optional",
   "@stageBindingsPaneOptionalLabel": {
     "description": "Sub-label shown under a pin name in the bindings pane to indicate the binding is optional"
+  },
+  "stageConfigEntryWholeNumberError": "Enter a whole number.",
+  "@stageConfigEntryWholeNumberError": {
+    "description": "Error under a numeric field of the Stage widget Configuration editor when the typed text is empty or not a whole number. Nothing is saved until it is corrected."
+  },
+  "stageConfigEntryNumberError": "Enter a number.",
+  "@stageConfigEntryNumberError": {
+    "description": "Error under a decimal field of the Stage widget Configuration editor when the typed text is empty or not a number. Nothing is saved until it is corrected."
+  },
+  "stageConfigEntryBelowMinError": "Enter {min} or more.",
+  "@stageConfigEntryBelowMinError": {
+    "description": "Error under a numeric field of the Stage widget Configuration editor when the typed value is below the smallest allowed value. Nothing is saved until it is corrected.",
+    "placeholders": {
+      "min": {
+        "type": "num",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "stageConfigEntryAboveMaxError": "Enter {max} or less.",
+  "@stageConfigEntryAboveMaxError": {
+    "description": "Error under a numeric field of the Stage widget Configuration editor when the typed value is above the largest allowed value. Nothing is saved until it is corrected.",
+    "placeholders": {
+      "max": {
+        "type": "num",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "stageConfigPresetsLabel": "{label} presets",
+  "@stageConfigPresetsLabel": {
+    "description": "Accessible name of the presets pop-up button beside a numeric field in the Stage widget Configuration editor, for example 'Sample rate presets'. label is the field's own label.",
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "stageConfigPresetCustom": "Custom",
+  "@stageConfigPresetCustom": {
+    "description": "Shown in the presets pop-up button beside a numeric field in the Stage widget Configuration editor when the field holds a typed value that matches no preset."
   },
   "stageCreatePanelDialogTitle": "Name the new Stage panel",
   "@stageCreatePanelDialogTitle": {
@@ -3870,6 +4074,38 @@
   "@stageRgbLedChannelNote": {
     "description": "Neutral variant of stageRgbLedProUpgradeHint used on iOS/Android. States the same behavior without the 'Open Core ... only' framing or the external upgrade call-to-action, both of which read as an unfinished feature plus an outside purchase link under App Store review guidelines 2.2 and 3.1.1."
   },
+  "stageBoardSegPinHelp": "SEG: the display's shared cathode bus seg[6:0] (CA to CG, bit 0 = segment A), active low. Bound together with AN, the display is multiplexed and the AN[i] digit values are not used.",
+  "@stageBoardSegPinHelp": {
+    "description": "Bindings-pane help for the SEG chip on the Basys 3 and Nexys A7 board widgets (the shared active-low cathode bus of the multiplexed seven-segment display). SEG, AN, CA, CG and seg[6:0] are pin names: keep them untranslated."
+  },
+  "stageBoardDpPinHelp": "DP: the shared decimal point, active low. Optional.",
+  "@stageBoardDpPinHelp": {
+    "description": "Bindings-pane help for the DP chip (shared active-low decimal point) on the Basys 3 and Nexys A7 board widgets. DP is a pin name."
+  },
+  "stageBoardAnPinHelp": "AN: the anode enables an[N-1:0], one per digit, active low; an[0] is the rightmost digit. A digit shows the SEG pattern from the last time its anode alone was active, and goes dark one scan period after its anode stops.",
+  "@stageBoardAnPinHelp": {
+    "description": "Bindings-pane help for the AN chip (active-low anode enables, one per digit) on the Basys 3 and Nexys A7 board widgets. AN, SEG and an[0] are pin names."
+  },
+  "stageBoardMuxDigitHelp": "{name}: a 4-bit digit value, shown as a hex digit. Not used while SEG and AN are bound.",
+  "@stageBoardMuxDigitHelp": {
+    "description": "Bindings-pane help for a digit slot (AN[0]..AN[7]) on the Basys 3 and Nexys A7 board widgets; {name} is the slot label.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "AN[0]"
+      }
+    }
+  },
+  "stageBoardCathodeDigitHelp": "{name}: the display's own cathode bus, active low (7 bits, or 8 with the decimal point as bit 7; bit 0 = segment A), or a 4-bit digit value shown as a hex digit.",
+  "@stageBoardCathodeDigitHelp": {
+    "description": "Bindings-pane help for a HEX0..HEX5 digit slot on the DE10-Lite board widget; {name} is the slot label.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "HEX0"
+      }
+    }
+  },
   "fsmPanelTitle": "FSM: {signalPath}",
   "@fsmPanelTitle": {
     "description": "Title bar of the FSM bubble-diagram panel; shows the source signal path",
@@ -4033,6 +4269,66 @@
     "placeholders": {
       "count": {
         "type": "int"
+      }
+    }
+  },
+  "rtlGenerateMatchCount": "{matched} of {total} stems paths match the open waveform. One that does not: {example}",
+  "@rtlGenerateMatchCount": {
+    "description": "Sentence appended to the Generate RTL Stems result: how many of the generated stems paths are in the open waveform's hierarchy, with one path that is not",
+    "placeholders": {
+      "matched": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      },
+      "example": {
+        "type": "String"
+      }
+    }
+  },
+  "rtlGenerateMatchAll": "{count} of {count} stems paths match the open waveform.",
+  "@rtlGenerateMatchAll": {
+    "description": "Sentence appended to the Generate RTL Stems result when every generated stems path is in the open waveform's hierarchy",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "rtlGenerateHostTooManyFiles": "The selection holds more than {max} HDL files. Pick fewer files or a smaller folder.",
+  "@rtlGenerateHostTooManyFiles": {
+    "description": "Error in the Generate RTL Stems dialog inside an editor host when the picked files or folder hold more HDL files than the limit",
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "rtlGenerateHostSourcesTooLarge": "The selected sources are larger than {max} MB in total. Pick fewer files.",
+  "@rtlGenerateHostSourcesTooLarge": {
+    "description": "Error in the Generate RTL Stems dialog inside an editor host when the picked HDL sources are larger in total than the limit, in megabytes",
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "rtlGenerateHostStemsTooLarge": "The stems file would be larger than {max} MB, which the editor does not index. Pick a smaller top module.",
+  "@rtlGenerateHostStemsTooLarge": {
+    "description": "Error in the Generate RTL Stems dialog inside an editor host when the generated stems file is larger than the editor's stems index reads, in megabytes",
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "rtlGenerateHostRefused": "The editor refused the request ({reason}).",
+  "@rtlGenerateHostRefused": {
+    "description": "Error in the Generate RTL Stems dialog inside an editor host when the editor refused to pick or save files; reason is a short code such as malformed",
+    "placeholders": {
+      "reason": {
+        "type": "String"
       }
     }
   },
@@ -7323,6 +7619,14 @@
   "settingsRestoreTabsOnLaunchDescription": "Reopen the tabs from your last session when WaveCrux starts. Turning this off keeps the saved session on disk, so turning it back on brings your tabs back.",
   "@settingsRestoreTabsOnLaunchDescription": {
     "description": "Description for the restore-tabs-on-launch switch."
+  },
+  "settingsDiagnosticsEnabledLabel": "Enable diagnostics",
+  "@settingsDiagnosticsEnabledLabel": {
+    "description": "Settings > General switch label (release builds only) that makes the Tab Diagnostics drawer, the App Diagnostics dialog and the Pane Render Stats popover available."
+  },
+  "settingsDiagnosticsEnabledDescription": "Makes Tab Diagnostics and App Diagnostics available in the Tools menu. Always on in debug and profile builds.",
+  "@settingsDiagnosticsEnabledDescription": {
+    "description": "Settings > General description under the Enable diagnostics switch."
   },
   "editorDiscardConfirmTitle": "Discard changes?",
   "@editorDiscardConfirmTitle": {

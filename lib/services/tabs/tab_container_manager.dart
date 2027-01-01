@@ -113,6 +113,11 @@ class TabContainerManager implements crux.WorkspaceScopeReconciler {
     return container;
   }
 
+  /// Whether [id]'s container exists: its tab has been shown or read since it
+  /// opened. A reader that must not bring a tab to life (and start its
+  /// autosave) checks this before [containerFor].
+  bool hasContainerFor(TabId id) => _inner?.hasContainerFor(id) ?? false;
+
   /// Disposes the [ProviderContainer] for [id] and removes it from the cache.
   ///
   /// Call this when the tab is permanently closed so providers in that

@@ -134,6 +134,16 @@ extension _WcpDecoders on RemoteControlNotifier {
             'name': d.displayName,
             'tier': d.requiredTier.name,
             'stacked_on': d.parentDecoderId,
+            'inputs': [
+              if (d.parentDecoderId case final parent?)
+                {
+                  'name': kParentInputName,
+                  'transactions_of': parent,
+                  'optional': false,
+                },
+              for (final i in d.inputs) i.toJson(),
+            ],
+            'outputs': [for (final o in d.outputs) o.toJson()],
             'required': [for (final s in d.requiredSignals) s.name],
             'optional': [for (final s in d.optionalSignals) s.name],
             'parameters': [
@@ -168,6 +178,26 @@ extension _WcpDecoders on RemoteControlNotifier {
       'label': d.instanceLabel(definition?.displayName ?? d.decoderId),
       'transaction_count': d.transactions.length,
       'withheld': withheld,
+      if (definition != null && definition.hasInputs) ...{
+        'inputs': {
+          for (final name in definition.inputNames)
+            name: switch (d.config.inputs[name]) {
+              null => null,
+              final ref => switch (instanceFor(
+                ref,
+                tab.read(activeDecodersProvider),
+              )) {
+                null => null,
+                final producer => {
+                  'instance': producer.id,
+                  'output': ref.output,
+                },
+              },
+            },
+        },
+        'input_status': d.inputStatus.wireName,
+        'input_status_input': ?d.inputStatusInput,
+      },
     };
   }
 
@@ -201,7 +231,7 @@ extension _WcpDecoders on RemoteControlNotifier {
       data,
       base: const DecoderConfig(signalBindings: {}),
     );
-    if (binding.missing.isNotEmpty) {
+    if (binding.missing.isNotEmpty || binding.missingInputs.isNotEmpty) {
       return {'added': false, 'instance': null, ...binding.toJson()};
     }
     final decoders = tab.read(activeDecodersProvider.notifier);
@@ -237,8 +267,9 @@ extension _WcpDecoders on RemoteControlNotifier {
       definition,
       {'auto_bind': false, ...data},
       base: instance.config,
+      readerId: instance.id,
     );
-    if (binding.missing.isNotEmpty) {
+    if (binding.missing.isNotEmpty || binding.missingInputs.isNotEmpty) {
       return {
         'applied': false,
         ..._instanceJson(tab, instance),
@@ -329,6 +360,7 @@ extension _WcpDecoders on RemoteControlNotifier {
     DecoderDefinition definition,
     Map<String, dynamic> data, {
     required DecoderConfig base,
+    String? readerId,
   }) {
     final rawBindings = data['bindings'] ?? const <String, dynamic>{};
     final rawParams = data['parameters'] ?? const <String, dynamic>{};
@@ -456,15 +488,27 @@ extension _WcpDecoders on RemoteControlNotifier {
       }
     }
 
+    final inputs = _bindInputs(
+      tab,
+      definition,
+      data,
+      base: base,
+      readerId: readerId,
+      autoBind: autoBind,
+    );
+
     final config = DecoderConfig(
       signalBindings: <String, String>{
         for (final entry in bindings.entries)
           if ((entry.value ?? '').isNotEmpty) entry.key: entry.value!,
       },
       parameters: Map<String, dynamic>.unmodifiable(params),
+      inputs: inputs.refs,
     );
     return _WcpBinding(
       config: config,
+      inputRows: inputs.rows,
+      missingInputs: inputs.missing,
       rows: [
         for (final s in signals)
           {
@@ -491,6 +535,245 @@ extension _WcpDecoders on RemoteControlNotifier {
       ],
       detectedPrefix: result?.detectedPrefix,
       ambiguousPrefixes: result?.ambiguousPrefixes ?? const [],
+    );
+  }
+
+  /// Resolves the inputs of an add or configure: [base]'s references, then
+  /// [data]'s `inputs` (input name to an instance id, to
+  /// `{"instance", "output"}`, or to null to unbind an optional input on a
+  /// configure) or its `input` shorthand (the instance id, for a decoder with
+  /// exactly one input), then, with [autoBind], each required input still
+  /// unbound that exactly one active output can feed. Every given value is
+  /// checked first, so a bad one is an error and nothing changes.
+  ({
+    Map<String, DecoderInputRef> refs,
+    List<Map<String, dynamic>> rows,
+    List<String> missing,
+  })
+  _bindInputs(
+    ProviderContainer tab,
+    DecoderDefinition definition,
+    Map<String, dynamic> data, {
+    required DecoderConfig base,
+    required String? readerId,
+    required bool autoBind,
+  }) {
+    final names = definition.inputNames;
+    final state = tab.read(activeDecodersProvider);
+    final rawInputs = data['inputs'] ?? const <String, dynamic>{};
+    final shorthand = data['input'];
+    if (rawInputs is! Map<String, dynamic>) {
+      throw const WcpException(
+        '"inputs" must map input names to decoder instance ids',
+        code: 3,
+      );
+    }
+    if (shorthand != null) {
+      if (shorthand is! String || shorthand.isEmpty) {
+        throw const WcpException(
+          '"input" must be a decoder instance id',
+          code: 3,
+        );
+      }
+      if (names.length != 1) {
+        throw WcpException(
+          '"input" needs a decoder with exactly one input; the '
+          '${definition.displayName} decoder has ${names.length}: use '
+          '"inputs"',
+          code: 3,
+        );
+      }
+    }
+    final given = <String, Object?>{
+      ...rawInputs,
+      if (shorthand is String) names.single: shorthand,
+    };
+
+    final refs = <String, DecoderInputRef>{
+      for (final name in names)
+        if (base.inputs.containsKey(name)) name: base.inputs[name]!,
+    };
+    final how = <String, String>{for (final name in refs.keys) name: 'kept'};
+    final excluded = readerId == null
+        ? const <String>{}
+        : downstreamOf(readerId, state);
+    for (final entry in given.entries) {
+      final name = entry.key;
+      if (!names.contains(name)) {
+        throw WcpException(
+          'The ${definition.displayName} decoder has no input "$name"',
+          code: 3,
+        );
+      }
+      final value = entry.value;
+      if (value == null) {
+        if (readerId == null || definition.isInputRequired(name)) {
+          throw WcpException(
+            'Input "$name" cannot be unbound: it is required, or the '
+            'decoder is being added',
+            code: 3,
+          );
+        }
+        refs.remove(name);
+        how[name] = 'given';
+        continue;
+      }
+      final String instanceId;
+      final Object? outputName;
+      switch (value) {
+        case final String id:
+          instanceId = id;
+          outputName = null;
+        case {'instance': final String id}:
+          instanceId = id;
+          outputName = value['output'];
+        default:
+          throw WcpException(
+            'Input "$name" must name a decoder instance id or '
+            '{"instance", "output"}',
+            code: 3,
+          );
+      }
+      if (outputName != null && outputName is! String) {
+        throw WcpException('Input "$name": "output" must be a name', code: 3);
+      }
+      final producer = state.where((d) => d.id == instanceId).firstOrNull;
+      if (producer == null) {
+        throw WcpException('Decoder instance not found: $instanceId', code: 6);
+      }
+      if (excluded.contains(producer.id)) {
+        throw WcpException(
+          'Binding input "$name" to $instanceId would make a loop',
+          code: 3,
+        );
+      }
+      refs[name] = _inputRefFor(
+        definition,
+        name,
+        producer,
+        outputName as String?,
+      );
+      how[name] = 'given';
+    }
+
+    if (autoBind) {
+      for (final name in names) {
+        if (refs.containsKey(name) || !definition.isInputRequired(name)) {
+          continue;
+        }
+        final candidates = compatibleInputs(
+          definition: definition,
+          input: name,
+          state: state,
+          registry: DecoderRegistry.instance,
+          readerId: readerId,
+        );
+        if (candidates.length != 1) continue;
+        final (:producer, :output) = candidates.single;
+        refs[name] = DecoderInputRef(
+          decoderId: producer.decoderId,
+          instanceNumber: producer.instanceNumber,
+          output: output?.name,
+        );
+        how[name] = 'auto';
+      }
+    }
+
+    return (
+      refs: refs,
+      rows: [
+        for (final name in names)
+          {
+            'input': name,
+            'instance': switch (refs[name]) {
+              null => null,
+              final ref => instanceFor(ref, state)?.id,
+            },
+            'output': refs[name]?.output,
+            'how': how[name],
+          },
+      ],
+      missing: [
+        for (final name in names)
+          if (definition.isInputRequired(name) && !refs.containsKey(name)) name,
+      ],
+    );
+  }
+
+  /// The reference for input [name] of [definition] read from [producer]:
+  /// its transactions for the legacy `parent`, else its output [outputName],
+  /// or its one compatible output when [outputName] is null. Errors (code 3)
+  /// carry the first mismatch.
+  DecoderInputRef _inputRefFor(
+    DecoderDefinition definition,
+    String name,
+    ActiveDecoder producer,
+    String? outputName,
+  ) {
+    if (name == kParentInputName && definition.parentDecoderId != null) {
+      if (producer.decoderId != definition.parentDecoderId ||
+          outputName != null) {
+        throw WcpException(
+          'Input "$name" reads the transactions of a '
+          '${definition.parentDecoderId} decoder; ${producer.id} is a '
+          '${producer.decoderId} decoder',
+          code: 3,
+        );
+      }
+      return DecoderInputRef(
+        decoderId: producer.decoderId,
+        instanceNumber: producer.instanceNumber,
+      );
+    }
+    final spec = definition.inputNamed(name)!;
+    final outputs =
+        DecoderRegistry.instance.getDefinition(producer.decoderId)?.outputs ??
+        const <StreamOutputSpec>[];
+    final StreamOutputSpec output;
+    if (outputName != null) {
+      final named = outputs.where((o) => o.name == outputName).firstOrNull;
+      if (named == null) {
+        throw WcpException(
+          'Decoder instance ${producer.id} has no output "$outputName"',
+          code: 3,
+        );
+      }
+      output = named;
+    } else {
+      final fits = [
+        for (final o in outputs)
+          if (streamMismatch(spec, o) == null) o,
+      ];
+      if (fits.length > 1) {
+        throw WcpException(
+          'Decoder instance ${producer.id} has several outputs input '
+          '"$name" can read; name one with "output"',
+          code: 3,
+        );
+      }
+      if (fits.isEmpty) {
+        throw WcpException(
+          outputs.isEmpty
+              ? 'Decoder instance ${producer.id} produces no stream'
+              : 'Input "$name" cannot read ${producer.id}: '
+                    '${streamMismatch(spec, outputs.first)}',
+          code: 3,
+        );
+      }
+      output = fits.single;
+    }
+    final mismatch = streamMismatch(spec, output);
+    if (mismatch != null) {
+      throw WcpException(
+        'Input "$name" cannot read ${producer.id} output '
+        '"${output.name}": $mismatch',
+        code: 3,
+      );
+    }
+    return DecoderInputRef(
+      decoderId: producer.decoderId,
+      instanceNumber: producer.instanceNumber,
+      output: output.name,
     );
   }
 
@@ -546,6 +829,8 @@ class _WcpBinding {
     required this.missing,
     required this.detectedPrefix,
     required this.ambiguousPrefixes,
+    this.inputRows = const [],
+    this.missingInputs = const [],
   });
 
   final DecoderConfig config;
@@ -554,11 +839,21 @@ class _WcpBinding {
   final String? detectedPrefix;
   final List<String> ambiguousPrefixes;
 
+  /// One row per input: its producer instance and output, and how it bound.
+  final List<Map<String, dynamic>> inputRows;
+
+  /// The required inputs left unbound.
+  final List<String> missingInputs;
+
   Map<String, dynamic> toJson() => {
     'bindings': rows,
     'missing': missing,
     'detected_prefix': detectedPrefix,
     'ambiguous_prefixes': ambiguousPrefixes,
     'parameters': config.parameters,
+    if (inputRows.isNotEmpty) ...{
+      'inputs': inputRows,
+      'missing_inputs': missingInputs,
+    },
   };
 }

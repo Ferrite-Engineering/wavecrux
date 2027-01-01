@@ -3,6 +3,7 @@
 
 import 'dart:async';
 
+import 'package:crux_ide_layout/crux_ide_layout.dart';
 import 'package:crux_material/crux_material.dart';
 import 'package:crux_settings_ui/crux_settings_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -103,12 +104,9 @@ class _SettingsEditorsSectionState
                 ),
               ),
               const SizedBox(height: 8),
-              TextField(
+              CruxTextField(
                 controller: _editorController,
-                decoration: InputDecoration(
-                  isDense: true,
-                  hintText: l10n.settingsEditorCommandHint,
-                ),
+                placeholder: l10n.settingsEditorCommandHint,
                 onSubmitted: (value) {
                   unawaited(settingsNotifier.setCxpEditorCommand(value));
                 },
@@ -134,12 +132,9 @@ class _SettingsEditorsSectionState
                 ),
               ),
               const SizedBox(height: 8),
-              TextField(
+              CruxTextField(
                 controller: _rohdController,
-                decoration: InputDecoration(
-                  isDense: true,
-                  hintText: l10n.settingsRohdSidecarHint,
-                ),
+                placeholder: l10n.settingsRohdSidecarHint,
                 onSubmitted: (value) {
                   unawaited(settingsNotifier.setRohdSidecarPath(value));
                 },

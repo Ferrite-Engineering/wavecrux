@@ -1,6 +1,8 @@
 // Copyright 2026 Ferrite Engineering LLC
 // SPDX-License-Identifier: Apache-2.0
 
+import 'dart:async';
+
 import 'package:crux_ide_layout/crux_ide_layout.dart';
 import 'package:crux_material/crux_material.dart';
 import 'package:flutter/gestures.dart';
@@ -58,9 +60,21 @@ FileStats _stats({String filePath = '/tmp/a.vcd'}) => FileStats(
   timescaleDisplay: '1ns',
 );
 
+class _FlagNotifier extends Notifier<bool> {
+  @override
+  bool build() => true;
+
+  void turnOff() => state = false;
+}
+
+/// A switchable stand-in for `diagnosticsEnabledProvider`, for the test that
+/// flips it while the dialog is open.
+final _enabledFlag = NotifierProvider<_FlagNotifier, bool>(_FlagNotifier.new);
+
 ({ProviderContainer root, TabContainerManager tcm}) _bootstrap({
   DeviceClass deviceClass = DeviceClass.desktop,
   bool diagnosticsEnabled = true,
+  bool switchable = false,
   FileStats? fileStats,
 }) {
   // Per-tab containers replace the polling MemoryStatsNotifier with a stub
@@ -78,7 +92,12 @@ FileStats _stats({String filePath = '/tmp/a.vcd'}) => FileStats(
       tabContainerManagerProvider.overrideWithValue(tcm),
       workspaceServiceProvider.overrideWithValue(InMemoryWorkspaceService()),
       deviceClassProvider.overrideWithValue(deviceClass),
-      diagnosticsEnabledProvider.overrideWithValue(diagnosticsEnabled),
+      if (switchable)
+        diagnosticsEnabledProvider.overrideWith(
+          (ref) => ref.watch(_enabledFlag),
+        )
+      else
+        diagnosticsEnabledProvider.overrideWithValue(diagnosticsEnabled),
       fileStatsProvider.overrideWithValue(fileStats),
     ],
   );
@@ -349,6 +368,44 @@ void main() {
 
       final l10n = await L10N.delegate.load(const Locale('en'));
       expect(find.text(l10n.appDiagnosticsTitle), findsNothing);
+      await _teardown(tester, boot);
+    });
+
+    testWidgets('turning diagnostics off closes only its own route, not a '
+        'dialog opened on top of it', (tester) async {
+      final boot = _bootstrap(switchable: true, fileStats: _stats());
+      await boot.root.wavecruxWorkspace.openFile('/tmp/a.vcd');
+
+      await _pumpHarness(tester, boot.root);
+      await _openDialog(tester);
+      final l10n = await L10N.delegate.load(const Locale('en'));
+      expect(find.text(l10n.appDiagnosticsTitle), findsOneWidget);
+
+      // Settings-style dialog pushed over App Diagnostics.
+      final navContext = tester.element(find.byType(Scaffold).first);
+      unawaited(
+        showDialog<void>(
+          context: navContext,
+          builder: (_) => const AlertDialog(
+            key: Key('topDialog'),
+            content: Text('settings on top'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('topDialog')), findsOneWidget);
+
+      boot.root.read(_enabledFlag.notifier).turnOff();
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('topDialog')), findsOneWidget);
+      expect(
+        find.text(l10n.appDiagnosticsTitle, skipOffstage: false),
+        findsNothing,
+      );
+
+      Navigator.of(navContext).pop();
+      await tester.pumpAndSettle();
       await _teardown(tester, boot);
     });
 

@@ -23,6 +23,9 @@ structs:
   include:
     - 'WcSample'
     - 'WcTransaction'
+    - 'WcValue'
+    - 'WcRecord'
+    - 'WcDecoderStreams'
     - 'WcDecoderDef'
 
 enums:
@@ -36,6 +39,8 @@ macros:
   include:
     - 'WAVECRUX_DECODER_.*'
     - 'WC_DECODER_.*'
+    - 'WC_VALUE_.*'
+    - 'WC_RECORD_.*'
 
 globals:
   include: []
@@ -47,8 +52,13 @@ typedefs:
     - 'WcDecoderFeedFn'
     - 'WcDecoderFlushFn'
     - 'WcDecoderDestroyFn'
+    - 'WcDecoderDrainRecordsFn'
+    - 'WcDecoderFeedRecordFn'
     - 'WcSample'
     - 'WcTransaction'
+    - 'WcValue'
+    - 'WcRecord'
+    - 'WcDecoderStreams'
     - 'WcDecoderDef'
 
 llvm-path:

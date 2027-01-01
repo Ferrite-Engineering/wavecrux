@@ -6,16 +6,21 @@ import 'dart:async';
 import 'package:crux_material/crux_material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:wavecrux/domain/models/active_decoder.dart';
 import 'package:wavecrux/domain/models/auto_bind_candidate.dart';
 import 'package:wavecrux/domain/models/decoder_config.dart';
 import 'package:wavecrux/domain/models/decoder_definition.dart';
+import 'package:wavecrux/domain/models/decoder_stream.dart';
 import 'package:wavecrux/domain/models/variable.dart';
+import 'package:wavecrux/features/decoders/providers/active_decoders_provider.dart';
 import 'package:wavecrux/features/signal_tree/providers/signal_tree_providers.dart';
 import 'package:wavecrux/features/viewer/providers/fsm_provider.dart';
 import 'package:wavecrux/features/viewer/providers/inspector_providers.dart';
 import 'package:wavecrux/features/viewer/providers/waveform_source_provider.dart';
 import 'package:wavecrux/features/viewer/widgets/wavecrux_inspector_panel.dart';
+import 'package:wavecrux/plugins/decoder_registry.dart';
 import 'package:wavecrux/services/decoders/decoder_auto_bind_service.dart';
+import 'package:wavecrux/services/decoders/decoder_chain.dart';
 import 'package:wavecrux/services/policy/org_decoder_settings.dart';
 import 'package:wavecrux/services/signal_query/fsm_analysis_service.dart';
 
@@ -140,6 +145,7 @@ void startNewDecoderInInspector(
         signalsByFullPath(tab.read(signalVariablesByPathProvider)),
     autoBind: autoBind,
     offeredPaths: autoBindSignals?.keys.toSet(),
+    activeDecoders: tab.read(activeDecodersProvider),
   );
   tab.read(decoderDraftsProvider.notifier).put(decoderDraftKey(target), draft);
   openWaveCruxInspector(context, tab, target);
@@ -155,7 +161,9 @@ Map<String, Variable> signalsByFullPath(Map<String, Variable> variables) => {
 /// new decoder), every parameter under the organization's precedence rule
 /// (`locked > user setting > policy default > built-in`), and with
 /// [autoBind] the auto-bind heuristic's prefill. [instanceId] is null for a
-/// new decoder.
+/// new decoder. Inputs come from [initialConfig]; on a new decoder, a
+/// required input that exactly one output of [activeDecoders] can feed is
+/// preselected.
 DecoderDraft seedDecoderDraft({
   required DecoderDefinition definition,
   required OrgDecoderSettings org,
@@ -164,7 +172,29 @@ DecoderDraft seedDecoderDraft({
   DecoderConfig? initialConfig,
   bool autoBind = false,
   Set<String>? offeredPaths,
+  List<ActiveDecoder> activeDecoders = const [],
 }) {
+  final inputs = <String, DecoderInputRef?>{
+    for (final name in definition.inputNames) name: initialConfig?.inputs[name],
+  };
+  if (instanceId == null) {
+    for (final name in definition.inputNames) {
+      if (inputs[name] != null || !definition.isInputRequired(name)) continue;
+      final candidates = compatibleInputs(
+        definition: definition,
+        input: name,
+        state: activeDecoders,
+        registry: DecoderRegistry.instance,
+      );
+      if (candidates.length != 1) continue;
+      final (:producer, :output) = candidates.single;
+      inputs[name] = DecoderInputRef(
+        decoderId: producer.decoderId,
+        instanceNumber: producer.instanceNumber,
+        output: output?.name,
+      );
+    }
+  }
   final bindings = <String, String?>{
     for (final s in definition.requiredSignals)
       s.name: initialConfig?.signalBindings[s.name],
@@ -205,6 +235,8 @@ DecoderDraft seedDecoderDraft({
     params: Map<String, dynamic>.unmodifiable(params),
     initialBindings: Map<String, String?>.unmodifiable(bindings),
     initialParams: Map<String, dynamic>.unmodifiable(params),
+    inputs: Map<String, DecoderInputRef?>.unmodifiable(inputs),
+    initialInputs: Map<String, DecoderInputRef?>.unmodifiable(inputs),
     offeredPaths: offeredPaths,
   );
 }

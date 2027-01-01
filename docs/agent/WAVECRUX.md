@@ -119,22 +119,88 @@ A script can decode a bus and read the result as data, in the active tab:
 
 | Command | Takes | Returns |
 |---|---|---|
-| `wavecrux.listDecoders` | nothing | `available`: each decoder id with its inputs, parameters and tier; `instances`: the decoders in the tab |
-| `wavecrux.addDecoder` | `decoder`; `bindings` (input name to signal path), `parameters`, `prefix`, `auto_bind` (default true), each optional | `added`, the `instance` id, one row per input with the `signal` it bound and `how` (`given` or `auto`, with the auto-bind `confidence` and `reason`), the required inputs left `missing`, the `parameters` applied |
-| `wavecrux.configureDecoder` | `instance`; `bindings`, `parameters`, `auto_bind` (default false) | `applied` and the same rows; inputs and parameters not given are kept |
+| `wavecrux.listDecoders` | nothing | `available`: each decoder id with its signal bindings, parameters and tier, the decoders it reads (`inputs`: each with its `stream`, or `transactions_of` for a stacked decoder) and the streams it produces (`outputs`); `instances`: the decoders in the tab, a reader with its `inputs` (input name to the `instance` and `output` it reads, or null) and `input_status` (`ok`, `unbound`, `unavailable`, `withheld`, `failed`, `cycle`, `incompatible`), naming the input in `input_status_input` |
+| `wavecrux.addDecoder` | `decoder`; `bindings` (binding name to signal path), `parameters`, `prefix`, `auto_bind` (default true), and for a decoder that reads another decoder's output `inputs` (input name to an instance id, or to `{"instance", "output"}`) or `input` (the instance id, for a decoder with one input), each optional | `added`, the `instance` id, one row per binding with the `signal` it bound and `how` (`given` or `auto`, with the auto-bind `confidence` and `reason`), the required bindings left `missing`, the `parameters` applied; for a reader, one row per input (`input`, `instance`, `output`, `how`) and the required inputs left `missing_inputs` |
+| `wavecrux.configureDecoder` | `instance`; `bindings`, `parameters`, `inputs` (`null` unbinds an optional input), `input`, `auto_bind` (default false) | `applied` and the same rows; bindings, inputs and parameters not given are kept |
 | `wavecrux.removeDecoder` | `instance` | `removed` |
 | `wavecrux.getTransactions` | `instance`, `start`, `end` in whole ticks; `limit` (default 200, at most 10000) | The transactions that start in `[start, end)`: `start`, `end`, `label`, `is_error`, `error_message` and `fields`, the columns of the transaction table's export; `total`, `truncated`, `next_from` and `same_tick_split` as for transitions |
 
-Unbound inputs are bound by name, as the Inspector's Auto-bind signals and
-Apply all do; read the
+Unbound signal bindings are bound by name, as the Inspector's Auto-bind
+signals and Apply all do; read the
 rows to see what it chose before you trust a decode. A decoder whose required
-inputs are not all bound is not added (`added` false, with `missing`). A
+bindings are not all bound is not added (`added` false, with `missing`). A
+decoder that reads another decoder's output (a TLP decoder reading a Data Link
+Layer row, SPI Flash reading one SPI row) reads exactly the instance named:
+an add binds a required input itself only when one active output fits, and is
+refused while a required input stays unbound (`missing_inputs`). Name the
+instance when two rows could feed it, one for each direction of a link. An
+unknown instance is error code 6; an output the input cannot read, an input
+the decoder does not have, a loop, or `input` on a decoder with several inputs
+is code 3. A reader whose input stopped with an error shows no transactions
+and `input_status` `failed`, never part of the input. A
 decoder needs the tier the app needs for it: below it, the command is refused
 with error code 7 (`arguments` `["licence.tier_required"]` in the spec
 envelope), and a decoder a session put back below its tier is listed with
 `withheld` true. From a terminal: `wavecrux-ctl decoder-add uart --bind
 tx=tb.tx --param baud_rate=115200`, then `wavecrux-ctl transactions decoder_0
---from 0 --to 100000`.
+--from 0 --to 100000`; a reader takes `--input name=instance[:output]`, or a
+bare `--input decoder_0` for its one input.
+
+A decoder row is not a WCP item: `get_item_list` lists signal rows and
+markers only. A command that acts on one row names it either by `id` (an item
+id) or by `instance` (a decoder instance id, as above), never both: that is
+`set_item_color`, `wavecrux.renameItem` and `wavecrux.setItemHeight`.
+`{"instance": "decoder_0", "color": "#ff8800"}` colors a decoder row, with the
+same hex forms and color names a signal row
+takes, and the color `inherit` takes the row's own color back. A decoder row
+with no color of its own is drawn in the color of the signal row bound to its
+`data` input; with no input named `data`, the first bound input whose name ends
+in `data` (`tdata`, `tlp_data`); failing that, its only bound input when it has
+just one (a UART on `tx` or on `rx`); otherwise its palette color. It follows
+that signal row's color as it changes. An unknown `instance` is error code 6;
+`id` and `instance` together, or neither, is error code 3. From a terminal:
+`wavecrux-ctl color --decoder decoder_0 orange`, or
+`wavecrux-ctl color top.tx orange` for a signal row.
+
+A script can arrange the signal list, export an image and save the session,
+as the app's own controls and menus do:
+
+| Command | Takes | Returns |
+|---|---|---|
+| `wavecrux.moveItems` | `ids` (item ids) and `index` | `ids`: every signal row's item id, top to bottom. The rows move together, in the order given, to `index` among the top-level rows left once they are taken out (signal rows, group headers, separators and comments; 0 is the top) |
+| `wavecrux.renameItem` | `id`; `name`, or null for the signal's own name | `id` and the `name` shown |
+| `wavecrux.setItemHeight` | `id`; `height` in pixels, from 16 to 200 | `id` and `height` |
+| `wavecrux.exportImage` | `path` ending in `.png` or `.svg`; `format`, `width`, `range` (`start` and `end` in ticks), `annotations` (default true), `overwrite` (default false), each optional | `path`, `format`, `width` and `height` of the image written |
+| `wavecrux.saveSession` | `path` ending in `.wavecrux`; `overwrite` (default false) | `path` |
+
+A row inside a group is renamed and resized, but not moved: the signal list
+moves top-level rows only. A decoder row keeps its place below the signal
+rows, its decoder's name and its height, so these commands refuse one (error
+code 3). A height outside 16 to 200 is refused, never clamped.
+
+`wavecrux.exportImage` writes what File > Export Waveform… writes, from the same code.
+A PNG is the view on screen, at the dialog's 2x unless `width` asks for
+another size (at most 3 times the view); with a `range` the view moves to it
+first, as `set_viewport_range` moves it, and stays there. The capture waits
+for the viewer's next frame, so it shows what the commands before it changed;
+a viewer that draws no frame within two seconds (a minimised window) is error
+code 4. An SVG draws the
+tab's signal rows over the `range`, or over the view, 1200 units wide unless
+`width` says otherwise (320 to 16384). Any tier can export, as in the app; an
+educational licence adds its mark, as in the app. The app must be showing its
+viewer (error code 4 otherwise). `wavecrux.saveSession` writes the file File >
+Save Session As… writes, byte for byte, with the waveform's path relative to
+the session's folder when the waveform is inside it; the tab's session file is
+that file from then on.
+
+A path is absolute, in a folder that exists (error code 6 otherwise), and ends
+in the kind's extension. An existing file is replaced only with `overwrite`
+true (error code 4 otherwise); a folder, or a link to anything but a file of
+the same kind, is never written (error code 3). From a terminal:
+`wavecrux-ctl move top.rx --to 0`, `wavecrux-ctl rename top.tx "serial out"`,
+`wavecrux-ctl height top.rx 48`, `wavecrux-ctl export-image view.png --from 0
+--to 5000`, `wavecrux-ctl save-session view.wavecrux`; `wavecrux-ctl` makes a
+relative path absolute against its own working directory.
 
 ## advise (Pro)
 

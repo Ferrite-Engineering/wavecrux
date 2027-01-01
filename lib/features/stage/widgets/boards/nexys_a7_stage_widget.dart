@@ -9,6 +9,7 @@ import 'package:wavecrux/domain/models/signal_binding.dart';
 import 'package:wavecrux/domain/models/stage_instance.dart';
 import 'package:wavecrux/domain/models/stage_widget_slot.dart';
 import 'package:wavecrux/features/stage/widgets/boards/board_stage_renderer.dart';
+import 'package:wavecrux/features/stage/widgets/boards/seven_segment_board_pins.dart';
 import 'package:wavecrux/features/stage/widgets/primitives/led_stage_widget.dart';
 import 'package:wavecrux/features/stage/widgets/primitives/seven_segment_stage_widget.dart';
 import 'package:wavecrux/features/stage/widgets/primitives/toggle_switch_stage_widget.dart';
@@ -25,9 +26,14 @@ import 'package:wavecrux/l10n/generated/l10n.dart';
 /// individual Pmod pins to standalone primitives in their Stage
 /// rather than binding them on the board itself.
 ///
-/// Slot names mirror vendor constraint-file pin names
-/// (`led0`–`led15`, `sw0`–`sw15`, `btnC`/`btnU`/`btnL`/`btnR`/`btnD`,
-/// `digit0`–`digit7`).
+/// The LED, switch and button slots follow the master XDC's port names
+/// (`led0`–`led15`, `sw0`–`sw15`, `btnC`/`btnU`/`btnL`/`btnR`/`btnD`). The
+/// display binds as on the Basys 3 widget: multiplexed
+/// through the `seg` (`seg[6:0]`, active low), `dp` and `an` (`an[7:0]`,
+/// active low, an[0] rightmost) chips, or per digit through
+/// `digit0`–`digit7` (digit0 rightmost, 4-bit values, not XDC names).
+/// When `seg` and `an` are both bound the multiplexed display takes
+/// precedence over the `digitN` values.
 class NexysA7StageWidget extends CompoundStageWidget {
   const NexysA7StageWidget();
 
@@ -82,7 +88,10 @@ class NexysA7StageWidget extends CompoundStageWidget {
     for (final slot in _slots)
       SignalBinding(
         name: slot.name,
-        description: slot.label ?? slot.name,
+        description:
+            SevenSegmentBoardPins.muxDescription(slot) ??
+            slot.label ??
+            slot.name,
         bitWidth: _slotBitWidth(slot),
       ),
   ];
@@ -99,7 +108,8 @@ class NexysA7StageWidget extends CompoundStageWidget {
     // Vertical layout (normalized 0..1):
     //   0.00..0.06  Pmod connector strips at the top edge
     //   0.07        NEXYS A7 silkscreen title
-    //   0.12..0.40  Seven-segment row + button cross
+    //   0.12..0.32  Seven-segment row (button cross to 0.40)
+    //   0.32..0.41  seg / dp / an chips under the digits
     //   0.43        7-SEG / BUTTONS silkscreens
     //   0.50..0.60  16 LEDs row
     //   0.62        LEDs silkscreen
@@ -146,24 +156,37 @@ class NexysA7StageWidget extends CompoundStageWidget {
         ),
     ];
 
-    // Eight seven-segment digits across the top-left half.
+    // Eight seven-segment digits across the top-left half; digit0 (lit by
+    // an[0]) rightmost, as on the board. The seg / dp / an chips sit in a
+    // row under the digits.
     const segLeft = 0.04;
     const segRight = 0.62;
     const segTop = 0.12;
-    const segHeight = 0.28;
+    const segHeight = 0.20;
     const segDigitWidth = (segRight - segLeft) / digitCount;
     final segSlots = <StageWidgetSlot>[
       for (var i = 0; i < digitCount; i++)
         StageWidgetSlot(
           name: 'digit$i',
           childWidgetId: SevenSegmentStageWidget.widgetId,
-          x: segLeft + segDigitWidth * i + segDigitWidth * 0.05,
+          x:
+              segLeft +
+              segDigitWidth * (digitCount - 1 - i) +
+              segDigitWidth * 0.05,
           y: segTop,
           width: segDigitWidth * 0.9,
           height: segHeight,
           label: 'AN[$i]',
+          siblingPins: SevenSegmentBoardPins.muxSiblingPins,
+          childConfiguration: SevenSegmentBoardPins.muxDigitConfiguration(i),
         ),
     ];
+    final muxSlots = SevenSegmentBoardPins.chipSlots(
+      x: 0.17,
+      y: segTop + segHeight,
+      width: 0.32,
+      height: 0.09,
+    );
 
     // Push buttons in a cross: U at top, L/C/R in the middle row, D
     // at bottom. Positioned in the top-right area to leave room for
@@ -193,7 +216,13 @@ class NexysA7StageWidget extends CompoundStageWidget {
         ),
     ];
 
-    return [...segSlots, ...btnSlots, ...ledSlots, ...switchSlots];
+    return [
+      ...segSlots,
+      ...muxSlots,
+      ...btnSlots,
+      ...ledSlots,
+      ...switchSlots,
+    ];
   }
 }
 

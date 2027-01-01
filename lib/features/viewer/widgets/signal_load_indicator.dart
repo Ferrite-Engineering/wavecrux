@@ -1,6 +1,7 @@
 // Copyright 2026 Ferrite Engineering LLC
 // SPDX-License-Identifier: Apache-2.0
 
+import 'package:crux_ide_layout/crux_ide_layout.dart';
 import 'package:crux_material/crux_material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:wavecrux/core/mobile_metrics.dart';
@@ -76,16 +77,11 @@ class SignalLoadIndicator extends ConsumerWidget {
             ),
           ],
           const SizedBox(width: 2),
-          Tooltip(
-            message: l10n.signalLoadIndicatorCancelTooltip,
-            child: IconButton(
-              key: const Key('signalLoadCancelButton'),
-              icon: const Icon(Icons.close, size: 14),
-              visualDensity: VisualDensity.compact,
-              constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-              padding: EdgeInsets.zero,
-              onPressed: notifier.requestCancel,
-            ),
+          CruxIconButton(
+            key: const Key('signalLoadCancelButton'),
+            icon: const Icon(Icons.close, size: 14),
+            onPressed: notifier.requestCancel,
+            tooltip: l10n.signalLoadIndicatorCancelTooltip,
           ),
         ],
       ),

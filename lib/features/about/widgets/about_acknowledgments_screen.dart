@@ -35,7 +35,7 @@ class AboutAcknowledgmentsScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(
         title: Text(l10n.aboutAcknowledgmentsTitle),
-        leading: IconButton(
+        leading: CruxIconButton(
           icon: const Icon(Icons.arrow_back),
           tooltip: MaterialLocalizations.of(context).closeButtonLabel,
           onPressed: () => Navigator.of(context).pop(),

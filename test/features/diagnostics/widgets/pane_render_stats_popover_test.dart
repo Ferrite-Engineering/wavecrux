@@ -1,6 +1,7 @@
 // Copyright 2026 Ferrite Engineering LLC
 // SPDX-License-Identifier: Apache-2.0
 
+import 'package:crux_ide_layout/crux_ide_layout.dart';
 import 'package:crux_material/crux_material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -218,13 +219,13 @@ void main() {
       // InkWell on touch surfaces).
       final closeA = find.descendant(
         of: find.byKey(Key('paneRenderStatsCloseButton_${paneA.value}')),
-        matching: find.byType(IconButton),
+        matching: find.byType(CruxIconButton),
       );
       // Use ensureVisible / press via the IconButton's onPressed by
       // looking up the widget instance and invoking the callback. This
       // sidesteps any Material InkWell hit-test quirks in the overlay
       // (verified separately via the touch-target widget test).
-      final iconButton = tester.widget<IconButton>(
+      final iconButton = tester.widget<CruxIconButton>(
         closeA.evaluate().isNotEmpty
             ? closeA
             : find.byKey(Key('paneRenderStatsCloseButton_${paneA.value}')),

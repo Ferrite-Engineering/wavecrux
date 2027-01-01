@@ -812,7 +812,7 @@ class ValuesCommand extends WaveCommand {
       final locationTick = times.isEmpty ? queryTick : times.first;
       final signals = <Map<String, Object?>>[];
       for (final v in variables) {
-        await source.loadSignal(v.signalRef);
+        final values = await valuesAtTimes(source, v, times);
         final (location, linkWarning) = waveSignalLocation(
           file,
           v.fullPath,
@@ -822,9 +822,7 @@ class ValuesCommand extends WaveCommand {
         signals.add(<String, Object?>{
           'path': v.fullPath,
           'bitWidth': v.bitWidth,
-          'values': <String?>[
-            for (final t in times) source.valueAt(v.signalRef, t),
-          ],
+          'values': values,
           'location': location,
         });
       }

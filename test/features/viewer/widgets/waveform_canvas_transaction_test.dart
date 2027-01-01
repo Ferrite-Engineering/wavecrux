@@ -12,9 +12,11 @@ import 'package:wavecrux/domain/models/active_decoder.dart';
 import 'package:wavecrux/domain/models/decoded_transaction.dart';
 import 'package:wavecrux/domain/models/decoder_config.dart';
 import 'package:wavecrux/features/cursors/providers/cursor_providers.dart';
+import 'package:wavecrux/features/decoders/constants/transaction_lane_constants.dart';
 import 'package:wavecrux/features/decoders/providers/active_decoders_provider.dart';
 import 'package:wavecrux/features/viewer/providers/selected_transaction_provider.dart';
 import 'package:wavecrux/features/viewer/providers/waveform_source_provider.dart';
+import 'package:wavecrux/features/viewer/rendering/waveform_lane_data.dart';
 import 'package:wavecrux/features/viewer/widgets/waveform_canvas.dart';
 import 'package:wavecrux/l10n/generated/l10n.dart';
 
@@ -229,6 +231,38 @@ void main() {
       );
       await tester.pump();
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets("a lane is drawn in its row's own color, and a row without "
+        'one in its palette color', (tester) async {
+      final decoders = [
+        _makeDecoder().copyWith(argbColor: 0xFFFF8800),
+        _makeDecoder(id: 'decoder_1', instanceNumber: 2),
+      ];
+      List<WaveformLaneData>? built;
+      WaveformCanvas.debugOnLanesBuilt = (lanes) => built = lanes;
+      addTearDown(() => WaveformCanvas.debugOnLanesBuilt = null);
+
+      await tester.pumpWidget(
+        _buildApp(
+          withSource: true,
+          overrides: [
+            activeDecodersProvider.overrideWith(
+              () => _FixedActiveDecodersNotifier(decoders),
+            ),
+          ],
+        ),
+      );
+      await tester.pump();
+      final colors = {
+        for (final lane in built!)
+          if (lane.kind == WaveformLaneKind.transaction)
+            lane.decoderInstanceId: lane.transactionColor,
+      };
+      expect(colors, {
+        'decoder_0': const Color(0xFFFF8800),
+        'decoder_1': transactionLaneColorForIndex(1),
+      });
     });
 
     testWidgets('no transaction lane when decoders list is empty', (

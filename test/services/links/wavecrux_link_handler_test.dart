@@ -5,6 +5,7 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:crux_material/crux_material.dart';
@@ -20,6 +21,8 @@ import 'package:wavecrux/domain/interfaces/waveform_data_source.dart';
 import 'package:wavecrux/features/cursors/providers/cursor_providers.dart';
 import 'package:wavecrux/features/signal_tree/providers/signal_tree_providers.dart';
 import 'package:wavecrux/features/tabs/providers/tab_providers.dart';
+import 'package:wavecrux/features/viewer/providers/panel_layout_provider.dart';
+import 'package:wavecrux/features/viewer/providers/session_providers.dart';
 import 'package:wavecrux/features/viewer/providers/time_providers.dart';
 import 'package:wavecrux/features/viewer/providers/waveform_source_provider.dart';
 import 'package:wavecrux/features/viewer/widgets/value_column_panel.dart';
@@ -29,6 +32,8 @@ import 'package:wavecrux/features/workspace/providers/workspace_provider.dart';
 import 'package:wavecrux/l10n/generated/l10n.dart';
 import 'package:wavecrux/services/links/wavecrux_link.dart';
 import 'package:wavecrux/services/links/wavecrux_link_handler.dart';
+import 'package:wavecrux/services/policy/org_share_resource.dart';
+import 'package:wavecrux/services/policy/org_theme_and_templates.dart';
 import 'package:wavecrux/services/remote/remote_control_notifier.dart';
 import 'package:wavecrux/services/tabs/tab_container_manager.dart';
 import 'package:wavecrux/services/waveform/streaming_vcd_service.dart';
@@ -396,6 +401,85 @@ void main() {
     });
   });
 
+  group("the organization's session template", () {
+    // The template lists `top.clk` and turns the value column off. A tab a
+    // link opens never does either on its own, so either one showing up is
+    // the template.
+    Future<_Harness> withTemplate() {
+      final dir = Directory.systemTemp.createTempSync('wavecrux_link_org_');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final template = File(p.join(dir.path, 'house.wavecrux'))
+        ..writeAsStringSync(
+          jsonEncode(<String, Object?>{
+            'version': 1,
+            'panels': <String, Object?>{'valueColumn': false},
+            'signals': <Object?>[
+              <String, Object?>{
+                'kind': 'signal',
+                'ref': 'stale',
+                'path': 'top.clk',
+                'name': 'clk',
+              },
+            ],
+          }),
+        );
+      return _harness(
+        extra: [
+          orgSessionTemplateProvider.overrideWithValue(
+            OrgResourceRef(
+              resource: OrgShareResource.parse(template.path)!,
+              locked: false,
+            ),
+          ),
+        ],
+      );
+    }
+
+    test('a link that opens a new tab gives it the template', () async {
+      final h = await withTemplate();
+      final outcome = await h.open(_link(_copy(h)));
+      expect(outcome.openedTab, isTrue);
+      final tab = h.activeTab();
+      expect(_shown(tab), ['top.clk']);
+      expect(tab.read(panelLayoutProvider).valueColumnVisible, isFalse);
+      expect(
+        tab.read(sessionProvider),
+        isNull,
+        reason: 'the tab stays unsaved: the template is not its session file',
+      );
+    });
+
+    test(
+      "the link's signal is added after the template, so it stays",
+      () async {
+        // The template replaces the signal list. Seeded after the link adds its
+        // signal, it would drop the one row the link asked for.
+        final h = await withTemplate();
+        final outcome = await h.open(_link(_copy(h), signal: 'top.data'));
+        expect(outcome.signalNotFound, isFalse);
+        final tab = h.activeTab();
+        expect(_shown(tab), ['top.clk', 'top.data']);
+        expect(tab.read(selectedVariablesProvider), contains('top.data'));
+        expect(tab.read(panelLayoutProvider).valueColumnVisible, isFalse);
+      },
+    );
+
+    test('a link to a file already open in a tab does not replay the '
+        'template', () async {
+      final h = await withTemplate();
+      final path = _copy(h);
+      await h.open(_link(path));
+      final tab = h.activeTab();
+      tab
+          .read(panelLayoutProvider.notifier)
+          .setValueColumnVisible(visible: true);
+      final again = await h.open(_link(path));
+      expect(again.openedTab, isFalse);
+      expect(_shown(tab), ['top.clk']);
+      expect(tab.read(panelLayoutProvider).valueColumnVisible, isTrue);
+    });
+  });
+
   group('time', () {
     test('a time with a unit lands on its tick', () async {
       final h = await _harness();
@@ -700,7 +784,8 @@ void main() {
         (raw) => openWaveCruxLink(
           h.root,
           raw,
-          confirm: (_) => first.isCompleted ? Future.value(true) : first.future,
+          confirm: (_) =>
+              first.isCompleted ? Future.syncValue(true) : first.future,
         ),
       )..add(_link(path));
       // Not ready: held, not handled.

@@ -19,6 +19,7 @@ import 'package:wavecrux/core/utils/focus_opening_menu.dart';
 import 'package:wavecrux/domain/models/active_decoder.dart';
 import 'package:wavecrux/features/cursors/providers/cursor_providers.dart';
 import 'package:wavecrux/features/decoders/providers/active_decoders_provider.dart';
+import 'package:wavecrux/features/decoders/providers/transaction_column_layout_provider.dart';
 import 'package:wavecrux/features/decoders/providers/transaction_table_provider.dart';
 import 'package:wavecrux/features/decoders/widgets/transaction_table_body.dart';
 import 'package:wavecrux/features/viewer/inspector_openers.dart';
@@ -34,9 +35,10 @@ import 'package:wavecrux/shared/widgets/wavecrux_feature_tier_badge.dart';
 /// decoders.
 ///
 /// Columns: #, Decoder, Start, End, Label, plus one dynamic column per unique
-/// field key found across the current transaction set.  Every column is
-/// sortable by clicking its header.  A decoder-filter dropdown and a text
-/// search field appear above the table.
+/// field key found across the current transaction set, on the suite's shared
+/// table model (weights that fit the pane, resizable, widths kept per decoder
+/// set). Every column is sortable by clicking its header.  A decoder-filter
+/// dropdown and a text search field appear above the table.
 ///
 /// Clicking a row places the primary cursor at that transaction's start time
 /// and sets the selected transaction so the canvas overlay highlights it. The
@@ -296,7 +298,11 @@ class _TransactionTablePanelState extends ConsumerState<TransactionTablePanel> {
                   selectedRow: selected,
                   horizontalScrollController: _horizontalScrollController,
                   onSort: filterNotifier.setSortColumnAndDirection,
+                  onSortField: filterNotifier.setSortField,
                   onRowTap: _onRowTap,
+                  columnLayoutKey: transactionColumnLayoutKey(
+                    decoders.map((d) => d.decoderId),
+                  ),
                 ),
         ),
       ],
@@ -512,42 +518,29 @@ class _FilterBarState extends State<_FilterBar> {
           // Search field.
           SizedBox(
             width: 220,
-            height: 32,
-            child: TextField(
+            child: CruxTextField(
               controller: widget.searchController,
-              decoration: InputDecoration(
-                hintText: l10n.transactionTableSearchHint,
-                isDense: true,
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 8,
-                  vertical: 6,
-                ),
-                border: const OutlineInputBorder(),
-                prefixIcon: const Icon(Icons.search, size: 16),
-                suffixIcon: widget.searchController.text.isNotEmpty
-                    ? IconButton(
-                        tooltip: l10n.transactionTableClearSearchTooltip,
-                        icon: const Icon(Icons.clear, size: 16),
-                        padding: EdgeInsets.zero,
-                        onPressed: () {
-                          widget.searchController.clear();
-                          widget.onSearchChanged('');
-                        },
-                      )
-                    : null,
-              ),
+              placeholder: l10n.transactionTableSearchHint,
+              leading: const Icon(Icons.search),
+              trailing: widget.searchController.text.isNotEmpty
+                  ? CruxIconButton(
+                      tooltip: l10n.transactionTableClearSearchTooltip,
+                      icon: const Icon(Icons.clear, size: 16),
+                      onPressed: () {
+                        widget.searchController.clear();
+                        widget.onSearchChanged('');
+                      },
+                    )
+                  : null,
               onChanged: widget.onSearchChanged,
             ),
           ),
           const SizedBox(width: 8),
           // Export CSV button.
-          TextButton.icon(
+          CruxButton(
+            label: l10n.transactionTableExportCsv,
             onPressed: widget.onExport,
-            icon: const Icon(Icons.download, size: 16),
-            label: Text(l10n.transactionTableExportCsv),
-            style: TextButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            ),
+            icon: Icons.download,
           ),
           // Overflow menu — extra exporters contributed by the Pro overlay
           // (e.g. Ethernet PCAP). Hidden when no exporter applies to any
@@ -579,7 +572,7 @@ class _FilterBarState extends State<_FilterBar> {
           Opacity(
             opacity: kMultiWindowAvailable ? 1.0 : 0.38,
             child: AbsorbPointer(
-              child: IconButton(
+              child: CruxIconButton(
                 icon: const Icon(Icons.open_in_new, size: 18),
                 tooltip: l10n.panelPopOutDisabledTooltip,
                 // null renders the button visually disabled; AbsorbPointer
@@ -689,20 +682,25 @@ class _DecoderMenuItem extends StatelessWidget {
           ),
           // Configure icon. Named for its decoder: with several decoders a
           // screen reader otherwise hears a row of identical "Configure"s.
-          IconButton(
+          //
+          // Both icons are 28 px squares on every theme: this row is 40 px
+          // high and as wide as the menu, and CruxIconButton's default 48 px
+          // touch target under a phone or tablet theme would squeeze the name
+          // area to nothing and take it out of the keyboard walk.
+          CruxIconButton(
+            size: 28,
+            iconSize: 15,
             tooltip: l10n.transactionTableConfigureDecoder(label),
-            icon: const Icon(Icons.settings_outlined, size: 15),
+            icon: const Icon(Icons.settings_outlined),
             onPressed: onConfigure,
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
           ),
           // Remove icon.
-          IconButton(
+          CruxIconButton(
+            size: 28,
+            iconSize: 15,
             tooltip: l10n.transactionTableRemoveDecoder(label),
-            icon: const Icon(Icons.close, size: 15),
+            icon: const Icon(Icons.close),
             onPressed: onRemove,
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
           ),
           const SizedBox(width: 4),
         ],

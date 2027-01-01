@@ -196,8 +196,16 @@ class _AppDiagnosticsDialogState extends ConsumerState<AppDiagnosticsDialog> {
     if (!diagnosticsEnabled ||
         deviceClass == DeviceClass.phone ||
         deviceClass == DeviceClass.phoneLandscape) {
+      // Close only this dialog's own route: another dialog (Settings) may
+      // be on top when the toggle flips, and maybePop would pop that one.
+      final route = ModalRoute.of(context);
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) Navigator.of(context).maybePop();
+        if (!mounted || route == null || !route.isActive) return;
+        if (route.isCurrent) {
+          Navigator.of(context).maybePop();
+        } else {
+          Navigator.of(context).removeRoute(route);
+        }
       });
       return const SizedBox.shrink();
     }
@@ -226,14 +234,14 @@ class _AppDiagnosticsDialogState extends ConsumerState<AppDiagnosticsDialog> {
       titleTrailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          OutlinedButton.icon(
+          CruxButton(
+            label: l10n.appDiagnosticsCopyReportLabel,
             key: const Key('appDiagnosticsCopyReportButton'),
             onPressed: () => _copyReport(context, l10n),
-            icon: const Icon(Icons.copy, size: 16),
-            label: Text(l10n.appDiagnosticsCopyReportLabel),
+            icon: Icons.copy,
           ),
           const SizedBox(width: 4),
-          IconButton(
+          CruxIconButton(
             key: const Key('appDiagnosticsCloseButton'),
             icon: const Icon(Icons.close),
             tooltip: l10n.appDiagnosticsCloseTooltip,

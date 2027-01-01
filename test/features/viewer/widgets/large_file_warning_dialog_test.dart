@@ -9,6 +9,12 @@ import 'package:wavecrux/l10n/generated/l10n.dart';
 
 // ── helpers ───────────────────────────────────────────────────────────────
 
+/// A dialog action of [variant]: the actions are `CruxButton`s (the
+/// primary one filled, Cancel a neutral face), not Material buttons.
+Finder _button(CruxButtonVariant variant) => find.byWidgetPredicate(
+  (w) => w is CruxButton && w.variant == variant,
+);
+
 Widget _app({Locale? locale}) => MaterialApp(
   locale: locale,
   localizationsDelegates: L10N.localizationsDelegates,
@@ -87,13 +93,13 @@ void main() {
     testWidgets('shows a FilledButton for load-anyway action', (tester) async {
       await tester.pumpWidget(_app());
       await tester.pumpAndSettle();
-      expect(find.byType(FilledButton), findsOneWidget);
+      expect(_button(CruxButtonVariant.primary), findsOneWidget);
     });
 
     testWidgets('shows a cancel TextButton', (tester) async {
       await tester.pumpWidget(_app());
       await tester.pumpAndSettle();
-      expect(find.byType(OutlinedButton), findsAtLeastNWidgets(1));
+      expect(_button(CruxButtonVariant.normal), findsAtLeastNWidgets(1));
     });
 
     // ── show() return values ────────────────────────────────────────────────
@@ -130,7 +136,7 @@ void main() {
       // Find the cancel button by its localized label inside the dialog.
       final cancelFinder = find.descendant(
         of: find.byType(CruxDialog),
-        matching: find.byType(OutlinedButton),
+        matching: _button(CruxButtonVariant.normal),
       );
       await tester.tap(cancelFinder.first);
       await tester.pumpAndSettle();

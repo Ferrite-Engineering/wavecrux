@@ -230,9 +230,9 @@ class _CustomTranslatorEditorDialogState
         children: [
           CruxFormRow(
             label: l10n.customTranslatorNameLabel,
-            child: TextField(
+            child: CruxTextField(
               controller: _nameController,
-              decoration: InputDecoration(errorText: _nameError),
+              errorText: _nameError,
             ),
           ),
           const SizedBox(height: 16),
@@ -246,10 +246,10 @@ class _CustomTranslatorEditorDialogState
             _buildFieldRow(context, l10n, _fields[i]),
           Align(
             alignment: Alignment.centerLeft,
-            child: TextButton.icon(
+            child: CruxButton(
+              label: l10n.customTranslatorAddField,
               onPressed: _addField,
-              icon: const Icon(Icons.add, size: 18),
-              label: Text(l10n.customTranslatorAddField),
+              icon: Icons.add,
             ),
           ),
         ],
@@ -319,12 +319,9 @@ class _CustomTranslatorEditorDialogState
         children: [
           Expanded(
             flex: 3,
-            child: TextFormField(
+            child: CruxTextFormField(
               initialValue: field.name,
-              decoration: InputDecoration(
-                isDense: true,
-                hintText: l10n.customTranslatorFieldName,
-              ),
+              placeholder: l10n.customTranslatorFieldName,
               onChanged: (v) => field.name = v,
             ),
           ),
@@ -333,10 +330,9 @@ class _CustomTranslatorEditorDialogState
             width: _kBitColumnWidth,
             child: Semantics(
               label: l10n.customTranslatorFieldHiBit,
-              child: TextFormField(
+              child: CruxTextFormField(
                 initialValue: field.hiBit.toString(),
                 keyboardType: TextInputType.number,
-                decoration: const InputDecoration(isDense: true),
                 onChanged: (v) => field.hiBit = int.tryParse(v) ?? field.hiBit,
               ),
             ),
@@ -346,10 +342,9 @@ class _CustomTranslatorEditorDialogState
             width: _kBitColumnWidth,
             child: Semantics(
               label: l10n.customTranslatorFieldLoBit,
-              child: TextFormField(
+              child: CruxTextFormField(
                 initialValue: field.loBit.toString(),
                 keyboardType: TextInputType.number,
-                decoration: const InputDecoration(isDense: true),
                 onChanged: (v) => field.loBit = int.tryParse(v) ?? field.loBit,
               ),
             ),
@@ -369,7 +364,7 @@ class _CustomTranslatorEditorDialogState
             dense: true,
             semanticLabel: l10n.customTranslatorFieldFormat,
           ),
-          IconButton(
+          CruxIconButton(
             tooltip: l10n.customTranslatorRemoveField,
             icon: const Icon(Icons.close, size: 18),
             onPressed: () => setState(() => _fields.remove(field)),

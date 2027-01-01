@@ -37,11 +37,10 @@ abstract final class WaveCruxAboutDialog {
     final localBranding = ref.read(applicationBrandingProvider);
     final branding = app_info.ApplicationBranding(
       companyName: localBranding.companyName,
-      // The branding assets live in the `wavecrux` package; address them with
-      // the cross-package `packages/wavecrux/…` form so the shared banner can
-      // load them without a `package:` argument.
-      logoAssetPath: 'packages/wavecrux/${localBranding.logoAsset}',
-      squareLogoAssetPath: 'packages/wavecrux/${localBranding.logoSquareAsset}',
+      // Both are full asset-bundle keys already (see applicationBranding), so
+      // the shared banner loads them as given in any build.
+      logoAssetPath: localBranding.logoAsset,
+      squareLogoAssetPath: localBranding.logoSquareAsset,
       copyrightYear: localBranding.copyrightYear,
       websiteUrl: localBranding.websiteUrl,
     );

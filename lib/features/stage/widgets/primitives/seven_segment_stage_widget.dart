@@ -8,7 +8,11 @@ import 'package:wavecrux/domain/interfaces/stage_widget.dart';
 import 'package:wavecrux/domain/models/signal_binding.dart';
 import 'package:wavecrux/domain/models/stage_instance.dart';
 import 'package:wavecrux/domain/models/stage_signal_snapshot.dart';
+import 'package:wavecrux/features/cursors/providers/cursor_providers.dart';
+import 'package:wavecrux/features/signal_tree/providers/signal_tree_providers.dart';
 import 'package:wavecrux/features/stage/providers/stage_signal_provider.dart';
+import 'package:wavecrux/features/stage/widgets/primitives/seven_segment_mux.dart';
+import 'package:wavecrux/features/viewer/providers/waveform_source_provider.dart';
 import 'package:wavecrux/l10n/generated/l10n.dart';
 
 /// Display radix for the [SevenSegmentStageWidget] in value mode.
@@ -222,12 +226,46 @@ const Map<String, int> _patternForChar = {
 ///   In cathode mode, can also come from bit 7 of the cathode bus
 ///   when the bound signal is ≥ 8 bits. Falls back to off otherwise.
 ///
-/// Compound widgets (Basys 3, DE10-Lite) wire each digit slot to the
-/// `value` pin so the existing 4-bit board model continues to work.
+/// Board widgets wire each digit slot to the `value` pin, plus, through
+/// pins the standalone primitive does not list (the board fills them from
+/// sibling slots and slot configuration):
+///
+/// - **Multiplexed mode** (Basys 3, Nexys A7): [muxSegPin], [muxAnPin] and
+///   optionally [muxDpPin] carry the board's shared `seg`, `an` and `dp`
+///   pins, and [configMuxDigit] the digit's anode index. When `seg` and
+///   `an` are both bound this mode takes precedence over `value`; see
+///   `seven_segment_mux.dart` for how a digit is lit between scans.
+/// - **Value or cathodes** ([configValueAcceptsCathodes], DE10-Lite): a
+///   `value` binding of 7 or more bits is the digit's own cathode bus
+///   (bit 7 the decimal point), a narrower one a decoded digit value.
+///
+/// [configCathodeActiveHigh] sets the cathode polarity; in multiplexed mode
+/// the anodes and the decimal point share it (all active low on the
+/// Digilent boards).
 class SevenSegmentStageWidget extends StageWidget {
   const SevenSegmentStageWidget();
 
   static const String widgetId = 'seven_segment';
+
+  /// Board-internal pin: the shared cathode bus of a multiplexed display.
+  static const String muxSegPin = 'muxSeg';
+
+  /// Board-internal pin: the anode enables of a multiplexed display.
+  static const String muxAnPin = 'muxAn';
+
+  /// Board-internal pin: the shared decimal point of a multiplexed display.
+  static const String muxDpPin = 'muxDp';
+
+  /// Configuration key: the anode index (`int`) this digit answers to in
+  /// multiplexed mode; an[0] is the rightmost digit on the boards.
+  static const String configMuxDigit = 'muxDigit';
+
+  /// Configuration key: cathode polarity (`bool`, default true).
+  static const String configCathodeActiveHigh = 'cathodeActiveHigh';
+
+  /// Configuration key (`bool`): a `value` binding of 7 or more bits is
+  /// rendered as a cathode bus.
+  static const String configValueAcceptsCathodes = 'valueAcceptsCathodes';
 
   @override
   String get id => widgetId;
@@ -301,8 +339,10 @@ class SevenSegmentStageRenderer extends ConsumerWidget {
   final int digitCount;
   final SevenSegmentRadix radix;
 
-  /// Cathode polarity. Most discrete 7-seg displays + Digilent boards
-  /// use active-high (1 = segment on). Common-anode designs invert.
+  /// Cathode polarity when the instance configuration does not set
+  /// [SevenSegmentStageWidget.configCathodeActiveHigh]: true means 1 =
+  /// segment on. Common-anode displays, such as those on the Digilent and
+  /// Terasic boards, drive their cathodes active low and set it false.
   final bool cathodeActiveHigh;
 
   /// Per-digit pixel size used by the inner [SizedBox]. The outer
@@ -327,13 +367,53 @@ class SevenSegmentStageRenderer extends ConsumerWidget {
     final dpSnap = ref.watch(
       stageBoundSignalProvider(instance.signalBindings['dp']),
     );
-
-    final glyphs = _computeGlyphs(
-      cathodes: cathodesSnap,
-      value: valueSnap,
-      dp: dpSnap,
-      digitCount: clampedDigits,
+    final muxSegSnap = ref.watch(
+      stageBoundSignalProvider(
+        instance.signalBindings[SevenSegmentStageWidget.muxSegPin],
+      ),
     );
+    final muxAnSnap = ref.watch(
+      stageBoundSignalProvider(
+        instance.signalBindings[SevenSegmentStageWidget.muxAnPin],
+      ),
+    );
+    final muxDpSnap = ref.watch(
+      stageBoundSignalProvider(
+        instance.signalBindings[SevenSegmentStageWidget.muxDpPin],
+      ),
+    );
+
+    final config = instance.configuration;
+    final configuredPolarity =
+        config[SevenSegmentStageWidget.configCathodeActiveHigh];
+    final activeHigh = configuredPolarity is bool
+        ? configuredPolarity
+        : cathodeActiveHigh;
+
+    // Multiplexed mode wins over `value` whenever seg and an are bound.
+    final glyphs = muxSegSnap.isBound && muxAnSnap.isBound
+        ? [
+            _multiplexedGlyph(
+              ref,
+              seg: muxSegSnap,
+              an: muxAnSnap,
+              dp: muxDpSnap,
+              activeHigh: activeHigh,
+            ),
+          ]
+        : _computeGlyphs(
+            cathodes:
+                config[SevenSegmentStageWidget.configValueAcceptsCathodes] ==
+                        true &&
+                    valueSnap.hasValue &&
+                    valueSnap.bitWidth >= 7
+                ? valueSnap
+                : cathodesSnap,
+            value: valueSnap,
+            dp: dpSnap,
+            digitCount: clampedDigits,
+            activeHigh: activeHigh,
+          );
 
     return FittedBox(
       child: SizedBox(
@@ -372,11 +452,87 @@ class SevenSegmentStageRenderer extends ConsumerWidget {
     );
   }
 
+  /// One digit of a multiplexed board display at the cursor: the digit
+  /// index comes from the instance configuration, the pattern from
+  /// [resolveMultiplexedDigit] over the loaded change history.
+  SegmentGlyph _multiplexedGlyph(
+    WidgetRef ref, {
+    required StageSignalSnapshot seg,
+    required StageSignalSnapshot an,
+    required StageSignalSnapshot dp,
+    required bool activeHigh,
+  }) {
+    final digit =
+        instance.configuration[SevenSegmentStageWidget.configMuxDigit];
+    if (digit is! int || !seg.hasValue || !an.hasValue) {
+      return SegmentGlyph.blank;
+    }
+    final source = ref.watch(waveformSourceProvider).value;
+    if (source == null) return SegmentGlyph.blank;
+    final cursor =
+        ref.watch(cursorStateProvider).primaryCursorTime ?? source.startTime;
+    final variables = ref.watch(signalVariablesMapProvider);
+    final bindings = instance.signalBindings;
+
+    MuxPinSource pin(String pinName, StageSignalSnapshot snapshot) {
+      final binding = bindings[pinName]!;
+      final signalWidth =
+          variables[binding.signalRef]?.bitWidth ?? snapshot.bitWidth;
+      return MuxPinSource(
+        history: signalHistoryFor(source, binding.signalRef),
+        signalWidth: signalWidth,
+        lsb: binding.bitIndex ?? 0,
+        width: binding.bitIndex == null ? signalWidth : snapshot.bitWidth,
+      );
+    }
+
+    final segPin = pin(SevenSegmentStageWidget.muxSegPin, seg);
+    final result = resolveMultiplexedDigit(
+      anodes: pin(SevenSegmentStageWidget.muxAnPin, an),
+      cathodes: segPin,
+      decimalPoint: dp.hasValue
+          ? pin(SevenSegmentStageWidget.muxDpPin, dp)
+          : null,
+      digit: digit,
+      cursor: cursor,
+      activeLow: !activeHigh,
+    );
+    final hasDpInBus = segPin.width >= 8;
+    final dpVisible = dp.isBound || hasDpInBus;
+    switch (result.state) {
+      case MuxDigitState.noValue:
+        return SegmentGlyph.blank;
+      case MuxDigitState.unknown:
+        return SegmentGlyph.error;
+      case MuxDigitState.dark:
+        return SegmentGlyph(
+          a: false,
+          b: false,
+          c: false,
+          d: false,
+          e: false,
+          f: false,
+          g: false,
+          dpVisible: dpVisible,
+        );
+      case MuxDigitState.lit:
+        final bits = result.cathodes;
+        return SegmentGlyph.fromCathodes(
+          bits & 0x7F,
+          activeHigh: activeHigh,
+          dpFromBus: hasDpInBus ? ((bits >> 7) & 1 == 1) == activeHigh : null,
+          dpOverride: result.dpOn,
+          dpVisible: dpVisible,
+        );
+    }
+  }
+
   List<SegmentGlyph> _computeGlyphs({
     required StageSignalSnapshot cathodes,
     required StageSignalSnapshot value,
     required StageSignalSnapshot dp,
     required int digitCount,
+    required bool activeHigh,
   }) {
     // ── cathode mode (single digit) ────────────────────────────────
     if (cathodes.isBound) {
@@ -396,16 +552,16 @@ class SevenSegmentStageRenderer extends ConsumerWidget {
         final dpBits = dp.cleanBits;
         dpOverride =
             dpBits.isNotEmpty &&
-            dpBits[dpBits.length - 1] == (cathodeActiveHigh ? '1' : '0');
+            dpBits[dpBits.length - 1] == (activeHigh ? '1' : '0');
       }
       final hasDpInBus = cathodes.bitWidth >= 8;
       final dpFromBus = hasDpInBus
-          ? ((bits >> 7) & 1 == 1) == cathodeActiveHigh
+          ? ((bits >> 7) & 1 == 1) == activeHigh
           : null;
       return [
         SegmentGlyph.fromCathodes(
           bits & 0x7F,
-          activeHigh: cathodeActiveHigh,
+          activeHigh: activeHigh,
           dpFromBus: dpFromBus,
           dpOverride: dpOverride,
           dpVisible: dp.isBound || hasDpInBus,
@@ -457,11 +613,15 @@ class SevenSegmentStageRenderer extends ConsumerWidget {
       .map(
         (g) => g.isError
             ? 'X'
-            : g.isBlank
+            : g.isBlank || _isDark(g)
             ? '-'
             : '*',
       )
       .join();
+
+  /// A multiplexed digit between refreshes: nothing lit.
+  static bool _isDark(SegmentGlyph g) =>
+      !(g.a || g.b || g.c || g.d || g.e || g.f || g.g || g.dp);
 }
 
 /// Custom painter that draws one seven-segment digit from a

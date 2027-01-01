@@ -4,8 +4,7 @@
 import 'dart:async';
 
 import 'package:crux_cxp_ui/crux_cxp_ui.dart';
-import 'package:crux_ide_layout/crux_ide_layout.dart'
-    show CruxPopUpButton, CruxPopUpItem, ModalGuard;
+import 'package:crux_ide_layout/crux_ide_layout.dart';
 import 'package:crux_license/crux_license.dart';
 import 'package:crux_material/crux_material.dart';
 import 'package:crux_policy/crux_policy.dart';
@@ -16,9 +15,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:wavecrux/core/help_urls.dart';
 import 'package:wavecrux/core/platform_utils.dart';
 import 'package:wavecrux/core/policy/org_server_policy.dart';
+import 'package:wavecrux/domain/enums/device_class.dart';
 import 'package:wavecrux/domain/enums/display_format.dart';
 import 'package:wavecrux/domain/enums/log_verbosity.dart';
 import 'package:wavecrux/domain/models/app_settings.dart';
+import 'package:wavecrux/features/diagnostics/providers/diagnostics_providers.dart';
 import 'package:wavecrux/features/settings/providers/extra_settings_categories_provider.dart';
 import 'package:wavecrux/features/settings/providers/settings_providers.dart';
 import 'package:wavecrux/features/settings/widgets/ai_settings_section.dart';
@@ -32,6 +33,7 @@ import 'package:wavecrux/features/stage/settings/custom_widgets_panel.dart';
 import 'package:wavecrux/features/workspace/commands/reset_workspace_command.dart';
 import 'package:wavecrux/l10n/generated/l10n.dart';
 import 'package:wavecrux/services/remote/remote_control_notifier.dart';
+import 'package:wavecrux/shared/layouts/device_class_provider.dart';
 import 'package:wavecrux/shared/layouts/fold_state_provider.dart';
 import 'package:wavecrux/shared/widgets/help_link.dart';
 
@@ -303,16 +305,6 @@ class _GeneralSection extends ConsumerWidget {
         Padding(
           padding: _kSettingsRowPadding,
           child: CruxFormRow.toggle(
-            key: const Key('settingsAutoCheckUpdatesSwitch'),
-            label: l10n.settingsAutoCheckUpdatesLabel,
-            help: l10n.settingsAutoCheckUpdatesDescription,
-            value: settings.autoCheckForUpdates,
-            onChanged: (v) => notifier.setAutoCheckForUpdates(enabled: v),
-          ),
-        ),
-        Padding(
-          padding: _kSettingsRowPadding,
-          child: CruxFormRow.toggle(
             key: const Key('settingsRestoreTabsSwitch'),
             label: l10n.settingsRestoreTabsOnLaunchLabel,
             help: l10n.settingsRestoreTabsOnLaunchDescription,
@@ -321,6 +313,37 @@ class _GeneralSection extends ConsumerWidget {
                 unawaited(notifier.setRestoreTabsOnLaunch(enabled: v)),
           ),
         ),
+        Padding(
+          padding: _kSettingsRowPadding,
+          child: CruxFormRow.toggle(
+            key: const Key('settingsAutoCheckUpdatesSwitch'),
+            label: l10n.settingsAutoCheckUpdatesLabel,
+            help: l10n.settingsAutoCheckUpdatesDescription,
+            value: settings.autoCheckForUpdates,
+            onChanged: (v) => notifier.setAutoCheckForUpdates(enabled: v),
+          ),
+        ),
+        // The release-build opt-in for Tab Diagnostics, App Diagnostics and
+        // Pane Render Stats (`diagnosticsEnabledProvider`). Debug and profile
+        // builds turn them on regardless, so the switch would be inert there
+        // and is shown only in release builds. Every surface it controls is
+        // also hidden on phone-class devices, so it is hidden there too.
+        // Off by default, as in the other Crux apps. Order: restore tabs,
+        // auto-check, diagnostics, as LintCrux, SimCrux and NetCrux, then
+        // WaveCrux's own log verbosity.
+        if (!ref.watch(diagnosticsForcedByBuildModeProvider) &&
+            !_isPhoneClass(ref.watch(deviceClassProvider)))
+          Padding(
+            padding: _kSettingsRowPadding,
+            child: CruxFormRow.toggle(
+              key: const Key('settings.diagnosticsEnabled'),
+              label: l10n.settingsDiagnosticsEnabledLabel,
+              help: l10n.settingsDiagnosticsEnabledDescription,
+              value: settings.diagnosticsEnabled,
+              onChanged: (v) =>
+                  unawaited(notifier.setDiagnosticsEnabled(enabled: v)),
+            ),
+          ),
         // Log verbosity — absorbed from the retired single-entry Diagnostics
         // category, as in every Crux app.
         CruxSettingsControlTile(
@@ -342,6 +365,9 @@ class _GeneralSection extends ConsumerWidget {
       ],
     );
   }
+
+  static bool _isPhoneClass(DeviceClass c) =>
+      c == DeviceClass.phone || c == DeviceClass.phoneLandscape;
 
   String _verbosityLabel(LogVerbosity v, L10N l10n) => switch (v) {
     LogVerbosity.quiet => l10n.logVerbosityQuiet,
@@ -531,11 +557,10 @@ class _FileHandlingSection extends ConsumerWidget {
         CruxSettingsControlTile(
           title: l10n.settingsResetSessionLabel,
           description: l10n.settingsResetSessionDescription,
-          control: OutlinedButton(
+          control: CruxButton(
             key: const Key('settingsResetSessionButton'),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: Theme.of(context).colorScheme.error,
-            ),
+            variant: CruxButtonVariant.destructive,
+            label: l10n.settingsResetSessionButton,
             // The shared in-app reset: confirmation dialog → clears the live
             // workspace plus every on-disk artifact (workspace.json, per-tab
             // sidecars, legacy manifest) — the same state the `--reset` CLI flag
@@ -544,7 +569,6 @@ class _FileHandlingSection extends ConsumerWidget {
             onPressed: () => unawaited(
               runResetWorkspaceCommand(context: context, ref: ref),
             ),
-            child: Text(l10n.settingsResetSessionButton),
           ),
         ),
       ],
@@ -747,22 +771,17 @@ class _RemoteControlSectionState extends ConsumerState<_RemoteControlSection> {
           ),
         ),
         if (wcpAllowed.value) ...[
+          // Stays a Material ListTile: the settings screen is also the phone
+          // settings and CruxListRow has no touch-target size
           ListTile(
             title: Text(l10n.settingsRemoteControlPortLabel),
             subtitle: Text(l10n.settingsRemoteControlPortDescription),
             trailing: SizedBox(
               width: 100,
-              child: TextField(
+              child: CruxTextField(
                 controller: _portController,
                 keyboardType: TextInputType.number,
                 textAlign: TextAlign.end,
-                decoration: const InputDecoration(
-                  isDense: true,
-                  contentPadding: EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 8,
-                  ),
-                ),
                 onSubmitted: (value) {
                   final port = int.tryParse(value)?.clamp(1, 65535);
                   if (port != null) {
@@ -775,6 +794,8 @@ class _RemoteControlSectionState extends ConsumerState<_RemoteControlSection> {
               ),
             ),
           ),
+          // Stays a Material ListTile: the settings screen is also the phone
+          // settings and CruxListRow has no touch-target size
           ListTile(
             title: Text(l10n.settingsRemoteControlStatus),
             trailing: Text(
@@ -789,6 +810,8 @@ class _RemoteControlSectionState extends ConsumerState<_RemoteControlSection> {
             ),
           ),
           if (remoteState.isRunning)
+            // Stays a Material ListTile: the settings screen is also the phone
+            // settings and CruxListRow has no touch-target size
             ListTile(
               trailing: Text(
                 l10n.settingsRemoteControlClientsConnected(

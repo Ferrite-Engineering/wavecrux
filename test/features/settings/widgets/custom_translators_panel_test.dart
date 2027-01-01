@@ -10,6 +10,8 @@ import 'package:wavecrux/features/settings/providers/custom_translators_provider
 import 'package:wavecrux/features/settings/widgets/custom_translators_panel.dart';
 import 'package:wavecrux/l10n/generated/l10n.dart';
 
+import '../../../helpers/crux_control_finders.dart';
+
 Future<void> _pump(
   WidgetTester tester, {
   Locale locale = const Locale('en'),
@@ -49,7 +51,7 @@ void main() {
   ) async {
     await _pump(tester);
     expect(find.text('No custom translators yet.'), findsOneWidget);
-    expect(find.text('Add Translator'), findsOneWidget);
+    expect(findCruxButton('Add Translator'), findsOneWidget);
   });
 
   testWidgets('lists authored translators with field counts', (tester) async {
@@ -72,7 +74,7 @@ void main() {
 
   testWidgets('opens the editor dialog when Add is tapped', (tester) async {
     await _pump(tester);
-    await tester.tap(find.text('Add Translator'));
+    await tester.tap(findCruxButton('Add Translator'));
     await tester.pumpAndSettle();
     expect(find.text('New Translator'), findsOneWidget);
   });

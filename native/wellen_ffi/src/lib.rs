@@ -47,6 +47,8 @@ pub struct WellenHandle {
     file_format: i32,
     total_transitions: u64,
     loaded_refs: HashSet<u32>,
+    /// Calls that reached wellen's loader (see `wellen_load_call_count`).
+    load_calls: u64,
     /// Bytes of the file held in memory instead of open on disk (an FST read
     /// whole; see `read_waveform`), 0 when the file is read from disk.
     in_memory_bytes: u64,
@@ -89,6 +91,7 @@ impl WellenHandle {
             file_format,
             total_transitions: 0,
             loaded_refs: HashSet::new(),
+            load_calls: 0,
             in_memory_bytes,
         })
     }
@@ -111,6 +114,36 @@ impl WellenHandle {
 
     fn signal_ref(idx: u32) -> SignalRef {
         SignalRef::from_index(idx as usize).expect("signal_ref index 0 is invalid per wellen spec")
+    }
+
+    /// Loads every signal in `refs` that is not loaded yet with one call into
+    /// wellen (one pass over an FST file), then counts each new signal's
+    /// changes once. Every ref is converted before anything loads, so an
+    /// invalid ref panics (caught by `ffi_guard`) with nothing loaded.
+    fn load(&mut self, refs: &[u32]) {
+        let mut seen = HashSet::with_capacity(refs.len());
+        let mut to_load = Vec::with_capacity(refs.len());
+        for &r in refs {
+            let sr = Self::signal_ref(r);
+            if seen.insert(r) && self.waveform.get_signal(sr).is_none() {
+                to_load.push(sr);
+            }
+        }
+        if !to_load.is_empty() {
+            self.load_calls += 1;
+            self.waveform.load_signals(&to_load);
+        }
+        // Update total_transitions once per unique signal ref.
+        for &r in refs {
+            if self.loaded_refs.insert(r) {
+                let count = self
+                    .waveform
+                    .get_signal(Self::signal_ref(r))
+                    .map(|s| s.iter_changes().count() as u64)
+                    .unwrap_or(0);
+                self.total_transitions += count;
+            }
+        }
     }
 }
 
@@ -267,7 +300,23 @@ fn find_time_table_idx(time_table: &[u64], target: u64) -> Option<u32> {
 
 // ── lifecycle ─────────────────────────────────────────────────────────────────
 
+/// The format of the file at `path`: what wellen recognises from the file's
+/// contents, and only when the contents say nothing (or the file cannot be
+/// read here) the extension. A dump renamed or mis-named still reports and
+/// is handled as what it is.
 fn detect_format(path: &str) -> i32 {
+    let by_content = std::fs::File::open(path)
+        .ok()
+        .map(|f| wellen::viewers::detect_file_format(&mut std::io::BufReader::new(f)));
+    match by_content {
+        Some(wellen::FileFormat::Vcd) => FORMAT_VCD,
+        Some(wellen::FileFormat::Fst) => FORMAT_FST,
+        Some(wellen::FileFormat::Ghw) => FORMAT_GHW,
+        _ => detect_format_by_extension(path),
+    }
+}
+
+fn detect_format_by_extension(path: &str) -> i32 {
     match path
         .rsplit('.')
         .next()
@@ -665,19 +714,49 @@ pub extern "C" fn wellen_var_signal_ref(handle: *const WellenHandle, var_idx: u6
 pub extern "C" fn wellen_load_signal(handle: *mut WellenHandle, signal_ref: u32) -> c_int {
     ffi_guard!(handle, -1, {
         let h = unsafe { &mut *handle };
-        let sr = WellenHandle::signal_ref(signal_ref);
-        h.waveform.load_signals(&[sr]);
-        // Update total_transitions once per unique signal ref.
-        if h.loaded_refs.insert(signal_ref) {
-            let count = h
-                .waveform
-                .get_signal(sr)
-                .map(|s| s.iter_changes().count() as u64)
-                .unwrap_or(0);
-            h.total_transitions += count;
-        }
+        h.load(&[signal_ref]);
         0
     })
+}
+
+/// Load the signals named by the `count` refs at `signal_refs` in one call.
+///
+/// FST reads signals from the file on demand, and each load is a pass over
+/// every value-change block of the file however few changes the signal has.
+/// Loading N signals together costs one pass instead of N. Duplicate and
+/// already-loaded refs are skipped. Returns 0 on success, -1 on error (an
+/// invalid ref fails the whole call and loads nothing; the caller can retry
+/// the refs one at a time to find it).
+#[unsafe(no_mangle)]
+pub extern "C" fn wellen_load_signals(
+    handle: *mut WellenHandle,
+    signal_refs: *const u32,
+    count: u64,
+) -> c_int {
+    ffi_guard!(handle, -1, {
+        let h = unsafe { &mut *handle };
+        if count == 0 {
+            return 0;
+        }
+        if signal_refs.is_null() {
+            h.set_error("signal_refs is null");
+            return -1;
+        }
+        let refs = unsafe { std::slice::from_raw_parts(signal_refs, count as usize) };
+        h.load(refs);
+        0
+    })
+}
+
+/// Number of calls that reached wellen's loader on this handle (one per
+/// `wellen_load_signal` or `wellen_load_signals` call that had a signal left
+/// to load). For FST, each is one pass over the file.
+#[unsafe(no_mangle)]
+pub extern "C" fn wellen_load_call_count(handle: *const WellenHandle) -> u64 {
+    match unsafe { handle.as_ref() } {
+        Some(h) => h.load_calls,
+        None => 0,
+    }
 }
 
 /// Unload a previously loaded signal to free memory.
@@ -801,6 +880,152 @@ pub extern "C" fn wellen_signal_changes(
             buf_pos += bytes.len() as u32 + 1;
         }
         needed_count
+    })
+}
+
+/// Byte length of `val.to_string()` without building the string for a bit
+/// vector (one ASCII character per bit, which is what its `Display` writes).
+fn value_text_len(val: &wellen::SignalValueRef<'_>) -> usize {
+    match val {
+        wellen::SignalValueRef::BitVec(bv) => bv.width() as usize,
+        other => other.to_string().len(),
+    }
+}
+
+/// Writes `val.to_string()`'s bytes at the start of `out` (which holds at
+/// least `value_text_len(val)` bytes) and returns how many it wrote. A bit
+/// vector is written bit by bit, most significant first, with no allocation:
+/// the dense signals (clocks, counters) that dominate a load are all bit
+/// vectors.
+fn write_value_text(val: &wellen::SignalValueRef<'_>, out: &mut [u8]) -> usize {
+    match val {
+        wellen::SignalValueRef::BitVec(bv) => {
+            let mut n = 0;
+            for bit in bv.iter_msb_to_lsb() {
+                out[n] = bit.as_ascii() as u8;
+                n += 1;
+            }
+            n
+        }
+        other => {
+            let s = other.to_string();
+            out[..s.len()].copy_from_slice(s.as_bytes());
+            s.len()
+        }
+    }
+}
+
+/// Size the compact change list of a loaded signal: the number of changes
+/// before `end_time` (written to `*out_count`) and the total bytes of their
+/// value text (written to `*out_value_bytes`), the exact capacities
+/// `wellen_signal_changes_compact` needs. One walk over the signal, with no
+/// allocation per change. Returns 0 on success, -1 if the signal is not
+/// loaded or an out pointer is null.
+#[unsafe(no_mangle)]
+pub extern "C" fn wellen_signal_changes_size(
+    handle: *const WellenHandle,
+    signal_ref: u32,
+    end_time: u64,
+    out_count: *mut u64,
+    out_value_bytes: *mut u64,
+) -> c_int {
+    ffi_guard!(handle, -1, {
+        if out_count.is_null() || out_value_bytes.is_null() {
+            return -1;
+        }
+        let h = unsafe { &*handle };
+        let signal = match h.waveform.get_signal(WellenHandle::signal_ref(signal_ref)) {
+            Some(s) => s,
+            None => return -1,
+        };
+        let time_table = h.waveform.time_table();
+        let mut count = 0u64;
+        let mut bytes = 0u64;
+        for (tbl_idx, val) in signal.iter_changes() {
+            if time_table[tbl_idx as usize] >= end_time {
+                break;
+            }
+            count += 1;
+            bytes += value_text_len(&val) as u64;
+        }
+        unsafe {
+            *out_count = count;
+            *out_value_bytes = bytes;
+        }
+        0
+    })
+}
+
+/// Write a loaded signal's changes before `end_time` in the compact layout
+/// the viewer keeps (the same changes and value text as
+/// `wellen_signal_changes` over `[0, end_time)`):
+///
+/// - `out_times`: `max_count` `u64`s, the tick of each change
+/// - `out_offsets`: `max_count + 1` `u32`s, where change `i`'s text is
+///   `out_values[out_offsets[i] .. out_offsets[i + 1]]`; the last entry is the
+///   total byte count
+/// - `out_values`: `value_cap` bytes of value text, back to back, with no
+///   terminators
+///
+/// Size the buffers with `wellen_signal_changes_size`. Returns the number of
+/// changes written, or -1 if the signal is not loaded or a pointer is null,
+/// -2 if a buffer is too small (nothing is written), -3 if the value text
+/// exceeds the 4 GiB a `u32` offset can address.
+#[unsafe(no_mangle)]
+pub extern "C" fn wellen_signal_changes_compact(
+    handle: *const WellenHandle,
+    signal_ref: u32,
+    end_time: u64,
+    out_times: *mut u64,
+    out_offsets: *mut u32,
+    out_values: *mut u8,
+    max_count: u64,
+    value_cap: u64,
+) -> i64 {
+    ffi_guard!(handle, -1, {
+        if out_times.is_null() || out_offsets.is_null() {
+            return -1;
+        }
+        let h = unsafe { &*handle };
+        let signal = match h.waveform.get_signal(WellenHandle::signal_ref(signal_ref)) {
+            Some(s) => s,
+            None => return -1,
+        };
+        let time_table = h.waveform.time_table();
+        // Check capacity first so a short buffer is never partly written.
+        let mut count = 0u64;
+        let mut bytes = 0u64;
+        for (tbl_idx, val) in signal.iter_changes() {
+            if time_table[tbl_idx as usize] >= end_time {
+                break;
+            }
+            count += 1;
+            bytes += value_text_len(&val) as u64;
+        }
+        if count > max_count || bytes > value_cap {
+            return -2;
+        }
+        if bytes > u32::MAX as u64 {
+            return -3;
+        }
+        if bytes > 0 && out_values.is_null() {
+            return -1;
+        }
+        let times = unsafe { std::slice::from_raw_parts_mut(out_times, count as usize) };
+        let offsets = unsafe { std::slice::from_raw_parts_mut(out_offsets, count as usize + 1) };
+        let values: &mut [u8] = if bytes == 0 {
+            &mut []
+        } else {
+            unsafe { std::slice::from_raw_parts_mut(out_values, bytes as usize) }
+        };
+        let mut pos = 0usize;
+        for (i, (tbl_idx, val)) in signal.iter_changes().take(count as usize).enumerate() {
+            times[i] = time_table[tbl_idx as usize];
+            offsets[i] = pos as u32;
+            pos += write_value_text(&val, &mut values[pos..]);
+        }
+        offsets[count as usize] = pos as u32;
+        count as i64
     })
 }
 
@@ -1197,7 +1422,7 @@ mod tests {
     }
 
     #[test]
-    fn test_file_format_unknown_extension() {
+    fn test_file_format_follows_content_not_extension() {
         // Write the same content but with an unrecognised extension.
         let content = b"$timescale 1ns $end\n\
             $scope module top $end\n\
@@ -1209,11 +1434,10 @@ mod tests {
         std::fs::write(&path, content).unwrap();
         let cpath = CString::new(path.to_str().unwrap()).unwrap();
         let h = wellen_open(cpath.as_ptr());
-        // wellen can still parse it, but the format should be unknown.
-        if !h.is_null() {
-            assert_eq!(wellen_file_format(h), FORMAT_UNKNOWN);
-            wellen_close(h);
-        }
+        // The contents are VCD, whatever the extension says.
+        assert!(!h.is_null());
+        assert_eq!(wellen_file_format(h), FORMAT_VCD);
+        wellen_close(h);
     }
 
     #[test]
@@ -1677,5 +1901,374 @@ mod fst_in_memory {
 
         wellen_close(h);
         let _ = std::fs::remove_file(&dst);
+    }
+
+    fn copy_as(fixture: &str, name: &str) -> (std::path::PathBuf, CString) {
+        let tid = std::thread::current().id();
+        let dst = std::env::temp_dir()
+            .join(format!("wellen_ffi_{tid:?}_{name}").replace(['(', ')'], "_"));
+        std::fs::copy(fixture, &dst).expect("copy the fixture");
+        let c = CString::new(dst.to_str().unwrap()).unwrap();
+        (dst, c)
+    }
+
+    /// An FST fixture (written by an FST writer, so FST by construction)
+    /// named `.vcd` is an FST: reported as one and read through the
+    /// in-memory path, which the extension used to gate.
+    #[test]
+    fn fst_named_vcd_is_fst_and_held_in_memory() {
+        let (dst, c) = copy_as(FIXTURE, "renamed_fst.vcd");
+        let h = wellen_open(c.as_ptr());
+        assert!(!h.is_null(), "an FST named .vcd opens");
+        assert_eq!(wellen_file_format(h), FORMAT_FST);
+        let held = std::fs::metadata(FIXTURE).unwrap().len();
+        // The field itself, not the usage estimate: the estimate of this
+        // small fixture (~590 bytes) exceeds `held` even with nothing held.
+        assert_eq!(
+            unsafe { (*h).in_memory_bytes },
+            held,
+            "the FST named .vcd takes the in-memory read"
+        );
+        wellen_close(h);
+        let _ = std::fs::remove_file(&dst);
+    }
+
+    /// A VCD (ASCII text by construction) named `.fst` is a VCD.
+    #[test]
+    fn vcd_named_fst_is_vcd() {
+        let vcd = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../test/fixtures/vcd/scalar_basics.vcd"
+        );
+        let (dst, c) = copy_as(vcd, "renamed_vcd.fst");
+        let h = wellen_open(c.as_ptr());
+        assert!(!h.is_null(), "a VCD named .fst opens");
+        assert_eq!(wellen_file_format(h), FORMAT_VCD);
+        wellen_close(h);
+        let _ = std::fs::remove_file(&dst);
+    }
+
+    /// A GHW (written by GHDL) named `.vcd` is a GHW.
+    #[test]
+    fn ghw_named_vcd_is_ghw() {
+        let ghw = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../test/fixtures/ghw/vhdl_types.ghw"
+        );
+        let (dst, c) = copy_as(ghw, "renamed_ghw.vcd");
+        let h = wellen_open(c.as_ptr());
+        assert!(!h.is_null(), "a GHW named .vcd opens");
+        assert_eq!(wellen_file_format(h), FORMAT_GHW);
+        wellen_close(h);
+        let _ = std::fs::remove_file(&dst);
+    }
+}
+
+/// Batch loading (`wellen_load_signals`) and the compact change list
+/// (`wellen_signal_changes_size` / `wellen_signal_changes_compact`), on a
+/// synthetic FST shaped like the dense captures that made per-signal loading
+/// slow: a clock with two million changes next to a signal with seven.
+///
+/// Expected values come from the generator's definition below, not from the
+/// code under test: `clk` changes at `t = 5k` to `k % 2`; `cnt` changes at
+/// every fourth clock change to `(k / 4) % 256` as 8 bits; `vsync` changes
+/// seven times, at `t = 5 * j * (CLOCK_CHANGES / 7)`, to `j % 2`.
+#[cfg(test)]
+mod batch_load {
+    use super::*;
+    use fst_writer::{
+        FstFileType, FstInfo, FstScopeType, FstSignalType, FstVarDirection, FstVarType,
+    };
+    use std::ffi::CString;
+    use std::sync::OnceLock;
+
+    const CLOCK_CHANGES: u64 = 2_000_000;
+    const HALF_PERIOD: u64 = 5;
+    const VSYNC_CHANGES: u64 = 7;
+
+    fn vsync_step() -> u64 {
+        CLOCK_CHANGES / VSYNC_CHANGES
+    }
+
+    /// The generator's definition, as (time, value text) per signal.
+    fn expected_clk() -> impl Iterator<Item = (u64, String)> {
+        (0..CLOCK_CHANGES).map(|k| (k * HALF_PERIOD, (k % 2).to_string()))
+    }
+
+    fn expected_cnt() -> impl Iterator<Item = (u64, String)> {
+        (0..CLOCK_CHANGES)
+            .step_by(4)
+            .map(|k| (k * HALF_PERIOD, format!("{:08b}", (k / 4) % 256)))
+    }
+
+    fn expected_vsync() -> impl Iterator<Item = (u64, String)> {
+        (0..VSYNC_CHANGES).map(|j| (j * vsync_step() * HALF_PERIOD, (j % 2).to_string()))
+    }
+
+    /// Writes the synthetic FST once per test process.
+    fn fixture() -> &'static std::path::Path {
+        static PATH: OnceLock<std::path::PathBuf> = OnceLock::new();
+        PATH.get_or_init(|| {
+            let path = std::env::temp_dir()
+                .join(format!("wellen_ffi_batch_load_{}.fst", std::process::id()));
+            let info = FstInfo {
+                start_time: 0,
+                timescale_exponent: -12,
+                version: "wellen_ffi batch_load test".to_string(),
+                date: "2026-12-29".to_string(),
+                file_type: FstFileType::Verilog,
+            };
+            let mut hdr = fst_writer::open_fst(&path, &info).expect("open the FST");
+            hdr.scope("top", "", FstScopeType::Module).unwrap();
+            let bit = |hdr: &mut fst_writer::FstHeaderWriter<_>, name: &str, width: u32| {
+                hdr.var(
+                    name,
+                    FstSignalType::bit_vec(width),
+                    FstVarType::Wire,
+                    FstVarDirection::Implicit,
+                    None,
+                )
+                .unwrap()
+            };
+            let clk = bit(&mut hdr, "clk", 1);
+            let vsync = bit(&mut hdr, "vsync", 1);
+            let cnt = bit(&mut hdr, "cnt", 8);
+            hdr.up_scope().unwrap();
+            let mut body = hdr.finish().unwrap();
+            for k in 0..CLOCK_CHANGES {
+                body.time_change(k * HALF_PERIOD).unwrap();
+                body.signal_change(clk, (k % 2).to_string().as_bytes())
+                    .unwrap();
+                if k.is_multiple_of(4) {
+                    let v = format!("{:08b}", (k / 4) % 256);
+                    body.signal_change(cnt, v.as_bytes()).unwrap();
+                }
+                if k.is_multiple_of(vsync_step()) && k / vsync_step() < VSYNC_CHANGES {
+                    let j = k / vsync_step();
+                    body.signal_change(vsync, (j % 2).to_string().as_bytes())
+                        .unwrap();
+                }
+            }
+            body.finish().unwrap();
+            path
+        })
+    }
+
+    fn open() -> *mut WellenHandle {
+        let c = CString::new(fixture().to_str().unwrap()).unwrap();
+        let h = wellen_open(c.as_ptr());
+        assert!(!h.is_null(), "open the synthetic FST");
+        h
+    }
+
+    /// Signal refs of `clk`, `vsync` and `cnt`, by name.
+    fn refs(h: *const WellenHandle) -> [u32; 3] {
+        let mut scopes = [0u64; 4];
+        assert_eq!(wellen_root_scopes(h, scopes.as_mut_ptr(), 4), 1);
+        let mut vars = [0u64; 8];
+        let n = wellen_scope_child_vars(h, scopes[0], vars.as_mut_ptr(), 8);
+        let by_name = |name: &str| {
+            vars[..n as usize]
+                .iter()
+                .find(|&&v| unsafe { CStr::from_ptr(wellen_var_name(h, v)) }.to_str() == Ok(name))
+                .map(|&v| wellen_var_signal_ref(h, v))
+                .unwrap_or_else(|| panic!("no var {name}"))
+        };
+        [by_name("clk"), by_name("vsync"), by_name("cnt")]
+    }
+
+    fn query_end(h: *const WellenHandle) -> u64 {
+        wellen_time_end(h) + 1
+    }
+
+    /// The compact change list of a loaded signal, as (time, text) pairs.
+    fn compact(h: *const WellenHandle, r: u32) -> Vec<(u64, String)> {
+        let end = query_end(h);
+        let (mut count, mut bytes) = (0u64, 0u64);
+        assert_eq!(
+            wellen_signal_changes_size(h, r, end, &mut count, &mut bytes),
+            0
+        );
+        let mut times = vec![0u64; count as usize];
+        let mut offsets = vec![0u32; count as usize + 1];
+        let mut values = vec![0u8; bytes as usize];
+        let n = wellen_signal_changes_compact(
+            h,
+            r,
+            end,
+            times.as_mut_ptr(),
+            offsets.as_mut_ptr(),
+            values.as_mut_ptr(),
+            count,
+            bytes,
+        );
+        assert_eq!(n, count as i64);
+        assert_eq!(
+            offsets[count as usize] as u64, bytes,
+            "sentinel = total bytes"
+        );
+        (0..count as usize)
+            .map(|i| {
+                let text = &values[offsets[i] as usize..offsets[i + 1] as usize];
+                (times[i], String::from_utf8(text.to_vec()).unwrap())
+            })
+            .collect()
+    }
+
+    /// The same signal through the per-signal path the viewer used before:
+    /// `wellen_signal_changes`, null-terminated values.
+    fn per_signal(h: *const WellenHandle, r: u32) -> Vec<(u64, String)> {
+        let max = CLOCK_CHANGES as usize + 1;
+        let mut times = vec![0u64; max];
+        let mut offsets = vec![0u32; max];
+        let mut values = vec![0u8; max * 10];
+        let n = wellen_signal_changes(
+            h,
+            r,
+            0,
+            query_end(h),
+            times.as_mut_ptr(),
+            values.as_mut_ptr(),
+            values.len() as u32,
+            offsets.as_mut_ptr(),
+            max as i64,
+        );
+        assert!(n >= 0, "wellen_signal_changes failed: {n}");
+        (0..n as usize)
+            .map(|i| {
+                let start = offsets[i] as usize;
+                let len = values[start..].iter().position(|&b| b == 0).unwrap();
+                let text = String::from_utf8(values[start..start + len].to_vec()).unwrap();
+                (times[i], text)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn three_signals_load_in_one_call_with_the_generators_values() {
+        let h = open();
+        let [clk, vsync, cnt] = refs(h);
+        let batch = [clk, vsync, cnt];
+        assert_eq!(wellen_load_call_count(h), 0);
+        assert_eq!(wellen_load_signals(h, batch.as_ptr(), 3), 0);
+        assert_eq!(wellen_load_call_count(h), 1, "one call for three signals");
+
+        assert!(compact(h, clk).into_iter().eq(expected_clk()), "clk");
+        assert!(compact(h, vsync).into_iter().eq(expected_vsync()), "vsync");
+        assert!(compact(h, cnt).into_iter().eq(expected_cnt()), "cnt");
+        assert_eq!(
+            wellen_total_transition_count(h),
+            CLOCK_CHANGES + VSYNC_CHANGES + CLOCK_CHANGES / 4
+        );
+        wellen_close(h);
+    }
+
+    #[test]
+    fn the_batch_equals_the_per_signal_path() {
+        let batched = open();
+        let single = open();
+        let ids = refs(batched);
+        assert_eq!(refs(single), ids);
+        assert_eq!(wellen_load_signals(batched, ids.as_ptr(), 3), 0);
+        for &r in &ids {
+            assert_eq!(wellen_load_signal(single, r), 0);
+        }
+        assert_eq!(wellen_load_call_count(batched), 1);
+        assert_eq!(wellen_load_call_count(single), 3);
+        for &r in &ids {
+            let (a, b) = (compact(batched, r), per_signal(single, r));
+            assert_eq!(a.len(), b.len(), "ref {r}: change count");
+            if let Some(i) = (0..a.len()).find(|&i| a[i] != b[i]) {
+                panic!(
+                    "ref {r}: change {i} is {:?}, per-signal path {:?}",
+                    a[i], b[i]
+                );
+            }
+        }
+        wellen_close(batched);
+        wellen_close(single);
+    }
+
+    #[test]
+    fn duplicates_and_loaded_signals_cost_no_further_call() {
+        let h = open();
+        let [clk, vsync, _] = refs(h);
+        assert_eq!(wellen_load_signals(h, [clk, clk].as_ptr(), 2), 0);
+        assert_eq!(wellen_load_call_count(h), 1);
+        assert_eq!(wellen_load_signals(h, [clk].as_ptr(), 1), 0);
+        assert_eq!(wellen_load_signal(h, clk), 0);
+        assert_eq!(wellen_load_call_count(h), 1, "clk is loaded already");
+        assert_eq!(wellen_load_signals(h, [clk, vsync].as_ptr(), 2), 0);
+        assert_eq!(wellen_load_call_count(h), 2, "only vsync was left to load");
+        assert_eq!(wellen_load_signals(h, std::ptr::null(), 0), 0);
+        assert_eq!(wellen_load_call_count(h), 2);
+        assert_eq!(
+            wellen_total_transition_count(h),
+            CLOCK_CHANGES + VSYNC_CHANGES,
+            "each signal counted once"
+        );
+        wellen_close(h);
+    }
+
+    #[test]
+    fn an_invalid_ref_fails_the_call_and_loads_nothing() {
+        let h = open();
+        let [clk, _, _] = refs(h);
+        assert_eq!(wellen_load_signals(h, [clk, u32::MAX].as_ptr(), 2), -1);
+        assert_eq!(wellen_load_call_count(h), 0);
+        let (mut count, mut bytes) = (0u64, 0u64);
+        assert_eq!(
+            wellen_signal_changes_size(h, clk, query_end(h), &mut count, &mut bytes),
+            -1,
+            "clk was not loaded"
+        );
+        assert_eq!(wellen_load_signals(h, std::ptr::null(), 1), -1);
+        wellen_close(h);
+    }
+
+    #[test]
+    fn a_short_buffer_is_refused_and_left_untouched() {
+        let h = open();
+        let [_, vsync, _] = refs(h);
+        assert_eq!(wellen_load_signal(h, vsync), 0);
+        let end = query_end(h);
+        let mut times = [u64::MAX; 7];
+        let mut offsets = [u32::MAX; 8];
+        let mut values = [0xAAu8; 7];
+        let short_count = wellen_signal_changes_compact(
+            h,
+            vsync,
+            end,
+            times.as_mut_ptr(),
+            offsets.as_mut_ptr(),
+            values.as_mut_ptr(),
+            6,
+            7,
+        );
+        assert_eq!(short_count, -2);
+        let short_bytes = wellen_signal_changes_compact(
+            h,
+            vsync,
+            end,
+            times.as_mut_ptr(),
+            offsets.as_mut_ptr(),
+            values.as_mut_ptr(),
+            7,
+            6,
+        );
+        assert_eq!(short_bytes, -2);
+        assert_eq!(times, [u64::MAX; 7]);
+        assert_eq!(offsets, [u32::MAX; 8]);
+        assert_eq!(values, [0xAA; 7]);
+        // An end before the last change leaves it out, as the half-open
+        // interval of `wellen_signal_changes` does.
+        let last = expected_vsync().last().unwrap().0;
+        let (mut count, mut bytes) = (0u64, 0u64);
+        assert_eq!(
+            wellen_signal_changes_size(h, vsync, last, &mut count, &mut bytes),
+            0
+        );
+        assert_eq!((count, bytes), (6, 6));
+        wellen_close(h);
     }
 }

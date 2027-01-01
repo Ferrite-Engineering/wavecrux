@@ -3,8 +3,6 @@ import FlutterMacOS
 
 class MainFlutterWindow: NSWindow {
   private var bookmarkPlugin: SecurityBookmarkPlugin?
-  private var windowAttentionPlugin: WindowAttentionPlugin?
-  private var windowForegroundPlugin: WindowForegroundPlugin?
 
   override func awakeFromNib() {
     // Skia on Intel Macs, Impeller elsewhere. See `IntelSkiaDartProject`.
@@ -32,10 +30,10 @@ class MainFlutterWindow: NSWindow {
     self.titleVisibility = .hidden
     self.titlebarAppearsTransparent = true
 
+    // Registers every plugin package, crux_window_chrome's foreground
+    // hand-off (`crux_window_chrome/foreground`) among them.
     RegisterGeneratedPlugins(registry: flutterViewController)
     bookmarkPlugin = SecurityBookmarkPlugin(messenger: flutterViewController.engine.binaryMessenger)
-    windowAttentionPlugin = WindowAttentionPlugin(messenger: flutterViewController.engine.binaryMessenger)
-    windowForegroundPlugin = WindowForegroundPlugin(messenger: flutterViewController.engine.binaryMessenger, window: self)
     // Registers the channels a Finder double-click delivers on. The singleton
     // buffers anything that arrived before now, which on a cold launch is the
     // document that caused the launch in the first place.

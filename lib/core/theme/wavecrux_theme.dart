@@ -149,31 +149,40 @@ abstract final class WavecruxTheme {
   }
 
   /// WaveCrux's colour scheme: the signal-green seed over its surfaces and
-  /// borders, with the fully opaque borders of high-contrast mode.
+  /// borders.
+  ///
+  /// High contrast is the suite's one high-contrast scheme for the same seed
+  /// (`cruxHighContrastColorScheme`: Material 3's maximum-contrast scheme
+  /// with fully opaque borders), under the same WaveCrux surfaces and error
+  /// colour; the borders stay the shared scheme's.
   static ColorScheme colorScheme(
     Brightness brightness, {
     bool highContrast = false,
   }) {
     final isDark = brightness == Brightness.dark;
-    return ColorScheme.fromSeed(
-      seedColor: WavecruxColors.signalGreen,
-      brightness: brightness,
-    ).copyWith(
+    final seeded = highContrast
+        ? cruxHighContrastColorScheme(
+            seedColor: WavecruxColors.signalGreen,
+            brightness: brightness,
+          )
+        : ColorScheme.fromSeed(
+            seedColor: WavecruxColors.signalGreen,
+            brightness: brightness,
+          ).copyWith(
+            outline: isDark
+                ? WavecruxColors.darkBorder
+                : WavecruxColors.lightBorder,
+            outlineVariant: isDark
+                ? WavecruxColors.darkBorderSubtle
+                : WavecruxColors.lightBorderSubtle,
+          );
+    return seeded.copyWith(
       surface: isDark
           ? WavecruxColors.darkSurface
           : WavecruxColors.lightSurface,
       surfaceContainerHighest: isDark
           ? WavecruxColors.darkSurfaceVariant
           : WavecruxColors.lightSurfaceVariant,
-      // High-contrast mode: use fully-opaque, high-visibility border colors.
-      outline: highContrast
-          ? (isDark ? const Color(0xFFFFFFFF) : const Color(0xFF000000))
-          : (isDark ? WavecruxColors.darkBorder : WavecruxColors.lightBorder),
-      outlineVariant: highContrast
-          ? (isDark ? const Color(0xFFCCCCCC) : const Color(0xFF333333))
-          : (isDark
-                ? WavecruxColors.darkBorderSubtle
-                : WavecruxColors.lightBorderSubtle),
       error: WavecruxColors.xValue,
     );
   }

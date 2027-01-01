@@ -2,7 +2,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import 'dart:async';
-import 'dart:io' show stderr, stdout;
+import 'dart:io'
+    show
+        File,
+        FileSystemEntity,
+        FileSystemEntityType,
+        FileSystemException,
+        stderr,
+        stdout;
+import 'package:crux_cxp/crux_cxp.dart' show CxpPathContainment;
 import 'package:crux_license/crux_license.dart';
 import 'package:crux_material/crux_material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -21,6 +29,7 @@ import 'package:wavecrux/domain/models/decoded_transaction.dart';
 import 'package:wavecrux/domain/models/decoder_config.dart';
 import 'package:wavecrux/domain/models/decoder_definition.dart';
 import 'package:wavecrux/domain/models/decoder_parameter.dart';
+import 'package:wavecrux/domain/models/decoder_stream.dart';
 import 'package:wavecrux/domain/models/pane_id.dart';
 import 'package:wavecrux/domain/models/scope.dart';
 import 'package:wavecrux/domain/models/signal_filter.dart';
@@ -31,6 +40,7 @@ import 'package:wavecrux/features/cursors/providers/cursor_providers.dart';
 import 'package:wavecrux/features/decoders/providers/active_decoders_provider.dart';
 import 'package:wavecrux/features/settings/providers/settings_providers.dart';
 import 'package:wavecrux/features/tabs/providers/tab_providers.dart';
+import 'package:wavecrux/features/viewer/providers/export_providers.dart';
 import 'package:wavecrux/features/viewer/providers/navigation_provider.dart';
 import 'package:wavecrux/features/viewer/providers/session_providers.dart';
 import 'package:wavecrux/features/viewer/providers/signal_group_providers.dart';
@@ -40,16 +50,21 @@ import 'package:wavecrux/features/viewer/providers/waveform_source_provider.dart
 import 'package:wavecrux/features/workspace/providers/workspace_provider.dart';
 import 'package:wavecrux/plugins/decoder_registry.dart';
 import 'package:wavecrux/services/decoders/decoder_auto_bind_service.dart';
+import 'package:wavecrux/services/decoders/decoder_chain.dart';
+import 'package:wavecrux/services/export/image_export_service.dart';
 import 'package:wavecrux/services/policy/org_decoder_settings.dart';
 import 'package:wavecrux/services/remote/wcp_server.dart';
 import 'package:wavecrux/services/session/session_service.dart';
 import 'package:wavecrux/services/tabs/tab_container_manager.dart';
 import 'package:wavecrux/services/wave_session/wave_queries.dart';
+import 'package:wavecrux/services/waveform_geom/time_mapper.dart';
 
 part 'remote_control_notifier.g.dart';
 part 'wcp_decoders.dart';
 part 'wcp_displayed_items.dart';
+part 'wcp_export.dart';
 part 'wcp_load.dart';
+part 'wcp_rows.dart';
 part 'wcp_tabs.dart';
 part 'wcp_transitions.dart';
 
@@ -280,6 +295,16 @@ class RemoteControlNotifier extends _$RemoteControlNotifier {
         return await _handleRemoveDecoder(data);
       case 'wavecrux.getTransactions':
         return await _handleGetTransactions(data);
+      case 'wavecrux.moveItems':
+        return await _handleMoveItems(data);
+      case 'wavecrux.renameItem':
+        return await _handleRenameItem(data);
+      case 'wavecrux.setItemHeight':
+        return await _handleSetItemHeight(data);
+      case 'wavecrux.exportImage':
+        return await _handleExportImage(data);
+      case 'wavecrux.saveSession':
+        return await _handleSaveSession(data);
       case 'wavecrux.getHierarchy':
         return await _handleGetHierarchy();
       case 'wavecrux.getState':
@@ -293,7 +318,8 @@ class RemoteControlNotifier extends _$RemoteControlNotifier {
 
   // ── handlers ───────────────────────────────────────────────────────────────
   // `load` is in wcp_load.dart; the decoder commands in wcp_decoders.dart;
-  // the tab list and the viewport wait in wcp_tabs.dart.
+  // the tab list and the viewport wait in wcp_tabs.dart; the row commands in
+  // wcp_rows.dart; the image export and the session save in wcp_export.dart.
 
   /// Re-reads the current file and keeps the view: displayed items, cursors,
   /// markers and zoom survive, each item resolved against the reloaded
@@ -540,37 +566,52 @@ class RemoteControlNotifier extends _$RemoteControlNotifier {
     return null;
   }
 
+  /// `set_item_color`: colours one displayed row, named as [_rowRefOf] says:
+  /// a signal row by its item `id`, a decoder row by its decoder `instance`.
+  /// On a decoder row the colour [_kInheritColor] takes the row's own colour
+  /// back, so it follows its data signal again; a signal row has nothing to
+  /// inherit from, so there it is a bad colour.
   Future<Map<String, dynamic>?> _handleSetItemColor(
     Map<String, dynamic> data,
   ) async {
-    final id = data['id'];
+    final row = _rowRefOf(data);
     final rawColor = data['color'];
-    if (id is! int) {
-      throw const WcpException('"id" must be an integer', code: 3);
-    }
     if (rawColor is! String) {
       throw const WcpException(
         '"color" must be a hex color or a color name',
         code: 3,
       );
     }
-    final color = _parseColor(rawColor);
-    if (color == null) {
-      throw WcpException('Invalid color: $rawColor', code: 3);
+    final inherit = rawColor.trim().toLowerCase() == _kInheritColor;
+    final color = inherit ? null : _parseColor(rawColor);
+    if (color == null && !(inherit && row is _DecoderRowRef)) {
+      throw WcpException(
+        inherit
+            ? '"$_kInheritColor" applies to a decoder row; a signal row '
+                  'has no color to inherit'
+            : 'Invalid color: $rawColor',
+        code: 3,
+      );
     }
-    final item = _registry.byId(id);
-    if (item == null) throw WcpException('Item not found: $id', code: 6);
 
     final tab = _activeTab;
-    final entries = tab.read(signalGroupsProvider).entries;
-    final idx = item.type == _kTypeVariable
-        ? entries.indexWhere(
-            (e) => e.kind == SignalEntryKind.signal && e.id == item.key,
-          )
-        : -1;
-    if (idx < 0) throw WcpException('Item not in viewer: $id', code: 6);
-
-    tab.read(signalGroupsProvider.notifier).setSignalColor(idx, color);
+    switch (row) {
+      case _DecoderRowRef(:final instance):
+        final decoder = _decoderInstance(tab, {'instance': instance});
+        tab
+            .read(activeDecodersProvider.notifier)
+            .setColor(decoder.id, color?.toARGB32());
+      case _ItemRowRef(:final id):
+        final item = _registry.byId(id);
+        if (item == null) throw WcpException('Item not found: $id', code: 6);
+        // One pass over the whole tree, so a row inside a group is found.
+        final colored =
+            item.type == _kTypeVariable &&
+            tab
+                .read(signalGroupsProvider.notifier)
+                .setSignalColorById(item.key, color!);
+        if (!colored) throw WcpException('Item not in viewer: $id', code: 6);
+    }
     return null;
   }
 

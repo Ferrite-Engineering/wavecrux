@@ -10,10 +10,18 @@ import 'package:wavecrux/domain/interfaces/waveform_data_source.dart';
 import 'package:wavecrux/domain/models/signal_filter.dart';
 import 'package:wavecrux/domain/models/signal_group.dart';
 import 'package:wavecrux/domain/models/variable.dart';
+import 'package:wavecrux/features/settings/providers/settings_providers.dart';
 import 'package:wavecrux/services/collaboration/signal_identity_resolver.dart';
 import 'package:wavecrux/services/policy/org_signal_groups.dart';
 
 part 'signal_group_providers.g.dart';
+
+/// The lowest lane height a signal row can be given on a desktop, in logical
+/// pixels: the floor [SignalGroupsNotifier.setLaneHeight] clamps to.
+const double kMinLaneHeight = 16;
+
+/// The highest lane height a signal row can be given, in logical pixels.
+const double kMaxLaneHeight = 200;
 
 /// The waveform viewer's arranged signal list.
 ///
@@ -25,6 +33,35 @@ class SignalGroupsNotifier extends _$SignalGroupsNotifier {
   @override
   SignalGroup build() => const SignalGroup();
 
+  /// The Settings > Default Display Format a brand-new row starts in.
+  ///
+  /// Read, not watched, and only when a row is built from scratch: rows
+  /// restored from a session or template carry their stored format. Hexadecimal
+  /// until the settings have loaded.
+  DisplayFormat get _defaultFormat =>
+      ref.read(appSettingsProvider).value?.defaultDisplayFormat ??
+      DisplayFormat.hexadecimal;
+
+  /// The format a new row for [v] gets, given [setting].
+  ///
+  /// Only a multi-bit vector takes the setting: a 1-bit, real or string
+  /// signal keeps hexadecimal, which is what it rendered in before the setting
+  /// was read. The two formats that cannot render without a per-signal
+  /// configuration (fixed-point Q and named enum, which need a Q format or a
+  /// label table a new row does not have) also stay hexadecimal.
+  @visibleForTesting
+  static DisplayFormat formatForNewRow(Variable v, DisplayFormat setting) {
+    final width = v.bitWidth;
+    if (width == null || width < 2 || v.isReal) {
+      return DisplayFormat.hexadecimal;
+    }
+    return switch (setting) {
+      DisplayFormat.fixedPointQ ||
+      DisplayFormat.namedEnum => DisplayFormat.hexadecimal,
+      _ => setting,
+    };
+  }
+
   /// Appends [variable] at [insertIndex] (or end if null) with an auto-assigned
   /// color from the WaveCrux palette.
   void addSignal(Variable variable, {int? insertIndex}) {
@@ -34,6 +71,7 @@ class SignalGroupsNotifier extends _$SignalGroupsNotifier {
       signalPath: variable.fullPath,
       displayName: variable.name,
       argbColor: color,
+      format: formatForNewRow(variable, _defaultFormat),
     );
     state = _insertAt(state, entry, insertIndex);
   }
@@ -42,12 +80,14 @@ class SignalGroupsNotifier extends _$SignalGroupsNotifier {
   void addSignals(List<Variable> variables) {
     if (variables.isEmpty) return;
     var i = state.signalCount;
+    final setting = _defaultFormat;
     final newEntries = variables.map((v) {
       final entry = SignalEntry.signal(
         signalRef: v.signalRef,
         signalPath: v.fullPath,
         displayName: v.name,
         argbColor: _nextColor(i),
+        format: formatForNewRow(v, setting),
       );
       i++;
       return entry;
@@ -91,6 +131,7 @@ class SignalGroupsNotifier extends _$SignalGroupsNotifier {
   }) async {
     if (variables.isEmpty) return true;
     var i = state.signalCount;
+    final setting = _defaultFormat;
     final newEntries = <SignalEntry>[];
     for (var start = 0; start < variables.length; start += chunkSize) {
       if (isCancelled?.call() ?? false) return false;
@@ -105,6 +146,7 @@ class SignalGroupsNotifier extends _$SignalGroupsNotifier {
             signalPath: v.fullPath,
             displayName: v.name,
             argbColor: _nextColor(i++),
+            format: formatForNewRow(v, setting),
           ),
         );
       }
@@ -137,11 +179,13 @@ class SignalGroupsNotifier extends _$SignalGroupsNotifier {
     };
     if (arranged.isEmpty) return;
     var i = 0;
+    final setting = _defaultFormat;
     SignalEntry entryFor(Variable v) => SignalEntry.signal(
       signalRef: v.signalRef,
       signalPath: v.fullPath,
       displayName: v.name,
       argbColor: _nextColor(i++),
+      format: formatForNewRow(v, setting),
     );
     final top = <SignalEntry>[
       for (final v in lead) entryFor(v),
@@ -282,6 +326,16 @@ class SignalGroupsNotifier extends _$SignalGroupsNotifier {
     state = state.copyWith(entries: entries);
   }
 
+  /// Sets the display color of the signal row identified by [id], anywhere in
+  /// the entry tree (inside groups too). Returns false, changing nothing, when
+  /// no signal row has that id.
+  bool setSignalColorById(String id, Color color) {
+    final updated = _updateColorById(state.entries, id, color.toARGB32());
+    if (updated == null) return false;
+    state = state.copyWith(entries: updated);
+    return true;
+  }
+
   /// Sets the display alias (name shown in the panel) of the signal at [index].
   ///
   /// No-op if the entry is not a signal.
@@ -318,13 +372,73 @@ class SignalGroupsNotifier extends _$SignalGroupsNotifier {
   /// opened on desktop.
   ///
   /// No-op if the entry is not a signal.
-  void setLaneHeight(int index, double height, {double minHeight = 16.0}) {
+  void setLaneHeight(
+    int index,
+    double height, {
+    double minHeight = kMinLaneHeight,
+  }) {
     if (index < 0 || index >= state.entries.length) return;
     final entry = state.entries[index];
     if (entry.kind != SignalEntryKind.signal) return;
     final entries = [...state.entries];
-    entries[index] = entry.copyWith(laneHeight: height.clamp(minHeight, 200.0));
+    entries[index] = entry.copyWith(
+      laneHeight: height.clamp(minHeight, kMaxLaneHeight),
+    );
     state = state.copyWith(entries: entries);
+  }
+
+  /// Sets the lane height of the signal row identified by [id], anywhere in
+  /// the entry tree, clamped as [setLaneHeight] clamps it. Returns false,
+  /// changing nothing, when no signal row has that id.
+  bool setLaneHeightById(String id, double height) {
+    final updated = _updateSignalById(
+      state.entries,
+      id,
+      (e) =>
+          e.copyWith(laneHeight: height.clamp(kMinLaneHeight, kMaxLaneHeight)),
+    );
+    if (updated == null) return false;
+    state = state.copyWith(entries: updated);
+    return true;
+  }
+
+  /// Sets the name shown for the signal row identified by [id], anywhere in
+  /// the entry tree, as [setSignalAlias] does for a top-level row. Returns
+  /// false, changing nothing, when no signal row has that id.
+  bool setSignalAliasById(String id, String alias) {
+    final updated = _updateSignalById(
+      state.entries,
+      id,
+      (e) => e.copyWith(displayName: alias),
+    );
+    if (updated == null) return false;
+    state = state.copyWith(entries: updated);
+    return true;
+  }
+
+  /// Moves the top-level signal rows [ids] to [index], together and in the
+  /// order given, in one state change: a multi-row [reorderSignal].
+  ///
+  /// [index] is the insertion index among the top-level entries left once the
+  /// moved rows are taken out, [reorderSignal]'s post-removal convention.
+  /// Returns false, changing nothing, when an id is not a top-level signal
+  /// row, an id repeats, or [index] is outside `0..` the entries left.
+  bool moveSignalsById(List<String> ids, int index) {
+    final wanted = ids.toSet();
+    if (ids.isEmpty || wanted.length != ids.length) return false;
+    final byId = <String, SignalEntry>{
+      for (final e in state.entries)
+        if (e.kind == SignalEntryKind.signal && wanted.contains(e.id)) e.id: e,
+    };
+    if (byId.length != ids.length) return false;
+    final rest = [
+      for (final e in state.entries)
+        if (!(e.kind == SignalEntryKind.signal && wanted.contains(e.id))) e,
+    ];
+    if (index < 0 || index > rest.length) return false;
+    rest.insertAll(index, [for (final id in ids) byId[id]!]);
+    state = state.copyWith(entries: rest);
+    return true;
   }
 
   /// Updates the text of the comment entry at [index].
@@ -658,6 +772,27 @@ class SignalGroupsNotifier extends _$SignalGroupsNotifier {
 
   // ── helpers ─────────────────────────────────────────────────────────────────
 
+  /// [entries] with the signal row [id] replaced by [change] of it, at any
+  /// depth; null when no signal row has that id.
+  static List<SignalEntry>? _updateSignalById(
+    List<SignalEntry> entries,
+    String id,
+    SignalEntry Function(SignalEntry entry) change,
+  ) {
+    for (var i = 0; i < entries.length; i++) {
+      final entry = entries[i];
+      if (entry.kind == SignalEntryKind.signal && entry.id == id) {
+        return [...entries]..[i] = change(entry);
+      } else if (entry.kind == SignalEntryKind.group) {
+        final children = _updateSignalById(entry.children, id, change);
+        if (children != null) {
+          return [...entries]..[i] = entry.copyWith(children: children);
+        }
+      }
+    }
+    return null;
+  }
+
   static List<SignalEntry>? _updateFormatById(
     List<SignalEntry> entries,
     String id,
@@ -671,6 +806,29 @@ class SignalGroupsNotifier extends _$SignalGroupsNotifier {
         return updated;
       } else if (entry.kind == SignalEntryKind.group) {
         final childUpdated = _updateFormatById(entry.children, id, format);
+        if (childUpdated != null) {
+          final updated = [...entries];
+          updated[i] = entry.copyWith(children: childUpdated);
+          return updated;
+        }
+      }
+    }
+    return null;
+  }
+
+  static List<SignalEntry>? _updateColorById(
+    List<SignalEntry> entries,
+    String id,
+    int argbColor,
+  ) {
+    for (var i = 0; i < entries.length; i++) {
+      final entry = entries[i];
+      if (entry.kind == SignalEntryKind.signal && entry.id == id) {
+        final updated = [...entries];
+        updated[i] = entry.copyWith(argbColor: argbColor);
+        return updated;
+      } else if (entry.kind == SignalEntryKind.group) {
+        final childUpdated = _updateColorById(entry.children, id, argbColor);
         if (childUpdated != null) {
           final updated = [...entries];
           updated[i] = entry.copyWith(children: childUpdated);

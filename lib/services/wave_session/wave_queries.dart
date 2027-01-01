@@ -233,6 +233,25 @@ Future<TransitionsAnswer> transitionsInWindow(
   );
 }
 
+/// Loads [variable] from [source] and reads what it holds at each of [times]:
+/// the raw value of the change at or before each tick, as
+/// [WaveformDataSource.valueAt] returns it, or null when nothing was recorded
+/// by then.
+///
+/// The one reading of "the value at a time" behind `wavecrux values` (and its
+/// MCP tool) and the CXP `request_signal_values` answer, so a peer is told
+/// exactly what the command line prints for the same signal and tick.
+Future<List<String?>> valuesAtTimes(
+  WaveformDataSource source,
+  Variable variable,
+  List<int> times,
+) async {
+  await source.loadSignal(variable.signalRef);
+  return <String?>[
+    for (final t in times) source.valueAt(variable.signalRef, t),
+  ];
+}
+
 /// The ticks in `[from, to)` at which [clock] rises: a recorded change to `1`
 /// from any other value (`0`, `x`, `z`). The first value ever recorded is not
 /// an edge, having no value before it. [clock] must be loaded.

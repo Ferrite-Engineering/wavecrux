@@ -274,7 +274,7 @@ void main() {
         await tester.tap(
           find.descendant(
             of: find.byType(CruxDialog),
-            matching: find.byType(FilledButton),
+            matching: find.byType(CruxButton),
           ),
         );
         await tester.pumpAndSettle();
@@ -354,7 +354,7 @@ void main() {
           await tester.tap(
             find.descendant(
               of: find.byType(CruxDialog),
-              matching: find.byType(FilledButton),
+              matching: find.byType(CruxButton),
             ),
           );
           await tester.pumpAndSettle();

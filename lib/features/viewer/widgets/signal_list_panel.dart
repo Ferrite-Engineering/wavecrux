@@ -11,6 +11,7 @@ import 'package:crux_ide_layout/crux_ide_layout.dart'
         CruxDialogAction,
         CruxDialogActionRole,
         CruxSubmenu,
+        CruxTextField,
         isCruxContextMenuKey,
         showCruxContextMenu,
         showCruxDialog,
@@ -1876,10 +1877,10 @@ class _GroupTileState extends State<_GroupTile> {
       barrierDismissible: false,
       builder: (ctx) => CruxDialog(
         title: l10n.signalGroupRenameDialogTitle,
-        content: TextField(
+        content: CruxTextField(
           controller: controller,
           autofocus: true,
-          decoration: InputDecoration(hintText: l10n.signalGroupRenameHint),
+          placeholder: l10n.signalGroupRenameHint,
           onSubmitted: (v) => Navigator.of(ctx).pop(v),
         ),
         actions: [

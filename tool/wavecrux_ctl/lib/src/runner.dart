@@ -10,6 +10,7 @@ import 'client.dart';
 import 'commands.dart';
 import 'decoder_commands.dart';
 import 'version.dart';
+import 'view_commands.dart';
 
 /// Command runner for `wavecrux-ctl`.
 ///
@@ -53,6 +54,7 @@ class WavecruxCtlRunner extends CommandRunner<void> {
     addCommand(LoadCommand(output: out, factory: factory));
     addCommand(AddCommand(output: out, factory: factory));
     addCommand(RemoveCommand(output: out, factory: factory));
+    addCommand(ColorCommand(output: out, factory: factory));
     addCommand(CursorCommand(output: out, factory: factory));
     addCommand(MarkerCommand(output: out, factory: factory));
     addCommand(ZoomCommand(output: out, factory: factory));
@@ -67,6 +69,11 @@ class WavecruxCtlRunner extends CommandRunner<void> {
     addCommand(DecoderConfigCommand(output: out, factory: factory));
     addCommand(DecoderRemoveCommand(output: out, factory: factory));
     addCommand(TransactionsCommand(output: out, factory: factory));
+    addCommand(MoveCommand(output: out, factory: factory));
+    addCommand(RenameCommand(output: out, factory: factory));
+    addCommand(HeightCommand(output: out, factory: factory));
+    addCommand(ExportImageCommand(output: out, factory: factory));
+    addCommand(SaveSessionCommand(output: out, factory: factory));
   }
 
   final IOSink _out;

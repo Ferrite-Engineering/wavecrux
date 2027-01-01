@@ -8,7 +8,6 @@ import 'package:wavecrux/features/diagnostics/providers/memory_stats_provider.da
 import 'package:wavecrux/features/stage/providers/stage_signal_provider.dart';
 import 'package:wavecrux/features/viewer/providers/export_providers.dart';
 import 'package:wavecrux/features/viewer/providers/fsm_provider.dart';
-import 'package:wavecrux/features/viewer/providers/time_providers.dart';
 import 'package:wavecrux/services/tabs/wavecrux_tab_overrides.dart';
 
 void main() {
@@ -92,15 +91,6 @@ void main() {
       final origins = overrides.map((o) => o.origin).toList();
       expect(origins, contains(fsmCurrentStateIdProvider));
       expect(origins, contains(fsmRecentTransitionProvider));
-    });
-
-    test('timeRulerDataProvider is overridden per-tab so the ruler reads the '
-        'focused tab timescale', () {
-      // Latent member of the issue #44 class (no production consumer yet, but
-      // reads per-tab `currentTimescaleProvider` + `timeMapperProvider`).
-      final overrides = wavecruxTabOverrides(crux.TabId.generate());
-      final origins = overrides.map((o) => o.origin).toList();
-      expect(origins, contains(timeRulerDataProvider));
     });
   });
 }

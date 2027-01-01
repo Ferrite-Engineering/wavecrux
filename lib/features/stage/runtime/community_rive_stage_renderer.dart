@@ -347,11 +347,20 @@ class _FailedPlaceholder extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = L10N.of(context);
     final theme = Theme.of(context);
+    // A high-contrast theme's error container is light on dark and dark on
+    // light, so a tint of it under the error-coloured message loses contrast:
+    // under high contrast the placeholder keeps the surface and a full-alpha
+    // error border.
+    final highContrast = MediaQuery.highContrastOf(context);
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: theme.colorScheme.errorContainer.withValues(alpha: 0.3),
+        color: highContrast
+            ? null
+            : theme.colorScheme.errorContainer.withValues(alpha: 0.3),
         border: Border.all(
-          color: theme.colorScheme.error.withValues(alpha: 0.5),
+          color: highContrast
+              ? theme.colorScheme.error
+              : theme.colorScheme.error.withValues(alpha: 0.5),
         ),
       ),
       child: Padding(

@@ -1,7 +1,7 @@
 // Copyright 2026 Ferrite Engineering LLC
 // SPDX-License-Identifier: Apache-2.0
 
-// The Rive 0.14 SDK marks the input-routing API
+// The Rive SDK (0.14 and later) marks the input-routing API
 // (`StateMachine.number/boolean/trigger`) `@Deprecated` in favor of data
 // binding. The Stage Pro SDK contract is built on
 // state-machine inputs by name — the documented binding contract that
@@ -36,7 +36,7 @@ import 'package:wavecrux/features/stage/runtime/rive_state_machine_host.dart';
 ///   moments later. The renderer that wires both is responsible for
 ///   ordering: dispose the host first (drops cached input handles), then
 ///   dispose the painter (which disposes the state machine).
-/// - [play] / [pause] are no-ops. Playback in Rive 0.14 is driven by the
+/// - [play] / [pause] are no-ops. Playback in Rive is driven by the
 ///   widget tree's ticker (see `StateMachinePainter.advance` in the rive
 ///   package), not by the state machine itself. The renderer mounts a
 ///   `RiveArtboardWidget` whose painter ticks the state machine; the host
@@ -220,14 +220,9 @@ Future<LoadedRiveFile> decodeRiveFileForStageWidget({
       diagnostic: emptyHint ?? 'Rive runtime asset "$sourceLabel" is empty.',
     );
   }
-  final initialized = await rive.RiveNative.init();
-  if (!initialized) {
-    throw const StageWidgetRuntimeException(
-      userMessageKey: StageWidgetRuntimeFailureKind.generic,
-      diagnostic:
-          'RiveNative failed to initialize; Stage Pro Rive widgets cannot '
-          'load on this platform.',
-    );
+  final initFailure = riveInitFailureFor(await rive.RiveNative.init());
+  if (initFailure != null) {
+    throw initFailure;
   }
   final file = await _decodeRiveBytes(bytes, sourceLabel);
   if (file == null) {
@@ -250,6 +245,29 @@ Future<LoadedRiveFile> decodeRiveFileForStageWidget({
     );
   }
   return LoadedRiveFile(file: file, artboard: artboard, assetPath: sourceLabel);
+}
+
+/// Maps the outcome of `RiveNative.init()` (rive 0.15, a sealed type) to the
+/// failure [decodeRiveFileForStageWidget] throws, or null when decoding may
+/// proceed.
+///
+/// - `RiveNativeReady`: proceed.
+/// - `RiveRendererUnavailable`: proceed. The GPU renderer (`Factory.rive`) is
+///   missing, and Rive's contract for that case is to decode with
+///   `Factory.flutter`, which is the only factory [_decodeRiveBytes] ever
+///   uses, so Stage widgets keep working on the Flutter canvas.
+/// - `RiveNativeInitFailed`: refuse with the generic failure kind, carrying
+///   Rive's own message in the diagnostic.
+StageWidgetRuntimeException? riveInitFailureFor(rive.RiveNativeInit init) {
+  return switch (init) {
+    rive.RiveNativeReady() || rive.RiveRendererUnavailable() => null,
+    rive.RiveNativeInitFailed(:final message) => StageWidgetRuntimeException(
+      userMessageKey: StageWidgetRuntimeFailureKind.generic,
+      diagnostic:
+          'RiveNative failed to initialize; Stage Pro Rive widgets cannot '
+          'load on this platform. $message',
+    ),
+  };
 }
 
 Future<rive.File?> _decodeRiveBytes(Uint8List bytes, String assetPath) async {

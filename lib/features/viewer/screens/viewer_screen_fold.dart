@@ -119,10 +119,11 @@ extension _ViewerScreenFold on _ViewerScreenState {
               ),
         // Geometry only. The resizer colours come from the theme
         // (its splitter tokens, else outlineVariant / primary);
-        // passing them here would override a user's choice.
+        // passing them here would override a user's choice. The bar
+        // is also the whole hit area, so a click beside a divider
+        // reaches the dock's content.
         theme: CruxIdeLayoutTheme(
           resizerThickness: paneMetrics.splitterVisualWidth,
-          resizerHitTestThickness: paneMetrics.splitterHitWidth,
         ),
         leftMinSize: PaneSize.pixel(150),
         rightMinSize: PaneSize.pixel(150),

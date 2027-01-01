@@ -3,7 +3,10 @@
 
 import 'dart:io';
 
+import 'package:crux_ide_layout/crux_ide_layout.dart'
+    show CruxButton, CruxButtonVariant;
 import 'package:crux_material/crux_material.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -11,6 +14,7 @@ import 'package:wavecrux/core/app_info/application_build_info.dart';
 import 'package:wavecrux/core/app_info/application_build_info_provider.dart';
 import 'package:wavecrux/domain/enums/device_class.dart';
 import 'package:wavecrux/features/workspace/providers/recent_lists.dart';
+import 'package:wavecrux/features/workspace/widgets/empty_canvas_docs_hint.dart';
 import 'package:wavecrux/features/workspace/widgets/wavecrux_empty_canvas.dart';
 import 'package:wavecrux/l10n/generated/l10n.dart';
 import 'package:wavecrux/shared/layouts/device_class_provider.dart';
@@ -126,6 +130,11 @@ void main() {
     await tester.pumpWidget(harness(const Locale('en'), DeviceClass.desktop));
     await settle(tester);
     expect(find.byKey(const Key('emptyCanvasOpenFileButton')), findsOneWidget);
+    // Open File is the default action: the owned control, in the primary role.
+    final openFile = tester.widget<CruxButton>(
+      find.byKey(const Key('emptyCanvasOpenFileButton')),
+    );
+    expect(openFile.variant, CruxButtonVariant.primary);
     // There is intentionally no new-tab affordance: a blank tab is a dead-end
     // (opening a file always spawns a fresh tab), so the button was removed.
     expect(find.byKey(const Key('emptyCanvasNewTabButton')), findsNothing);
@@ -134,6 +143,69 @@ void main() {
       find.byKey(const Key('emptyCanvasOpenWorkspaceButton')),
       findsOneWidget,
     );
+  });
+
+  testWidgets('the welcome content sits in a Card, as in the other three', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      harness(const Locale('en'), DeviceClass.desktop, onOpenSample: () {}),
+    );
+    await settle(tester);
+    final card = find.descendant(
+      of: find.byKey(const Key('empty_canvas_state')),
+      matching: find.byType(Card),
+    );
+    expect(card, findsOneWidget);
+    // The WaveCrux content stays inside it: actions, docs hint, suite footer.
+    for (final key in const [
+      Key('emptyCanvasOpenFileButton'),
+      Key('emptyCanvasOpenSampleButton'),
+      Key('emptyCanvasOpenWorkspaceButton'),
+    ]) {
+      expect(
+        find.descendant(of: card, matching: find.byKey(key)),
+        findsOneWidget,
+        reason: '$key',
+      );
+    }
+    expect(
+      find.descendant(of: card, matching: find.byType(EmptyCanvasDocsHint)),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: card, matching: find.byType(WaveCruxSuitePeers)),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('the Tab order over the welcome actions is unchanged', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      harness(const Locale('en'), DeviceClass.desktop, onOpenSample: () {}),
+    );
+    await settle(tester);
+    // True when the focused node lives inside the widget with this key.
+    bool focused(Key key) {
+      final context = FocusManager.instance.primaryFocus?.context;
+      if (context == null) return false;
+      var found = false;
+      context.visitAncestorElements((element) {
+        if (element.widget.key == key) found = true;
+        return !found;
+      });
+      return found;
+    }
+
+    // The canvas claims focus on its first action.
+    expect(focused(const Key('emptyCanvasOpenFileButton')), isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+    expect(focused(const Key('emptyCanvasOpenSampleButton')), isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+    expect(focused(const Key('emptyCanvasOpenWorkspaceButton')), isTrue);
   });
 
   testWidgets('hides Open Workspace on phone widths', (tester) async {

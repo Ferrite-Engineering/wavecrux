@@ -4,6 +4,8 @@
 import 'dart:io';
 
 import 'package:crux_a11y/crux_a11y.dart';
+import 'package:crux_ide_layout/crux_ide_layout.dart'
+    show CruxButton, CruxButtonVariant;
 import 'package:crux_material/crux_material.dart';
 import 'package:flutter/foundation.dart'
     show TargetPlatform, debugDefaultTargetPlatformOverride;
@@ -20,6 +22,7 @@ import 'package:wavecrux/features/settings/widgets/decoder_plugins_panel.dart';
 import 'package:wavecrux/l10n/generated/l10n.dart';
 import 'package:wavecrux/services/decoders/ffi/ffi_decoder_loader_provider.dart';
 import 'package:wavecrux/services/settings/settings_service.dart';
+import '../../../helpers/crux_control_finders.dart';
 
 class _MockSettingsService extends Mock implements WaveCruxSettingsService {}
 
@@ -118,7 +121,7 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Open plugin directory'));
+        await tester.tap(findCruxButton('Open plugin directory'));
         await tester.pumpAndSettle();
       } finally {
         debugDefaultTargetPlatformOverride = null;
@@ -361,6 +364,10 @@ void main() {
     final l10n = await L10N.delegate.load(const Locale('en'));
     expect(find.text(l10n.decoderPluginsBannerNeedsAck), findsOneWidget);
     expect(find.text(l10n.decoderPluginsBannerReview), findsOneWidget);
+    final review = tester.widget<CruxButton>(
+      findCruxButton(l10n.decoderPluginsBannerReview),
+    );
+    expect(review.variant, CruxButtonVariant.primary);
   });
 
   testWidgets('shows disabled banner when plugin loading is disabled', (
@@ -399,7 +406,7 @@ void main() {
     final initialScans = loader.scanCount;
 
     final l10n = await L10N.delegate.load(const Locale('en'));
-    await tester.tap(find.text(l10n.decoderPluginsReload));
+    await tester.tap(findCruxButton(l10n.decoderPluginsReload));
     await tester.pumpAndSettle();
 
     expect(loader.scanCount, greaterThan(initialScans));

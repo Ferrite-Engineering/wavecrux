@@ -112,6 +112,7 @@ import 'package:wavecrux/features/viewer/providers/session_providers.dart';
 import 'package:wavecrux/features/viewer/providers/streaming_source_provider.dart';
 import 'package:wavecrux/features/viewer/providers/switching_activity_provider.dart';
 import 'package:wavecrux/features/viewer/providers/time_providers.dart';
+import 'package:wavecrux/features/viewer/providers/unloaded_tab_load.dart';
 import 'package:wavecrux/features/viewer/providers/waveform_source_provider.dart';
 import 'package:wavecrux/features/viewer/providers/x_trace_provider.dart';
 import 'package:wavecrux/features/viewer/widgets/bottom_dock.dart';
@@ -140,14 +141,18 @@ import 'package:wavecrux/features/workspace/widgets/wavecrux_empty_canvas.dart';
 import 'package:wavecrux/l10n/generated/l10n.dart';
 import 'package:wavecrux/plugins/extra_bottom_dock_tabs_provider.dart';
 import 'package:wavecrux/services/host_bridge/capability_nudge_provider.dart';
+import 'package:wavecrux/services/host_bridge/editor_host_stems_provider.dart';
+import 'package:wavecrux/services/host_bridge/host_bridge_provider.dart';
 import 'package:wavecrux/services/mobile/mobile_memory_guard_service.dart';
 import 'package:wavecrux/services/pack/wavecrux_pack_failure.dart';
 import 'package:wavecrux/services/pack/wavecrux_pack_reader.dart';
 import 'package:wavecrux/services/pack/wavecrux_pack_spec.dart';
 import 'package:wavecrux/services/panes/pane_container_manager.dart';
 import 'package:wavecrux/services/platform/desktop_file_drop_router.dart';
+import 'package:wavecrux/services/platform/file_handoff.dart';
 import 'package:wavecrux/services/platform/security_scoped_bookmark_service.dart';
 import 'package:wavecrux/services/policy/org_theme_application.dart';
+import 'package:wavecrux/services/rtl_source/stems_hierarchy_match.dart';
 import 'package:wavecrux/services/samples/sample_waveform_service.dart';
 import 'package:wavecrux/services/session/crux_project_resolution.dart';
 import 'package:wavecrux/services/session/gtkw_parser.dart';
@@ -336,6 +341,9 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
     return _repaintKeyForTab(hostPaneId, activeId);
   }
 
+  /// The tab the Reload banner (one messenger, one banner) is asking about.
+  TabId? _reloadPromptTabId;
+
   TabId get _activeTabId => ref.read(activeTabIdProvider);
 
   /// The per-tab [ProviderContainer] for [id]. Panel state (and every other
@@ -505,14 +513,16 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
     return true;
   }
 
-  /// Undoes [_attachFileDrop]; held so [dispose] needn't touch `ref`.
-  late final void Function() _detachFileDrop;
+  /// Undo the `_attach*` calls; held so [dispose] needn't touch `ref`.
+  late final void Function() _detachExportHost;
+  late final void Function() _detachFileArrivals;
 
   @override
   void initState() {
     super.initState();
     HardwareKeyboard.instance.addHandler(_onKeyEvent);
-    _detachFileDrop = _attachFileDrop();
+    _detachExportHost = _attachExportHost();
+    _detachFileArrivals = _attachFileArrivals();
     // Each tab's CruxIdeLayout owns its own IdeController (built in the shared
     // widget's State.initState, seeded with phone-width force-hide via the
     // adapter), so there is no controller to eagerly create here.
@@ -585,7 +595,8 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_onKeyEvent);
     _disabledHintTimer?.cancel();
-    _detachFileDrop();
+    _detachExportHost();
+    _detachFileArrivals();
     // The marker chord controller + coordinator are root-scope providers; their
     // lifecycle (and the chord timeout) is owned by Riverpod, not this State.
     // Per-tab IdeControllers are owned and disposed by each tab's
@@ -608,10 +619,6 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
   void _stopStreaming() {
     _activeTabContainer.read(streamingSourceProvider.notifier).stop();
   }
-
-  // ── session helpers ──────────────────────────────────────────────────────────
-
-  // ── file watcher ─────────────────────────────────────────────────────────────
 
   // ── pane sync ────────────────────────────────────────────────────────────────
 
@@ -686,6 +693,12 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
       )
       // Tilt-to-zoom on a half-folded foldable. Never fires without a hinge.
       ..listen<FoldState>(foldStateProvider, _onFoldStateChanged)
+      // The editor host's `EDACrux: Generate RTL Stems` command (a counter,
+      // so every request is a change). Never fires off a host.
+      ..listen<int>(
+        editorHostStemsDialogRequestsProvider,
+        (_, _) => unawaited(_generateRtlStems()),
+      )
       // Show the landscape-orientation hint snackbar once per session when
       // a file finishes loading in phone-portrait.
       ..listen<bool>(waveformIsLoadedProvider, (prev, next) {
@@ -695,18 +708,11 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
           );
         }
       })
-      // (X-Trace and FSM auto-show-bottom-panel listeners moved into
-      // [_buildTabContent]'s per-tab Consumer — Issue 16. Both providers
-      // are per-tab, so listening at the screen-level root scope never
-      // fires when the user activates the feature from the focused tab's
-      // signal-list context menu.)
-      // (Bidirectional RTL source nav moved into [_buildTabContent]'s per-tab
-      // Consumer — `selectedVariablesProvider` is per-tab, so a root-scope
-      // listener never fired. Same class of bug as the X-Trace / FSM / file-
-      // watch listeners that were relocated there.)
-      // Remove per-tab GlobalKeys when a tab is closed so we don't accumulate
-      // stale entries. (Each tab's IdeController is owned and disposed by its
-      // CruxIdeLayout State when the tab content unmounts.)
+      // (X-Trace, FSM, RTL source nav and file-watch listeners live in
+      // [_buildTabContent]'s per-tab Consumer: their providers are per-tab,
+      // so a root-scope listener never fires.)
+      // Drop a closed tab's GlobalKeys so none go stale (its IdeController is
+      // disposed by its CruxIdeLayout State on unmount).
       ..listen<List<WavecruxTab>>(tabListProvider, (previous, next) {
         final removedIds = (previous ?? [])
             .map((t) => t.id)
@@ -716,8 +722,10 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
           // Keys are scoped per (pane, tab); a closed tab may have left
           // entries under more than one pane id, so drop every key for it.
           _repaintKeys.removeWhere((key, _) => key.$2 == id);
+          _hideReloadPromptFor(id);
         }
-      });
+      })
+      ..listen<TabId>(activeTabIdProvider, _onActiveTabChangedForReloadPrompt);
 
     final tcm = ref.watch(tabContainerManagerProvider);
     final tabs = ref.watch(tabListProvider);
@@ -939,6 +947,8 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
           ..listen<FileWatchState>(
             fileWatcherProvider,
             (prev, next) {
+              // Idle: settled without the banner, on any tab.
+              if (next is FileWatchIdle) _hideReloadPromptFor(tab.id);
               if (tab.id != paneRef.read(activeTabIdProvider)) return;
               _onFileWatchStateChanged(prev, next);
             },

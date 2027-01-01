@@ -1,6 +1,7 @@
 // Copyright 2026 Ferrite Engineering LLC
 // SPDX-License-Identifier: Apache-2.0
 
+import 'package:crux_ide_layout/crux_ide_layout.dart';
 import 'package:crux_material/crux_material.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -196,15 +197,15 @@ class _PanelBodyState extends State<_PanelBody> {
           Wrap(
             spacing: 8,
             children: [
-              FilledButton.tonalIcon(
+              CruxButton(
                 onPressed: _onLoadBundle,
-                icon: const Icon(Icons.folder_open),
-                label: Text(l10n.customStageWidgetsLoadButton),
+                icon: Icons.folder_open,
+                label: l10n.customStageWidgetsLoadButton,
               ),
-              FilledButton.tonalIcon(
+              CruxButton(
                 onPressed: _onWatchDirectory,
-                icon: const Icon(Icons.folder_special),
-                label: Text(l10n.customStageWidgetsWatchButton),
+                icon: Icons.folder_special,
+                label: l10n.customStageWidgetsWatchButton,
               ),
             ],
           ),
@@ -345,6 +346,8 @@ class _LoadedBundleRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = L10N.of(context);
+    // Stays a Material ListTile: the settings screen is also the phone
+    // settings and CruxListRow has no touch-target size
     return ListTile(
       key: ValueKey('custom_widget_bundle_${entry.bundlePath}'),
       contentPadding: EdgeInsets.zero,
@@ -365,7 +368,7 @@ class _LoadedBundleRow extends StatelessWidget {
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
       ),
-      trailing: IconButton(
+      trailing: CruxIconButton(
         icon: const Icon(Icons.delete_outline),
         tooltip: l10n.customStageWidgetsRemoveBundle,
         onPressed: onRemove,
@@ -387,6 +390,8 @@ class _ErrorRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = L10N.of(context);
     final theme = Theme.of(context);
+    // Stays a Material ListTile: the settings screen is also the phone
+    // settings and CruxListRow has no touch-target size
     return ListTile(
       key: ValueKey('custom_widget_error_${error.bundlePath}'),
       contentPadding: EdgeInsets.zero,
@@ -403,7 +408,7 @@ class _ErrorRow extends StatelessWidget {
           color: theme.colorScheme.error,
         ),
       ),
-      trailing: IconButton(
+      trailing: CruxIconButton(
         icon: const Icon(Icons.close),
         tooltip: l10n.customStageWidgetsDismissError,
         onPressed: onDismiss,
@@ -424,12 +429,14 @@ class _WatchedDirectoryRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = L10N.of(context);
+    // Stays a Material ListTile: the settings screen is also the phone
+    // settings and CruxListRow has no touch-target size
     return ListTile(
       key: ValueKey('custom_widget_watched_$path'),
       contentPadding: EdgeInsets.zero,
       leading: const Icon(Icons.folder),
       title: Text(path, maxLines: 1, overflow: TextOverflow.ellipsis),
-      trailing: IconButton(
+      trailing: CruxIconButton(
         icon: const Icon(Icons.visibility_off_outlined),
         tooltip: l10n.customStageWidgetsRemoveDirectory,
         onPressed: onRemove,

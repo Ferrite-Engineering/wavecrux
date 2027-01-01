@@ -46,14 +46,23 @@ const List<Color> _kPresetColors = [
 /// shared dialog's HSV sliders, hex (+alpha) input, RGB readout, and
 /// before/after preview. Returns the selected [Color] on confirm, or null on
 /// cancel.
+///
+/// A decoder row opens the same dialog with its own [title] ("Decoder
+/// Color"), so both kinds of row pick from one palette and one set of
+/// controls.
 abstract final class SignalColorPickerDialog {
   /// Shows the dialog and returns the chosen color, or null if dismissed.
-  static Future<Color?> show(BuildContext context, Color currentColor) {
+  /// [title] replaces the "Signal Color" title when given.
+  static Future<Color?> show(
+    BuildContext context,
+    Color currentColor, {
+    String? title,
+  }) {
     final l10n = L10N.of(context);
     return showColorPickerDialog(
       context: context,
       initialColor: currentColor,
-      strings: _SignalColorPickerStrings(l10n),
+      strings: _SignalColorPickerStrings(l10n, title: title),
       paletteSections: [
         ColorPickerPaletteSection(
           label: l10n.colorPickerPaletteSection,
@@ -74,12 +83,16 @@ abstract final class SignalColorPickerDialog {
 /// pre-existing `colorPicker*` ARB keys ("Signal Color" / "Apply" / "Cancel")
 /// so the dialog keeps its established title and button copy.
 class _SignalColorPickerStrings extends WaveCruxThemeAppearanceStrings {
-  const _SignalColorPickerStrings(this._signalL10n) : super(_signalL10n);
+  const _SignalColorPickerStrings(this._signalL10n, {this.title})
+    : super(_signalL10n);
 
   final L10N _signalL10n;
 
+  /// The dialog title when the caller gives one (a decoder row's).
+  final String? title;
+
   @override
-  String get colorPickerDialogTitle => _signalL10n.colorPickerTitle;
+  String get colorPickerDialogTitle => title ?? _signalL10n.colorPickerTitle;
 
   @override
   String get colorPickerOkLabel => _signalL10n.colorPickerApply;

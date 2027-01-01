@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import 'package:crux_dock/crux_dock.dart';
+import 'package:crux_ide_layout/crux_ide_layout.dart';
 import 'package:crux_material/crux_material.dart';
 import 'package:crux_settings_ui/crux_settings_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -234,13 +235,12 @@ class _FsmStateNamesSectionState extends ConsumerState<FsmStateNamesSection> {
             for (final id in ids)
               CruxFormRow(
                 label: l10n.fsmAnnotateStateLabel(id),
-                child: TextField(
+                child: CruxTextField(
                   controller: _controllerFor(
                     id,
                     draft.labels[id] ?? '',
                     drafting: kept != null,
                   ),
-                  decoration: const InputDecoration(isDense: true),
                   onChanged: (text) => ref
                       .read(fsmStateNameDraftsProvider.notifier)
                       .put(signalRef, draft.withLabel(id, text)),

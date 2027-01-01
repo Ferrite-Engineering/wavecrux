@@ -12,6 +12,8 @@ import 'package:crux_material/crux_material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wavecrux/domain/models/decoder_config.dart';
+import 'package:wavecrux/domain/models/decoder_definition.dart';
+import 'package:wavecrux/domain/models/decoder_stream.dart';
 import 'package:wavecrux/features/decoders/providers/active_decoders_provider.dart';
 import 'package:wavecrux/features/decoders/widgets/decoder_picker_dialog.dart';
 import 'package:wavecrux/l10n/generated/l10n.dart';
@@ -208,4 +210,78 @@ void main() {
       expect(find.byType(WaveCruxFeatureTierBadge), findsNothing);
     },
   );
+
+  for (final withoutProducer in [true, false]) {
+    testWidgets('a stream reader is listed under Stacked Decoders, with its '
+        'Reads badge, only once an active row produces a stream it reads '
+        '(${withoutProducer ? 'none yet' : 'one active'})', (
+      tester,
+    ) async {
+      const fields = [StreamField(name: 'value', type: StreamFieldType.u64)];
+      const producer = DecoderDefinition(
+        id: 'picker_producer',
+        displayName: 'Counter Producer',
+        description: 'Produces test.counter',
+        requiredSignals: [],
+        outputs: [
+          StreamOutputSpec(
+            name: 'out',
+            stream: 'test.counter',
+            version: 1,
+            fields: fields,
+          ),
+        ],
+      );
+      const reader = DecoderDefinition(
+        id: 'picker_reader',
+        displayName: 'Counter Reader',
+        description: 'Counts records',
+        requiredSignals: [],
+        inputs: [
+          StreamInputSpec(
+            name: 'in',
+            stream: 'test.counter',
+            version: 1,
+            fields: fields,
+          ),
+        ],
+      );
+      DecoderRegistry.instance
+        ..register(producer, (_) => throw UnimplementedError())
+        ..register(reader, (_) => throw UnimplementedError());
+
+      final container = ProviderContainer(overrides: [productTelemetryConfig]);
+      addTearDown(container.dispose);
+      final producerId = container
+          .read(activeDecodersProvider.notifier)
+          .addDecoder(
+            'picker_producer',
+            const DecoderConfig(signalBindings: {}),
+          );
+      if (withoutProducer) {
+        container
+            .read(activeDecodersProvider.notifier)
+            .removeDecoder(producerId);
+      }
+      await _pumpPicker(tester, container: container);
+      await _expandAll(tester);
+      if (withoutProducer) {
+        expect(find.text('Counter Reader'), findsNothing);
+        return;
+      }
+      final l10n = L10N.of(tester.element(find.byType(DecoderPickerDialog)));
+      expect(find.text('Counter Reader'), findsOneWidget);
+      expect(
+        find.text(l10n.decoderPickerReadsStream('test.counter')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('decoder_category_stacked')),
+          matching: find.text('Counter Reader'),
+        ),
+        findsOneWidget,
+      );
+    });
+  }
 }

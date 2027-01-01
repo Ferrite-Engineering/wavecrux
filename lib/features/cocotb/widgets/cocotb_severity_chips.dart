@@ -1,6 +1,7 @@
 // Copyright 2026 Ferrite Engineering LLC
 // SPDX-License-Identifier: Apache-2.0
 
+import 'package:crux_ide_layout/crux_ide_layout.dart';
 import 'package:crux_material/crux_material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:wavecrux/domain/enums/cocotb_log_severity.dart';
@@ -63,17 +64,13 @@ class _SeverityChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final style = CocotbSeverityStyle.of(severity);
-    return FilterChip(
+    return CruxChip.selectable(
+      label: '$label ($count)',
       avatar: Icon(style.icon, color: style.color, size: 14),
-      label: Text('$label ($count)'),
       selected: selected,
       onSelected: onSelected,
-      selectedColor: style.color.withValues(alpha: 0.25),
-      checkmarkColor: style.color,
-      visualDensity: VisualDensity.compact,
-      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      labelStyle: const TextStyle(fontSize: 12),
-      padding: const EdgeInsets.symmetric(horizontal: 4),
+      faceColor: style.color.withValues(alpha: 0.25),
+      foregroundColor: style.color,
     );
   }
 }

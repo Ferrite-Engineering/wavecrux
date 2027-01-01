@@ -30,6 +30,8 @@ void main() {
     'docs': HelpUrls.docs,
     for (final id in HelpUrls.documentedDecoderIds)
       'decoder($id)': HelpUrls.decoder(id),
+    for (final id in HelpUrls.decoderSectionAnchors.keys)
+      'decoder($id)': HelpUrls.decoder(id),
     'sigrokDecoders': HelpUrls.sigrokDecoders,
     'decoderPlugins': HelpUrls.decoderPlugins,
     'decoderPluginsInstall': HelpUrls.decoderPluginsInstall,
@@ -81,6 +83,20 @@ void main() {
         'https://docs.wavecrux.app/protocol-decoders#$id',
       );
     }
+  });
+
+  test('a decoder documented in a section links to that section', () {
+    expect(
+      HelpUrls.decoder('pcie_tlp_stream'),
+      'https://docs.wavecrux.app/protocol-decoders#pcie-tlp-analysis',
+    );
+    // A section is never also an entry of its own, so a link has one answer.
+    expect(
+      HelpUrls.decoderSectionAnchors.keys.toSet().intersection(
+        HelpUrls.documentedDecoderIds,
+      ),
+      isEmpty,
+    );
   });
 
   test('plugin decoders link to the guide that covers them', () {

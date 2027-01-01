@@ -830,6 +830,74 @@ void main() {
       );
     });
 
+    test('color --decoder sends set_item_color with the instance', () async {
+      final (received, out) = await run([
+        'color',
+        '--decoder',
+        'decoder_0',
+        '#ff8800',
+      ], <String, dynamic>{});
+      expect(received.single['command'], 'set_item_color');
+      expect(received.single['data'], {
+        'instance': 'decoder_0',
+        'color': '#ff8800',
+      });
+      expect(out, 'Colored decoder decoder_0: #ff8800\n');
+
+      final (reset, _) = await run([
+        'color',
+        '--decoder',
+        'decoder_0',
+        'inherit',
+      ], <String, dynamic>{});
+      expect(reset.single['data'], {
+        'instance': 'decoder_0',
+        'color': 'inherit',
+      });
+    });
+
+    test(
+      'color on a signal path finds its item, then colors it by id',
+      () async {
+        final mock = await _startMockServer((cmd) {
+          if (cmd['command'] == 'get_item_list') {
+            return _wcpResponse(cmd, {
+              'items': [
+                {'id': 4, 'path': 'top.tx'},
+              ],
+            });
+          }
+          return _wcpResponse(cmd, {});
+        });
+        final out = _BufferSink();
+        await WavecruxCtlRunner(
+          output: out,
+        ).run(['--port', '${mock.server.port}', 'color', 'top.tx', 'orange']);
+        await mock.server.close();
+        expect(
+          [for (final c in mock.received) c['command']],
+          ['get_item_list', 'set_item_color'],
+        );
+        expect(mock.received.last['data'], {'id': 4, 'color': 'orange'});
+        expect(out.output, 'Colored top.tx: orange\n');
+      },
+    );
+
+    test('color needs a target and a color', () async {
+      for (final args in [
+        ['color'],
+        ['color', 'top.tx'],
+        ['color', '--decoder', 'decoder_0'],
+        ['color', '--decoder', 'decoder_0', 'red', 'extra'],
+      ]) {
+        await expectLater(
+          WavecruxCtlRunner(output: _BufferSink()).run(args),
+          throwsA(isA<UsageException>()),
+          reason: '$args',
+        );
+      }
+    });
+
     test('decoder-config and decoder-remove send the instance', () async {
       final (configured, _) = await run(
         ['decoder-config', 'decoder_0', '--param', 'baud_rate=9600'],
@@ -847,6 +915,159 @@ void main() {
       expect(removed.single['command'], 'wavecrux.removeDecoder');
       expect(removed.single['data'], {'instance': 'decoder_0'});
       expect(out, 'Removed: decoder_0\n');
+    });
+
+    test('decoder-add --input sends inputs by name, with or without an '
+        'output, and prints one line per input', () async {
+      final (received, out) = await run(
+        [
+          'decoder-add',
+          'vendor.tlp',
+          '--input',
+          'tlp=decoder_0',
+          '--input',
+          'peer=decoder_1:tlp',
+        ],
+        {
+          'added': true,
+          'instance': 'decoder_2',
+          'label': 'TLP #1',
+          'transaction_count': 4,
+          'bindings': <Object?>[],
+          'missing': <String>[],
+          'inputs': [
+            {
+              'input': 'tlp',
+              'instance': 'decoder_0',
+              'output': 'tlp',
+              'how': 'given',
+            },
+            {
+              'input': 'peer',
+              'instance': 'decoder_1',
+              'output': 'tlp',
+              'how': 'auto',
+            },
+            {'input': 'extra', 'instance': null, 'output': null, 'how': null},
+          ],
+          'missing_inputs': <String>[],
+        },
+      );
+      expect(received.single['data'], {
+        'decoder': 'vendor.tlp',
+        'inputs': {
+          'tlp': 'decoder_0',
+          'peer': {'instance': 'decoder_1', 'output': 'tlp'},
+        },
+      });
+      expect(
+        out,
+        'decoder_2  TLP #1  4 transaction(s)\n'
+        '  input tlp <- decoder_0 (tlp) [given]\n'
+        '  input peer <- decoder_1 (tlp) [auto]\n'
+        '  input extra <- -\n',
+      );
+    });
+
+    test('decoder-config takes a bare --input as the one input, and a '
+        'missing input is reported', () async {
+      final (received, out) = await run(
+        ['decoder-config', 'decoder_3', '--input', 'decoder_0'],
+        {
+          'applied': false,
+          'bindings': <Object?>[],
+          'missing': <String>[],
+          'inputs': [
+            {'input': 'parent', 'instance': null, 'output': null, 'how': null},
+          ],
+          'missing_inputs': ['parent'],
+        },
+      );
+      expect(received.single['data'], {
+        'instance': 'decoder_3',
+        'input': 'decoder_0',
+      });
+      expect(out, contains('  input parent <- -\n'));
+      expect(out, contains('Missing: parent'));
+    });
+
+    test('--input refuses two bare instances and an empty name', () async {
+      await expectLater(
+        WavecruxCtlRunner().run([
+          'decoder-add',
+          'x',
+          '--input',
+          'decoder_0',
+          '--input',
+          'decoder_1',
+        ]),
+        throwsA(isA<UsageException>()),
+      );
+      await expectLater(
+        WavecruxCtlRunner().run(['decoder-add', 'x', '--input', '=decoder_0']),
+        throwsA(isA<UsageException>()),
+      );
+    });
+
+    test('decoders lists each reader input, its status, and what each '
+        'decoder reads and produces', () async {
+      final (_, out) = await run(
+        ['decoders'],
+        {
+          'instances': [
+            {
+              'instance': 'decoder_0',
+              'label': 'Producer #1',
+              'transaction_count': 3,
+              'withheld': false,
+            },
+            {
+              'instance': 'decoder_1',
+              'label': 'Reader #1',
+              'transaction_count': 0,
+              'withheld': false,
+              'inputs': {
+                'a': {'instance': 'decoder_0', 'output': 'out'},
+                'b': null,
+              },
+              'input_status': 'failed',
+              'input_status_input': 'a',
+            },
+          ],
+          'available': [
+            {
+              'decoder': 'reader',
+              'name': 'Reader',
+              'inputs': [
+                {'name': 'a', 'stream': 'test.counter', 'optional': false},
+                {'name': 'b', 'stream': 'test.counter', 'optional': true},
+              ],
+              'outputs': <Object?>[],
+            },
+            {
+              'decoder': 'producer',
+              'name': 'Producer',
+              'inputs': <Object?>[],
+              'outputs': [
+                {'name': 'out', 'stream': 'test.counter'},
+              ],
+            },
+          ],
+        },
+      );
+      expect(
+        out,
+        'decoder_0  Producer #1  3 transaction(s)\n'
+        'decoder_1  Reader #1  0 transaction(s)  (input a failed)\n'
+        '  input a <- decoder_0 (out)\n'
+        '  input b <- -\n'
+        'Available:\n'
+        '  reader  Reader\n'
+        '    reads a: test.counter\n'
+        '    reads b: test.counter, optional\n'
+        '  producer  Producer\n'
+        '    produces out: test.counter\n',
+      );
     });
 
     test('transactions sends the range and prints each one and where to go '
@@ -906,6 +1127,179 @@ void main() {
         WavecruxCtlRunner().run(['transactions', 'decoder_0', '--from', '0']),
         throwsA(isA<UsageException>()),
       );
+    });
+  });
+
+  // ── Rows, image export, session save ───────────────────────────────────────
+
+  group('rows, export-image and save-session', () {
+    /// Runs [args] against a server whose `get_item_list` shows top.tx (4)
+    /// and top.rx (5), and whose every other command answers [reply].
+    Future<(List<Map<String, dynamic>>, String)> run(
+      List<String> args, [
+      Map<String, dynamic> reply = const {},
+    ]) async {
+      final mock = await _startMockServer((cmd) {
+        if (cmd['command'] == 'get_item_list') {
+          return _wcpResponse(cmd, {
+            'items': [
+              {'id': 4, 'path': 'top.tx'},
+              {'id': 5, 'path': 'top.rx'},
+            ],
+          });
+        }
+        return _wcpResponse(cmd, reply);
+      });
+      final out = _BufferSink();
+      await WavecruxCtlRunner(
+        output: out,
+      ).run(['--port', '${mock.server.port}', ...args]);
+      await mock.server.close();
+      return (
+        [
+          for (final c in mock.received)
+            if (c['command'] != 'get_item_list') c,
+        ],
+        out.output,
+      );
+    }
+
+    test('the commands are registered', () {
+      expect(
+        WavecruxCtlRunner().commands.keys,
+        containsAll([
+          'move',
+          'rename',
+          'height',
+          'export-image',
+          'save-session',
+        ]),
+      );
+    });
+
+    test('move finds each row and sends wavecrux.moveItems', () async {
+      final (sent, out) = await run(['move', 'top.rx', 'top.tx', '--to', '0']);
+      expect(sent.single['command'], 'wavecrux.moveItems');
+      expect(sent.single['data'], {
+        'ids': [5, 4],
+        'index': 0,
+      });
+      expect(out, 'Moved 2 row(s) to 0.\n');
+    });
+
+    test('rename sends the name, and --reset sends null', () async {
+      final (named, out) = await run(
+        ['rename', 'top.tx', 'serial out'],
+        {'id': 4, 'name': 'serial out'},
+      );
+      expect(named.single['command'], 'wavecrux.renameItem');
+      expect(named.single['data'], {'id': 4, 'name': 'serial out'});
+      expect(out, 'Renamed top.tx: serial out\n');
+
+      final (reset, _) = await run(
+        ['rename', 'top.tx', '--reset'],
+        {'id': 4, 'name': 'tx'},
+      );
+      expect(reset.single['data'], {'id': 4, 'name': null});
+    });
+
+    test('height sends wavecrux.setItemHeight', () async {
+      final (sent, out) = await run(
+        ['height', 'top.rx', '48'],
+        {'id': 5, 'height': 48.0},
+      );
+      expect(sent.single['command'], 'wavecrux.setItemHeight');
+      expect(sent.single['data'], {'id': 5, 'height': 48});
+      expect(out, 'Height of top.rx: 48.0\n');
+    });
+
+    test('export-image sends an absolute path and the options', () async {
+      final (sent, out) = await run(
+        [
+          'export-image',
+          'out/view.png',
+          '--width',
+          '1600',
+          '--from',
+          '100',
+          '--to',
+          '200',
+          '--no-annotations',
+          '--overwrite',
+        ],
+        {'path': '/abs/out/view.png', 'width': 1600, 'height': 400},
+      );
+      expect(sent.single['command'], 'wavecrux.exportImage');
+      expect(sent.single['data'], {
+        'path': File('out/view.png').absolute.path,
+        'width': 1600,
+        'range': {'start': 100, 'end': 200},
+        'annotations': false,
+        'overwrite': true,
+      });
+      expect(out, 'Exported: /abs/out/view.png (1600 x 400)\n');
+    });
+
+    test('export-image of the view sends only the path and a given '
+        'format', () async {
+      final (sent, _) = await run(
+        ['export-image', '/tmp/view.img.svg', '--format', 'svg'],
+        {'path': '/tmp/view.img.svg', 'width': 1200.0, 'height': 200.0},
+      );
+      expect(sent.single['data'], {
+        'path': '/tmp/view.img.svg',
+        'format': 'svg',
+      });
+    });
+
+    test('save-session sends an absolute path', () async {
+      final (sent, out) = await run(
+        ['save-session', 'view.wavecrux'],
+        {'path': '/abs/view.wavecrux'},
+      );
+      expect(sent.single['command'], 'wavecrux.saveSession');
+      expect(sent.single['data'], {
+        'path': File('view.wavecrux').absolute.path,
+      });
+      expect(out, 'Saved: /abs/view.wavecrux\n');
+    });
+
+    test('a signal not in the viewer is an error before anything is '
+        'sent', () async {
+      final mock = await _startMockServer(
+        (cmd) => _wcpResponse(cmd, {'items': <Object?>[]}),
+      );
+      await expectLater(
+        WavecruxCtlRunner(
+          output: _BufferSink(),
+        ).run(['--port', '${mock.server.port}', 'height', 'top.zz', '40']),
+        throwsA(isA<CliException>()),
+      );
+      await mock.server.close();
+      expect([for (final c in mock.received) c['command']], ['get_item_list']);
+    });
+
+    test('bad arguments are usage errors', () async {
+      for (final args in [
+        ['move', 'top.tx'],
+        ['move', '--to', '0'],
+        ['move', 'top.tx', '--to', 'x'],
+        ['rename', 'top.tx'],
+        ['rename', 'top.tx', 'a', '--reset'],
+        ['height', 'top.tx'],
+        ['height', 'top.tx', 'tall'],
+        ['export-image'],
+        ['export-image', 'a.png', '--from', '0'],
+        ['export-image', 'a.png', '--width', 'wide'],
+        ['export-image', 'a.png', '--format', 'gif'],
+        ['save-session'],
+      ]) {
+        await expectLater(
+          WavecruxCtlRunner(output: _BufferSink()).run(args),
+          throwsA(isA<UsageException>()),
+          reason: '$args',
+        );
+      }
     });
   });
 }

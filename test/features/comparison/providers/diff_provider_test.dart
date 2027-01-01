@@ -895,37 +895,6 @@ void main() {
     });
   });
 
-  if (realTraces) {
-    // ── diffXorTraces derived provider ───────────────────────────────────────
-
-    group('diffXorTraces provider', () {
-      test('returns empty map when diff is idle', () {
-        final c = ProviderContainer();
-        addTearDown(c.dispose);
-
-        expect(c.read(diffXorTracesProvider), isEmpty);
-      });
-
-      test('returns xorTraces from DiffNotifier state', () async {
-        final c = _containerWith(_mockPrimary());
-
-        await c.read(diffProvider.notifier).loadSecondFile(_fixturePath);
-
-        // After a divergent load the derived provider reflects the xorTraces.
-        expect(c.read(diffXorTracesProvider), isNotEmpty);
-      });
-
-      test('returns empty map after clearDiff', () async {
-        final c = _containerWith(_mockPrimary());
-        await c.read(diffProvider.notifier).loadSecondFile(_fixturePath);
-
-        c.read(diffProvider.notifier).clearDiff();
-
-        expect(c.read(diffXorTracesProvider), isEmpty);
-      });
-    });
-  }
-
   // ── DiffState.allDivergenceRegions ─────────────────────────────────────────
 
   group('DiffState.allDivergenceRegions', () {

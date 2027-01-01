@@ -50,7 +50,7 @@ WaveformSourceNotifier.openFromBytes      lib/features/viewer/providers/waveform
 
 | Format | Web | How |
 |---|---|---|
-| VCD, FST, GHW | Yes | wellen-WASM. wellen detects the format from the file contents; the extension only sets the format label reported in File Info. |
+| VCD, FST, GHW | Yes | wellen-WASM. wellen detects the format from the file contents. wellen-WASM reports the format from the contents too, using the extension only when the contents are not recognised; that label feeds telemetry and array-element naming. (File Info on web does not show it yet: it reads "Unknown" there.) |
 | `.wavecruxpack` | Yes | Unpacked in memory; the bundled session is restored against the bundled dump. |
 | LXT, LXT2 | Yes | Converted to FST in memory by the `lxt2fst` WASM converter (`lib/services/waveform/lxt2fst_converter_web.dart`), then parsed by wellen-WASM like any FST. `web/wasm/lxt2fst_loader.js` (loaded by `web/index.html`) fetches the converter only on the first LXT/LXT2 open, so other visitors never download it. No conversion cache: reopening converts again. Covered end to end by `integration_test/web/web_legacy_lxt_open_test.dart`. |
 | FSDB | No | Conversion needs a local `fsdb2vcd`. A picked or dropped `.fsdb` is caught by name and shows "FSDB needs the desktop app". |
@@ -78,8 +78,7 @@ WaveformSourceNotifier.openFromBytes      lib/features/viewer/providers/waveform
   `valueAt`, `changesInRange` and `nextTransition` / `prevTransition` are
   binary searches on the Dart copy, so drawing never calls into WASM.
 - **Transition totals are lazy.** File-wide transition counts are summed from
-  the signals already loaded rather than computed at open, which removed about
-  400 ms from opening a 1,500-signal file.
+  the signals already loaded rather than computed at open.
 - **Time precision.** Times and counts cross the bridge as JS Numbers (`f64`),
   so tick values above 2^53 lose precision.
 

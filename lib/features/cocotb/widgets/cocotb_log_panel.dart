@@ -181,21 +181,15 @@ class _Header extends StatelessWidget {
           ),
           const Spacer(),
           if (isFiltered)
-            Tooltip(
-              message: l10n.cocotbLogClearFilter,
-              child: IconButton(
-                icon: const Icon(Icons.filter_alt_off, size: 18),
-                onPressed: onClearFilter,
-                visualDensity: VisualDensity.compact,
-              ),
+            CruxIconButton(
+              icon: const Icon(Icons.filter_alt_off, size: 18),
+              onPressed: onClearFilter,
+              tooltip: l10n.cocotbLogClearFilter,
             ),
-          Tooltip(
-            message: l10n.cocotbLogClearAction,
-            child: IconButton(
-              icon: const Icon(Icons.close, size: 18),
-              onPressed: onClearLog,
-              visualDensity: VisualDensity.compact,
-            ),
+          CruxIconButton(
+            icon: const Icon(Icons.close, size: 18),
+            onPressed: onClearLog,
+            tooltip: l10n.cocotbLogClearAction,
           ),
         ],
       ),
@@ -254,27 +248,17 @@ class _FilterBar extends StatelessWidget {
           // Keyword search.
           SizedBox(
             width: 200,
-            height: 32,
-            child: TextField(
+            child: CruxTextField(
               controller: keywordController,
-              decoration: InputDecoration(
-                hintText: l10n.cocotbLogKeywordHint,
-                isDense: true,
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 8,
-                  vertical: 6,
-                ),
-                border: const OutlineInputBorder(),
-                prefixIcon: const Icon(Icons.search, size: 16),
-                suffixIcon: keywordController.text.isNotEmpty
-                    ? IconButton(
-                        tooltip: l10n.cocotbLogClearKeywordTooltip,
-                        icon: const Icon(Icons.clear, size: 16),
-                        padding: EdgeInsets.zero,
-                        onPressed: onKeywordCleared,
-                      )
-                    : null,
-              ),
+              placeholder: l10n.cocotbLogKeywordHint,
+              leading: const Icon(Icons.search),
+              trailing: keywordController.text.isNotEmpty
+                  ? CruxIconButton(
+                      tooltip: l10n.cocotbLogClearKeywordTooltip,
+                      icon: const Icon(Icons.clear, size: 16),
+                      onPressed: onKeywordCleared,
+                    )
+                  : null,
               onChanged: onKeywordChanged,
             ),
           ),

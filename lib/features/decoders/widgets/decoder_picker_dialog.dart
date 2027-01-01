@@ -16,6 +16,7 @@ import 'package:wavecrux/features/decoders/providers/active_decoders_provider.da
 import 'package:wavecrux/features/viewer/inspector_openers.dart';
 import 'package:wavecrux/l10n/generated/l10n.dart';
 import 'package:wavecrux/plugins/decoder_registry.dart';
+import 'package:wavecrux/services/decoders/decoder_chain.dart';
 import 'package:wavecrux/services/tabs/active_tab_navigator.dart';
 import 'package:wavecrux/shared/widgets/wavecrux_feature_tier_badge.dart';
 import 'package:wavecrux/shared/widgets/wavecrux_upgrade_dialog.dart';
@@ -91,10 +92,19 @@ class DecoderPickerDialog extends ConsumerWidget {
     // is open (uncommon — the parent decoder would have had to be
     // activated from outside the picker, e.g. via right-click on a
     // signal); the next open of the picker will pick up the new state.
-    final activeDecoderIds = ref
-        .read(activeDecodersProvider)
-        .map((a) => a.decoderId)
-        .toSet();
+    final active = ref.read(activeDecodersProvider);
+    final activeDecoderIds = active.map((a) => a.decoderId).toSet();
+
+    // A stream reader (a plugin decoder declaring `inputs`) is listed the
+    // same way: only when some active instance has an output it can read.
+    bool canFeed(DecoderDefinition def) => def.inputs.any(
+      (input) => compatibleInputs(
+        definition: def,
+        input: input.name,
+        state: active,
+        registry: DecoderRegistry.instance,
+      ).isNotEmpty,
+    );
 
     final allByCategory = DecoderRegistry.instance.listByCategory();
     final regularByCategory = <DecoderCategory, List<DecoderDefinition>>{};
@@ -102,7 +112,7 @@ class DecoderPickerDialog extends ConsumerWidget {
     for (final entry in allByCategory.entries) {
       final regular = <DecoderDefinition>[];
       for (final def in entry.value) {
-        if (def.parentDecoderId == null) {
+        if (def.parentDecoderId == null && def.inputs.isEmpty) {
           regular.add(def);
         } else {
           stackedAll.add(def);
@@ -113,7 +123,11 @@ class DecoderPickerDialog extends ConsumerWidget {
       }
     }
     final stackedVisible = stackedAll
-        .where((d) => activeDecoderIds.contains(d.parentDecoderId))
+        .where(
+          (d) => d.inputs.isNotEmpty
+              ? canFeed(d)
+              : activeDecoderIds.contains(d.parentDecoderId),
+        )
         .toList();
 
     final grouped = regularByCategory;
@@ -343,7 +357,16 @@ class _DecoderListTile extends StatelessWidget {
             );
     }
 
-    return ListTile(
+    final description = DecoderStrings.decoderDescription(
+      l10n,
+      definition.id,
+      definition.description,
+    );
+
+    // A two-line Crux Desktop row (40 px): the description ellipsizes on one
+    // line and the full text, signal summary included, is the hover tooltip
+    // (charter 1.11), where the old three-line row grew to fit it.
+    return CruxListRow(
       title: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -363,28 +386,22 @@ class _DecoderListTile extends StatelessWidget {
           ],
           if (parentDisplayName != null) ...[
             const SizedBox(width: 8),
-            _StacksOnBadge(parentDisplayName: parentDisplayName),
+            _StacksOnBadge(label: l10n.decoderStacksOnBadge(parentDisplayName)),
+          ],
+          for (final stream in {
+            for (final i in definition.inputs) i.stream,
+          }) ...[
+            const SizedBox(width: 8),
+            _StacksOnBadge(label: l10n.decoderPickerReadsStream(stream)),
           ],
         ],
       ),
-      subtitle: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            DecoderStrings.decoderDescription(
-              l10n,
-              definition.id,
-              definition.description,
-            ),
-          ),
-          if (signalSummary.isNotEmpty)
-            Text(
-              signalSummary,
-              style: Theme.of(context).textTheme.labelSmall,
-            ),
-        ],
+      subtitle: Tooltip(
+        message: signalSummary.isEmpty
+            ? description
+            : '$description\n$signalSummary',
+        child: Text(description),
       ),
-      isThreeLine: signalSummary.isNotEmpty,
       trailing: const Icon(Icons.chevron_right),
       onTap: () => _onTapDecoder(context),
     );
@@ -445,9 +462,11 @@ class _DecoderListTile extends StatelessWidget {
 }
 
 /// Dedicated picker section for decoders that consume another decoder's
-/// output ([DecoderDefinition.parentDecoderId] != null). The parent
-/// `DecoderPickerDialog` filters the global list and only forwards
-/// stacked decoders whose parent is currently active, so this widget
+/// output ([DecoderDefinition.parentDecoderId] != null, or stream
+/// [DecoderDefinition.inputs]). The parent `DecoderPickerDialog` filters
+/// the global list and only forwards stacked decoders whose parent is
+/// currently active, and stream readers some active output can feed, so this
+/// widget
 /// trusts its inputs and simply renders them in their own
 /// `ExpansionTile`.
 class _StackedDecodersSection extends StatelessWidget {
@@ -493,19 +512,18 @@ class _StackedDecodersSection extends StatelessWidget {
   }
 }
 
-/// Small inline badge ("Stacks on SPI") rendered next to a stacked
-/// decoder's name in the picker. Uses the theme's secondary container
-/// surface so it visually contrasts with `WaveCruxFeatureTierBadge` (which
-/// uses the brand colour) — the two badges can coexist on the same
+/// Small inline badge ("Stacks on SPI", "Reads pcie.tlp") rendered next to
+/// a stacked decoder's name in the picker. Uses the theme's secondary
+/// container surface so it visually contrasts with `WaveCruxFeatureTierBadge`
+/// (which uses the brand colour) — the two badges can coexist on the same
 /// row without colour clash.
 class _StacksOnBadge extends StatelessWidget {
-  const _StacksOnBadge({required this.parentDisplayName});
+  const _StacksOnBadge({required this.label});
 
-  final String parentDisplayName;
+  final String label;
 
   @override
   Widget build(BuildContext context) {
-    final l10n = L10N.of(context);
     final scheme = Theme.of(context).colorScheme;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -514,7 +532,7 @@ class _StacksOnBadge extends StatelessWidget {
         borderRadius: BorderRadius.circular(4),
       ),
       child: Text(
-        l10n.decoderStacksOnBadge(parentDisplayName),
+        label,
         style: Theme.of(context).textTheme.labelSmall?.copyWith(
           color: scheme.onSecondaryContainer,
           fontWeight: FontWeight.w500,

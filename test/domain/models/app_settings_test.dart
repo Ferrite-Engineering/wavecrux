@@ -19,7 +19,6 @@ void main() {
       expect(s.defaultLaneHeight, 30);
       expect(s.autoReloadMode, AutoReloadMode.prompt);
       expect(s.autoSaveIntervalSeconds, 60);
-      expect(s.autoConvertLargeVcd, isTrue);
       expect(s.remoteControlEnabled, isFalse);
       expect(s.remoteControlPort, 54321);
       expect(s.suppressLegacyFormatBanner, isFalse);
@@ -87,7 +86,6 @@ void main() {
         defaultLaneHeight: 40,
         autoReloadMode: AutoReloadMode.auto,
         autoSaveIntervalSeconds: 120,
-        autoConvertLargeVcd: false,
       );
       expect(s.themeMode, AppThemeMode.light);
       expect(s.waveformFontSize, 14);
@@ -95,7 +93,6 @@ void main() {
       expect(s.defaultLaneHeight, 40);
       expect(s.autoReloadMode, AutoReloadMode.auto);
       expect(s.autoSaveIntervalSeconds, 120);
-      expect(s.autoConvertLargeVcd, isFalse);
     });
 
     group('copyWith', () {
@@ -145,14 +142,6 @@ void main() {
         expect(
           s.copyWith(autoSaveIntervalSeconds: 300).autoSaveIntervalSeconds,
           300,
-        );
-      });
-
-      test('copies autoConvertLargeVcd', () {
-        const s = AppSettings();
-        expect(
-          s.copyWith(autoConvertLargeVcd: false).autoConvertLargeVcd,
-          isFalse,
         );
       });
 
@@ -285,13 +274,6 @@ void main() {
         );
       });
 
-      test('different autoConvertLargeVcd not equal', () {
-        expect(
-          const AppSettings(autoConvertLargeVcd: false),
-          isNot(const AppSettings()),
-        );
-      });
-
       test('different remoteControlEnabled not equal', () {
         expect(
           const AppSettings(remoteControlEnabled: true),
@@ -415,7 +397,7 @@ void main() {
       expect(s, contains('defaultLaneHeight'));
       expect(s, contains('autoReloadMode'));
       expect(s, contains('autoSaveIntervalSeconds'));
-      expect(s, contains('autoConvertLargeVcd'));
+      expect(s, isNot(contains('autoConvertLargeVcd')));
       expect(s, contains('remoteControlEnabled'));
       expect(s, contains('remoteControlPort'));
       expect(s, contains('diagnosticsEnabled'));

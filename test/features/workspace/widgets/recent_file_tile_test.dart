@@ -1,6 +1,7 @@
 // Copyright 2026 Ferrite Engineering LLC
 // SPDX-License-Identifier: Apache-2.0
 
+import 'package:crux_ide_layout/crux_ide_layout.dart';
 import 'package:crux_material/crux_material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wavecrux/features/workspace/widgets/recent_file_tile.dart';
@@ -103,7 +104,7 @@ void main() {
         ),
       );
       await tester.pump();
-      await tester.tap(find.byType(IconButton));
+      await tester.tap(find.byType(CruxIconButton));
       expect(removed, isTrue);
     });
   });

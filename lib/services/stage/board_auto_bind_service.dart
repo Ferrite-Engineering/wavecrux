@@ -31,11 +31,25 @@ const Map<String, List<String>> _knownAliases = {
   'btn': ['key', 'button', 'push'],
   'key': ['btn', 'button', 'push'],
 
-  // Seven-segment digits / hex displays
-  'digit': ['seg', 'hex', 'sevenseg'],
-  'hex': ['seg', 'digit', 'sevenseg'],
-  'seg': ['digit', 'hex', 'sevenseg'],
-  'an': ['anode', 'an_n', 'sevenseg_an'],
+  // Seven-segment digits / hex displays. `seg` is the shared cathode bus
+  // of a multiplexed display (Basys 3, Nexys A7), not a decoded digit, so
+  // it is not an alias of the digit slots.
+  'digit': ['hex', 'sevenseg'],
+  'hex': ['digit', 'sevenseg'],
+  'seg': ['segs', 'segments', 'cathodes', 'seg_n'],
+  'an': ['anode', 'anodes', 'an_n', 'sevenseg_an'],
+  'dp': ['dot', 'dp_n'],
+};
+
+/// Width each seven-segment display pin accepts, by slot name: a cathode
+/// bus of 7 bits (8 with the decimal point), at least two anode enables, a
+/// 1-bit decimal point. A signal of another width is never offered for the
+/// pin, so a decoded 4-bit `seg` or a multi-bit `dp` stays unbound rather
+/// than drawing the wrong segments.
+const Map<String, (int, int)> _pinWidths = {
+  'seg': (7, 8),
+  'an': (2, 8),
+  'dp': (1, 1),
 };
 
 /// Computes a best-guess auto-binding of every slot on a compound
@@ -267,9 +281,18 @@ class BoardAutoBindService implements StageAutoBindService {
 
   BoardAutoBindCandidate _matchSingleSlot(
     String slotName,
-    List<Variable> variables,
+    List<Variable> allVariables,
   ) {
     final lowerSlot = slotName.toLowerCase();
+    final widths = _pinWidths[lowerSlot];
+    final variables = widths == null
+        ? allVariables
+        : [
+            for (final v in allVariables)
+              if ((v.bitWidth ?? 1) >= widths.$1 &&
+                  (v.bitWidth ?? 1) <= widths.$2)
+                v,
+          ];
 
     // Exact / case-insensitive match on the leaf name.
     for (final v in variables) {
@@ -297,7 +320,10 @@ class BoardAutoBindService implements StageAutoBindService {
       }
     }
 
-    // Fuzzy match.
+    // Fuzzy match. A name of n characters tolerates at most n - 2 edits
+    // (and never more than 2): two edits turn any two-letter name into any
+    // other, so `dp` would otherwise take `an` or `sw`.
+    final maxDistance = (lowerSlot.length - 2).clamp(0, 2);
     Variable? best;
     var bestDistance = 3;
     for (final v in variables) {
@@ -305,7 +331,7 @@ class BoardAutoBindService implements StageAutoBindService {
         lowerSlot,
         v.name.toLowerCase(),
       );
-      if (distance < bestDistance && distance > 0 && distance <= 2) {
+      if (distance < bestDistance && distance > 0 && distance <= maxDistance) {
         bestDistance = distance;
         best = v;
       }

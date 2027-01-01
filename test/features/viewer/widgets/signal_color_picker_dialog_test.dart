@@ -215,7 +215,11 @@ void main() {
       await tester.pump();
 
       expect(find.text('Invalid color: FF0'), findsOneWidget);
-      final apply = tester.widget<FilledButton>(find.byType(FilledButton));
+      final apply = tester.widget<CruxButton>(
+        find.byWidgetPredicate(
+          (w) => w is CruxButton && w.variant == CruxButtonVariant.primary,
+        ),
+      );
       expect(apply.onPressed, isNull);
     });
   });

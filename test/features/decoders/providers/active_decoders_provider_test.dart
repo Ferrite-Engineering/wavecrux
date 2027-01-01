@@ -1,6 +1,8 @@
 // Copyright 2026 Ferrite Engineering LLC
 // SPDX-License-Identifier: Apache-2.0
 
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -623,6 +625,80 @@ void main() {
       final txns = c.read(activeDecodersProvider).first.transactions;
       expect(txns, hasLength(1));
       expect(txns.first.label, 'Stub TX');
+    });
+  });
+
+  group('ActiveDecodersNotifier — row color during decodeAll (#100)', () {
+    // decodeAll reads the decoders when it starts and awaits each unloaded
+    // signal's load before it assigns the decoded rows back. A color set or
+    // reset while a load is pending (the picker, `set_item_color`) must
+    // survive that assignment.
+    late Completer<void> load;
+    late ProviderContainer c;
+    late String id;
+
+    setUp(() {
+      DecoderRegistry.instance.register(
+        const DecoderDefinition(
+          id: 'stub',
+          displayName: 'Stub',
+          description: 'Test stub',
+          requiredSignals: [
+            SignalBinding(name: 'sig', description: 'test signal'),
+          ],
+        ),
+        _StubDecoder.new,
+      );
+      load = Completer<void>();
+      final source = _MockSource();
+      when(() => source.startTime).thenReturn(0);
+      when(() => source.endTime).thenReturn(1000);
+      when(() => source.timescale).thenReturn(null);
+      when(() => source.isSignalLoaded(any())).thenReturn(false);
+      when(() => source.loadSignal(any())).thenAnswer((_) => load.future);
+      when(() => source.valueAt(any(), any())).thenReturn('0');
+      when(
+        () => source.changesInRange(any(), any(), any()),
+      ).thenReturn(<SignalChange>[]);
+      c = _makeContainer(source: source);
+      c
+          .read(activeDecodersProvider.notifier)
+          .addDecoder(
+            'stub',
+            const DecoderConfig(signalBindings: {'sig': 'top.sig'}),
+          );
+      id = c.read(activeDecodersProvider).single.id;
+    });
+
+    test('a color set while a signal loads is kept', () async {
+      final notifier = c.read(activeDecodersProvider.notifier);
+      final run = notifier.decodeAll();
+      await Future<void>.delayed(Duration.zero);
+      expect(load.isCompleted, isFalse);
+
+      expect(notifier.setColor(id, 0xFF112233), isTrue);
+      load.complete();
+      await run;
+
+      final row = c.read(activeDecodersProvider).single;
+      expect(row.argbColor, 0xFF112233);
+      expect(row.transactions.map((t) => t.label), ['Stub TX']);
+    });
+
+    test('a reset while a signal loads is kept', () async {
+      final notifier = c.read(activeDecodersProvider.notifier)
+        ..setColor(id, 0xFF445566);
+      final run = notifier.decodeAll();
+      await Future<void>.delayed(Duration.zero);
+      expect(load.isCompleted, isFalse);
+
+      expect(notifier.setColor(id, null), isTrue);
+      load.complete();
+      await run;
+
+      final row = c.read(activeDecodersProvider).single;
+      expect(row.argbColor, isNull);
+      expect(row.transactions.map((t) => t.label), ['Stub TX']);
     });
   });
 

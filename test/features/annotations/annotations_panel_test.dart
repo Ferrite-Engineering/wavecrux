@@ -18,6 +18,8 @@ import 'package:wavecrux/features/viewer/providers/time_providers.dart';
 import 'package:wavecrux/l10n/generated/l10n.dart';
 import 'package:wavecrux/services/annotations/annotation_witness_service.dart';
 
+import '../../helpers/crux_control_finders.dart';
+
 /// The annotations panel.
 ///
 /// Its reason to exist is the annotations the canvas deliberately does not
@@ -234,7 +236,7 @@ void main() {
 
       expect(find.text('Drifted'), findsOneWidget);
 
-      await tester.tap(find.text('Drifted only'));
+      await tester.tap(findCruxChip('Drifted only'));
       await tester.pump();
 
       expect(find.text('no longer true'), findsOneWidget);

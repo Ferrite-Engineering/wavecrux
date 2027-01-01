@@ -12,7 +12,6 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:wavecrux/domain/models/wavecrux_tab_payload.dart';
 import 'package:wavecrux/domain/models/workspace.dart';
 import 'package:wavecrux/services/workspace/wavecrux_workspace_codec.dart';
-import 'package:wavecrux/services/workspace/window_bounds_store.dart';
 
 part 'workspace_provider.g.dart';
 
@@ -88,6 +87,16 @@ extension WaveCruxWorkspaceContainerX on ProviderContainer {
   /// The concrete WaveCrux workspace notifier behind [workspaceProvider].
   WaveCruxWorkspaceNotifier get wavecruxWorkspace =>
       read(workspaceProvider.notifier) as WaveCruxWorkspaceNotifier;
+}
+
+/// Ends WaveCrux from its own Quit (**File > Quit**, Ctrl+Q): first the
+/// window geometry is written into the workspace and flushed (Windows and
+/// Linux; at once elsewhere), because `cruxExit` sends no exit request and
+/// the geometry persister's close-time write would not run; then `cruxExit`,
+/// so the session is recorded as ended cleanly.
+Future<void> quitWaveCrux() async {
+  await saveWindowGeometryBeforeQuit();
+  cruxExit();
 }
 
 /// WaveCrux subclass of [crux.WorkspaceNotifier] adding:
@@ -529,6 +538,9 @@ class _LateBoundWorkspaceService
 
   @override
   Future<Workspace> load() => _live.load();
+
+  @override
+  Future<Map<String, Object?>?> peekExtras() => _live.peekExtras();
 
   @override
   Future<void> save(Workspace workspace) => _live.save(workspace);

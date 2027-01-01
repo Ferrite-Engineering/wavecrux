@@ -395,7 +395,6 @@ class _PanelHeader extends ConsumerWidget {
     final hierarchyAsync = ref.watch(hierarchyProvider);
     final deviceClass = ref.watch(deviceClassProvider);
     final metrics = MobileMetrics.of(context, deviceClass);
-    final headerButtonHit = metrics.isTouch ? metrics.touchTarget : 28.0;
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(8, 6, 4, 6),
@@ -413,30 +412,18 @@ class _PanelHeader extends ConsumerWidget {
                   ),
                 ),
               ),
-              IconButton(
+              CruxIconButton(
                 icon: Icon(Icons.unfold_more, size: metrics.iconSize * 0.75),
                 tooltip: l10n.signalTreeExpandAll,
-                padding: EdgeInsets.zero,
-                constraints: BoxConstraints(
-                  minWidth: headerButtonHit,
-                  minHeight: headerButtonHit,
-                ),
-                visualDensity: VisualDensity.compact,
                 onPressed: hierarchyAsync.value?.isNotEmpty ?? false
                     ? () => ref
                           .read(expandedScopesProvider.notifier)
                           .expandAll(hierarchyAsync.requireValue)
                     : null,
               ),
-              IconButton(
+              CruxIconButton(
                 icon: Icon(Icons.unfold_less, size: metrics.iconSize * 0.75),
                 tooltip: l10n.signalTreeCollapseAll,
-                padding: EdgeInsets.zero,
-                constraints: BoxConstraints(
-                  minWidth: headerButtonHit,
-                  minHeight: headerButtonHit,
-                ),
-                visualDensity: VisualDensity.compact,
                 onPressed: hierarchyAsync.value?.isNotEmpty ?? false
                     ? () => ref
                           .read(expandedScopesProvider.notifier)
@@ -452,41 +439,19 @@ class _PanelHeader extends ConsumerWidget {
           // Search signals…", and the header buttons were its children.
           Semantics(
             container: true,
-            child: TextField(
+            child: CruxTextField(
               controller: searchController,
               onChanged: onSearchChanged,
               style: theme.textTheme.bodySmall,
-              decoration: InputDecoration(
-                hintText: l10n.signalTreeSearchHint,
-                hintStyle: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurface.withValues(alpha: 0.45),
-                ),
-                isDense: true,
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 8,
-                  vertical: 6,
-                ),
-                prefixIcon: const Icon(Icons.search, size: 16),
-                prefixIconConstraints: const BoxConstraints(
-                  minWidth: 30,
-                  minHeight: 30,
-                ),
-                suffixIcon: query.isNotEmpty
-                    ? IconButton(
-                        tooltip: l10n.signalTreeClearSearchTooltip,
-                        icon: const Icon(Icons.clear, size: 14),
-                        padding: EdgeInsets.zero,
-                        constraints: const BoxConstraints(
-                          minWidth: 28,
-                          minHeight: 28,
-                        ),
-                        onPressed: onSearchCleared,
-                      )
-                    : null,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(6),
-                ),
-              ),
+              placeholder: l10n.signalTreeSearchHint,
+              leading: const Icon(Icons.search),
+              trailing: query.isNotEmpty
+                  ? CruxIconButton(
+                      tooltip: l10n.signalTreeClearSearchTooltip,
+                      icon: const Icon(Icons.clear, size: 14),
+                      onPressed: onSearchCleared,
+                    )
+                  : null,
             ),
           ),
         ],

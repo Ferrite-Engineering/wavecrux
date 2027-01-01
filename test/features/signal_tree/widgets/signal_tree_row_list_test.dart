@@ -262,8 +262,15 @@ void main() {
       await _tabIntoTree(tester);
       await _key(tester, LogicalKeyboardKey.arrowDown);
 
+      // Only inside a tree row: the owned search field and header buttons
+      // draw their own foreground decorations (border, focus ring).
       final rings = tester
-          .widgetList<Container>(find.byType(Container))
+          .widgetList<Container>(
+            find.descendant(
+              of: find.byType(ScopeTreeNode),
+              matching: find.byType(Container),
+            ),
+          )
           .where((c) => c.foregroundDecoration != null)
           .toList();
       expect(rings, hasLength(1));

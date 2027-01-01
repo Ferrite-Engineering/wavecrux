@@ -5,6 +5,7 @@ import 'dart:async';
 
 import 'package:crux_cxp/crux_cxp.dart' show ElementKind, PeerIdentity;
 import 'package:crux_cxp_ui/crux_cxp_ui.dart';
+import 'package:crux_ide_layout/crux_ide_layout.dart' show CruxIconButton;
 import 'package:crux_material/crux_material.dart';
 import 'package:crux_stats_strip/crux_stats_strip.dart';
 import 'package:file_picker/file_picker.dart';
@@ -416,8 +417,8 @@ void main() {
     ) async {
       await tester.pumpWidget(_buildApp());
       await tester.pumpAndSettle();
-      final decoderButton = tester.widget<IconButton>(
-        find.widgetWithIcon(IconButton, Icons.developer_board),
+      final decoderButton = tester.widget<CruxIconButton>(
+        find.widgetWithIcon(CruxIconButton, Icons.developer_board),
       );
       expect(decoderButton.onPressed, isNull);
     });

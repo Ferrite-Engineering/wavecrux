@@ -249,7 +249,9 @@ class _TrademarkInfoIcon extends StatelessWidget {
 /// bus_readout): the parent's binding stored under `slot.name` is mapped
 /// to the child widget's primary input pin (`'in'` for LED / toggle,
 /// `'value'` for seven-segment / level_bar / bus_readout / state_indicator
-/// / signal_graph).
+/// / signal_graph). A single-pin slot may also read extra pins from
+/// sibling slots (`slot.siblingPins`) and hand the child a fixed
+/// configuration (`slot.childConfiguration`); it stays a drop target.
 ///
 /// **Multi-pin slot** (when `slot.pinBindings != null` — the Pro
 /// framebuffer slots on Pro board widgets): each entry in `pinBindings`
@@ -300,12 +302,24 @@ class _BoardSlot extends ConsumerWidget {
       if (boundBinding != null && boundBinding.signalRef.isNotEmpty) {
         bindings[childInputPinName(childWidgetId)] = boundBinding;
       }
+      // Extra pins shared with sibling slots (the multiplexed display's
+      // seg / dp / an chips feeding every digit slot).
+      final siblings = slot.siblingPins;
+      if (siblings != null) {
+        for (final entry in siblings.entries) {
+          final binding = parentInstance.signalBindings[entry.value];
+          if (binding != null && binding.signalRef.isNotEmpty) {
+            bindings[entry.key] = binding;
+          }
+        }
+      }
     }
 
     final childInstance = StageInstance(
       id: '${parentInstance.id}:$slotName',
       widgetId: childWidgetId,
       signalBindings: bindings,
+      configuration: slot.childConfiguration ?? const <String, Object?>{},
     );
 
     final body = renderer == null

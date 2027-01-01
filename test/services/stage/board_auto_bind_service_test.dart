@@ -8,6 +8,9 @@ import 'package:wavecrux/domain/models/board_auto_bind_candidate.dart';
 import 'package:wavecrux/domain/models/stage_signal_binding.dart';
 import 'package:wavecrux/domain/models/stage_widget_slot.dart';
 import 'package:wavecrux/domain/models/variable.dart';
+import 'package:wavecrux/features/stage/widgets/boards/basys3_stage_widget.dart';
+import 'package:wavecrux/features/stage/widgets/boards/de10_lite_stage_widget.dart';
+import 'package:wavecrux/features/stage/widgets/boards/nexys_a7_stage_widget.dart';
 import 'package:wavecrux/services/stage/board_auto_bind_service.dart';
 
 const _service = BoardAutoBindService();
@@ -180,6 +183,103 @@ void main() {
         expect(c.confidence, BoardAutoBindConfidence.vectorFanOut);
         expect(c.binding?.signalRef, 'top.leds');
         expect(c.binding?.bitIndex, i);
+      }
+    });
+  });
+
+  group('BoardAutoBindService — seven-segment display pins', () {
+    // The signal names and widths of the edu pack stage-showcase-basys3
+    // (fixtures/reference.vcd): a Basys 3 design written against the
+    // board's master XDC, so its display ports are seg[6:0] and an[3:0].
+    final packSignals = _signalsByPath([
+      _v('an', bitWidth: 4, scopePath: 'tb_basys3'),
+      _v('seg', bitWidth: 7, scopePath: 'tb_basys3'),
+      _v('led', bitWidth: 4, scopePath: 'tb_basys3'),
+      _v('btn', bitWidth: 4, scopePath: 'tb_basys3'),
+      _v('clk', scopePath: 'tb_basys3'),
+      _v('rst_n', scopePath: 'tb_basys3'),
+      _v('sw', bitWidth: 4, scopePath: 'tb_basys3'),
+      _v('an', bitWidth: 4, scopePath: 'tb_basys3.dut'),
+      _v('btn', bitWidth: 4, scopePath: 'tb_basys3.dut'),
+      _v('led', bitWidth: 4, scopePath: 'tb_basys3.dut'),
+      _v('sw', bitWidth: 4, scopePath: 'tb_basys3.dut'),
+      _v('any_rising_edge', scopePath: 'tb_basys3.dut'),
+      _v('btn_prev', bitWidth: 4, scopePath: 'tb_basys3.dut'),
+      _v('count', bitWidth: 4, scopePath: 'tb_basys3.dut'),
+      _v('seg', bitWidth: 7, scopePath: 'tb_basys3.dut'),
+      _v('mask', bitWidth: 4, scopePath: 'tb_basys3.press'),
+    ]);
+
+    test('Basys 3: seg and an bind to the pack ports, dp stays unbound', () {
+      final result = _service.computeBindings(
+        slots: const Basys3StageWidget().slots,
+        availableSignals: packSignals,
+      );
+      final seg = result.candidates['seg']!;
+      expect(seg.confidence, BoardAutoBindConfidence.exactMatch);
+      expect(seg.binding?.signalRef, endsWith('.seg'));
+      final an = result.candidates['an']!;
+      expect(an.confidence, BoardAutoBindConfidence.exactMatch);
+      expect(an.binding?.signalRef, endsWith('.an'));
+      // No dp port in the design: nothing near-miss (an, sw) may stand in
+      // for it.
+      final dp = result.candidates['dp']!;
+      expect(dp.confidence, BoardAutoBindConfidence.noMatch);
+      expect(dp.binding, isNull);
+    });
+
+    test('Nexys A7: an[7:0], seg[6:0] and dp bind by name', () {
+      final result = _service.computeBindings(
+        slots: const NexysA7StageWidget().slots,
+        availableSignals: _signalsByPath([
+          _v('an', bitWidth: 8),
+          _v('seg', bitWidth: 7),
+          _v('dp'),
+        ]),
+      );
+      expect(result.candidates['an']!.binding?.signalRef, 'top.an');
+      expect(result.candidates['seg']!.binding?.signalRef, 'top.seg');
+      expect(result.candidates['dp']!.binding?.signalRef, 'top.dp');
+    });
+
+    test('a display pin of the wrong width is not bound', () {
+      // A 4-bit decoded digit called seg is not a cathode bus, and a
+      // multi-bit dp is not a decimal point.
+      final result = _service.computeBindings(
+        slots: const Basys3StageWidget().slots,
+        availableSignals: _signalsByPath([
+          _v('seg', bitWidth: 4),
+          _v('dp', bitWidth: 4),
+        ]),
+      );
+      expect(result.candidates['seg']!.binding, isNull);
+      expect(result.candidates['dp']!.binding, isNull);
+    });
+
+    test('a decoded seg value no longer fans out over the digit slots', () {
+      final result = _service.computeBindings(
+        slots: const NexysA7StageWidget().slots,
+        availableSignals: _signalsByPath([_v('seg', bitWidth: 8)]),
+      );
+      for (var i = 0; i < 8; i++) {
+        expect(
+          result.candidates['digit$i']!.confidence,
+          isNot(BoardAutoBindConfidence.vectorFanOut),
+        );
+      }
+    });
+
+    test('DE10-Lite: HEX0..HEX5 cathode buses bind to the HEX slots', () {
+      final result = _service.computeBindings(
+        slots: const De10LiteStageWidget().slots,
+        availableSignals: _signalsByPath([
+          for (var i = 0; i < 6; i++) _v('HEX$i', bitWidth: 8),
+        ]),
+      );
+      for (var i = 0; i < 6; i++) {
+        final c = result.candidates['hex$i']!;
+        expect(c.confidence, BoardAutoBindConfidence.exactMatch);
+        expect(c.binding?.signalRef, 'top.HEX$i');
       }
     });
   });

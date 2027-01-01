@@ -33,7 +33,6 @@ void main() {
         defaultLaneHeight: 40,
         autoReloadMode: AutoReloadMode.auto,
         autoSaveIntervalSeconds: 300,
-        autoConvertLargeVcd: false,
       );
       await service.save(original);
       final loaded = await service.load();
@@ -272,10 +271,17 @@ void main() {
       expect(loaded.themeMode, AppThemeMode.dark);
     });
 
-    test('autoConvertLargeVcd false round-trips', () async {
-      await service.save(const AppSettings(autoConvertLargeVcd: false));
+    test('a legacy autoConvertLargeVcd key is ignored on load', () async {
+      SharedPreferences.setMockInitialValues({
+        'settings.autoConvertLargeVcd': false,
+        'settings.waveformFontSize': 18.0,
+      });
       final loaded = await service.load();
-      expect(loaded.autoConvertLargeVcd, isFalse);
+      expect(loaded.waveformFontSize, 18);
+      expect(
+        loaded,
+        const AppSettings().copyWith(waveformFontSize: 18),
+      );
     });
 
     test('diagnosticsEnabled true round-trips', () async {

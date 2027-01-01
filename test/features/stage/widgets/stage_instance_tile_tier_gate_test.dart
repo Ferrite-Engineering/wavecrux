@@ -72,7 +72,9 @@ const _workspace = StageWorkspaceState(
 );
 
 final Finder _rendered = find.text('pro-rendered');
-final Finder _notice = find.text('“Pro Scope” requires WaveCrux Pro.');
+final Finder _notice = find.text(
+  '“Pro Scope” requires WaveCrux Pro and was left out; the rest stands.',
+);
 
 /// Licence actions of a build that can sell.
 class _SellingActions extends UnsupportedLicenseActions {
@@ -262,7 +264,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('lifted-rendered'), findsNothing);
       expect(
-        find.text('“Lifted” requires WaveCrux Pro.'),
+        find.text(
+          '“Lifted” requires WaveCrux Pro and was left out; the rest stands.',
+        ),
         findsOneWidget,
       );
     });

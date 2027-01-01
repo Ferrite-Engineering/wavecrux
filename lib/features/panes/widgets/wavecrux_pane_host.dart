@@ -3,8 +3,8 @@
 
 import 'dart:async';
 
+import 'package:crux_ide_layout/crux_ide_layout.dart';
 import 'package:crux_material/crux_material.dart';
-import 'package:crux_theme/crux_theme.dart';
 import 'package:crux_window_chrome/crux_window_chrome.dart';
 import 'package:crux_workspace/crux_workspace.dart' as crux;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -38,7 +38,7 @@ import 'package:wavecrux/shared/widgets/lazy_indexed_stack.dart';
 /// behaviour via the package's additive seams:
 /// - `stackBuilder` → [LazyIndexedStack] (one-at-a-time GPU surface init,
 ///   avoiding the Windows/Intel driver crash).
-/// - `splitLayoutBuilder` → [_ResizablePaneRow] (drag-resizable splitter).
+/// - `splitLayoutBuilder` → [_FoldAwarePaneRow] (the shared resizable split, locked on a hinge).
 /// - `paneTrailingActionsBuilder` → the Pane Render Stats `i`-icon + the
 ///   split-pane-right button (preserving the `paneRenderStatsAnchor_<paneId>`
 ///   / `tabBarSplitPaneRightButton` keys).
@@ -143,7 +143,7 @@ class WaveCruxPaneHost extends ConsumerWidget {
       stackBuilder: (index, children) =>
           LazyIndexedStack(index: index, children: children),
       splitLayoutBuilder: (context, panes) =>
-          _ResizablePaneRow(children: panes),
+          _FoldAwarePaneRow(children: panes),
       paneTrailingActionsBuilder: (context, paneId) =>
           _PaneTrailingActions(paneId: paneId, metrics: metrics),
       // The shared menu (path header, Reveal, the close block), with
@@ -264,9 +264,8 @@ class _PaneTrailingActions extends ConsumerWidget {
             builder: (anchorContext) => SizedBox(
               width: metrics.toolbarButton,
               height: metrics.toolbarHeight,
-              child: IconButton(
+              child: CruxIconButton(
                 key: ValueKey('paneRenderStatsAnchor_${paneId.value}'),
-                padding: EdgeInsets.zero,
                 iconSize: metrics.iconSize,
                 tooltip: l10n.paneRenderStatsAnchorTooltip,
                 onPressed: () => PaneRenderStatsPopover.showAnchoredTo(
@@ -281,9 +280,8 @@ class _PaneTrailingActions extends ConsumerWidget {
           SizedBox(
             width: metrics.toolbarButton,
             height: metrics.toolbarHeight,
-            child: IconButton(
+            child: CruxIconButton(
               key: const ValueKey('tabBarSplitPaneRightButton'),
-              padding: EdgeInsets.zero,
               iconSize: metrics.iconSize,
               tooltip: l10n.tabBarSplitPaneRightTooltip,
               onPressed: () => unawaited(_splitAndMoveRightmost(ref)),
@@ -312,117 +310,39 @@ class _PaneTrailingActions extends ConsumerWidget {
   }
 }
 
-/// Row that renders two panes with a drag-resizable splitter between them.
-/// Holds the user's split fraction in local state; resets to 0.5 whenever the
-/// [children] identity changes (e.g. unsplit → split). Moved verbatim from the
-/// pre-consolidation local `PaneHost`.
-class _ResizablePaneRow extends StatefulWidget {
-  const _ResizablePaneRow({required this.children});
+/// The shared drag-resizable split row, with the one WaveCrux addition: a
+/// half-folded foldable held like a book puts one pane on each page, the
+/// crease band becomes the gap and the divider cannot be dragged off it.
+/// The widget tree is the same either way, so a posture change re-lays the
+/// panes out without remounting them. No hinge: `crease` is always null and
+/// this is the plain row, its ratio the workspace's `splitFraction`.
+class _FoldAwarePaneRow extends ConsumerWidget {
+  const _FoldAwarePaneRow({required this.children});
 
   final List<Widget> children;
 
   @override
-  State<_ResizablePaneRow> createState() => _ResizablePaneRowState();
-}
-
-class _ResizablePaneRowState extends State<_ResizablePaneRow> {
-  static const double _kSplitterWidth = 6;
-  static const double _kHitWidth = 12;
-  static const double _kMinPaneWidthDp = 240;
-
-  double _leftFraction = 0.5;
-
-  /// Pointer over the splitter, or a drag in progress: the bar lights up.
-  bool _hovered = false;
-  bool _dragging = false;
-
-  @override
-  Widget build(BuildContext context) {
-    if (widget.children.length != 2) {
-      return Row(
-        children: [
-          for (final c in widget.children) Expanded(child: c),
-        ],
-      );
-    }
-    final colorScheme = Theme.of(context).colorScheme;
-    // The theme's `splitter` / `splitter.hover` chrome tokens when it sets
-    // them, as the dock splitters (crux_ide_layout) read them; otherwise the
-    // Material defaults the dock splitters fall back to.
-    final chrome = CruxChromeColors.of(context);
-    final splitterColor = (_hovered || _dragging)
-        ? chrome?.splitterHover ?? colorScheme.primary
-        : chrome?.splitter ?? colorScheme.outlineVariant;
-    // A half-folded foldable held like a book puts one pane on each page: the
-    // crease band becomes the gap and the splitter cannot be dragged off it.
-    // The widget tree is the same either way, so a posture change re-lays
-    // the panes out without remounting them. No hinge: `crease` is always
-    // null and this is the plain drag-resizable row.
+  Widget build(BuildContext context, WidgetRef ref) {
+    final fraction = ref.watch(
+      workspaceProvider.select((ws) => ws.value?.splitFraction),
+    );
     return FoldLocalCrease(
       posture: FoldPosture.book,
-      builder: (context, crease) => LayoutBuilder(
-        builder: (context, constraints) {
-          final totalWidth = constraints.maxWidth;
+      builder: (context, crease) => crux.CruxResizablePaneRow(
+        fraction: fraction,
+        onFractionChanged: (next) => unawaited(
+          ref.read(workspaceProvider.notifier).setSplitFraction(next),
+        ),
+        lockedLayout: (totalWidth) {
           final book = bookSplit(crease, totalWidth);
-          final splitterWidth = book?.gap ?? _kHitWidth;
-          final usable = (totalWidth - splitterWidth).clamp(
-            0.0,
-            double.infinity,
-          );
-          final minFrac = usable > 0
-              ? (_kMinPaneWidthDp / usable).clamp(0.0, 0.5)
-              : 0.0;
-          final maxFrac = 1.0 - minFrac;
-          final clampedFrac = _leftFraction.clamp(minFrac, maxFrac);
-          final leftWidth = book?.leftWidth ?? usable * clampedFrac;
-          final rightWidth = book?.rightWidth ?? usable - leftWidth;
-
-          return Row(
-            children: [
-              SizedBox(width: leftWidth, child: widget.children[0]),
-              MouseRegion(
-                cursor: book == null
-                    ? SystemMouseCursors.resizeColumn
-                    : MouseCursor.defer,
-                onEnter: (_) => setState(() => _hovered = true),
-                onExit: (_) => setState(() => _hovered = false),
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onHorizontalDragStart: book != null
-                      ? null
-                      : (_) => setState(() => _dragging = true),
-                  onHorizontalDragEnd: book != null
-                      ? null
-                      : (_) => setState(() => _dragging = false),
-                  onHorizontalDragCancel: book != null
-                      ? null
-                      : () => setState(() => _dragging = false),
-                  onHorizontalDragUpdate: book != null
-                      ? null
-                      : (details) {
-                          if (usable <= 0) return;
-                          setState(() {
-                            final next =
-                                (leftWidth + details.delta.dx) / usable;
-                            _leftFraction = next.clamp(minFrac, maxFrac);
-                          });
-                        },
-                  child: SizedBox(
-                    width: splitterWidth,
-                    child: Center(
-                      child: Container(
-                        key: const ValueKey('paneSplitterBar'),
-                        width: book == null ? _kSplitterWidth : 0,
-                        color: splitterColor,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              SizedBox(width: rightWidth, child: widget.children[1]),
-            ],
+          if (book == null) return null;
+          return crux.CruxLockedPaneSplit(
+            startWidth: book.leftWidth,
+            gap: book.gap,
+            endWidth: book.rightWidth,
           );
         },
+        children: children,
       ),
     );
   }

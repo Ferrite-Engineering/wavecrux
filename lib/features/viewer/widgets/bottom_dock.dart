@@ -4,6 +4,7 @@
 import 'dart:async';
 
 import 'package:crux_dock/crux_dock.dart';
+import 'package:crux_ide_layout/crux_ide_layout.dart';
 import 'package:crux_license/crux_license.dart';
 import 'package:crux_material/crux_material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -375,11 +376,11 @@ Widget _dockAction({
   required IconData icon,
   required String tooltip,
   required VoidCallback onPressed,
-}) => IconButton(
+}) => CruxIconButton(
   icon: Icon(icon, size: kCruxDockIconSize),
   tooltip: tooltip,
   onPressed: onPressed,
-  visualDensity: VisualDensity.compact,
-  padding: EdgeInsets.zero,
-  constraints: const BoxConstraints.tightFor(width: 28, height: 28),
+  // The dock strip is 28 px tall on every layout; the touch target of
+  // CruxIconButton would crowd the tabs out of it.
+  size: 28,
 );

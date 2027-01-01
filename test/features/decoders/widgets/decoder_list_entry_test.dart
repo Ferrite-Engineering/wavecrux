@@ -370,6 +370,92 @@ void main() {
     expect(setup.container.read(activeDecodersProvider), isEmpty);
   });
 
+  // ── row color ────────────────────────────────────────────────────────
+  Future<L10N> openMenu(WidgetTester tester) async {
+    final l10n = L10N.of(tester.element(find.byType(DecoderListEntry)));
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byType(DecoderListEntry)),
+      kind: PointerDeviceKind.mouse,
+      buttons: kSecondaryMouseButton,
+    );
+    await gesture.up();
+    await tester.pumpAndSettle();
+    return l10n;
+  }
+
+  Color swatchColor(WidgetTester tester) {
+    final swatch = tester.widget<Container>(
+      find
+          .descendant(
+            of: find.byType(DecoderListEntry),
+            matching: find.byWidgetPredicate(
+              (w) =>
+                  w is Container &&
+                  w.decoration is BoxDecoration &&
+                  (w.decoration! as BoxDecoration).shape == BoxShape.circle,
+            ),
+          )
+          .first,
+    );
+    return (swatch.decoration! as BoxDecoration).color!;
+  }
+
+  testWidgets('a row with its own color draws it in place of the palette '
+      'color', (tester) async {
+    final own = _decoder('d0', 'spi').copyWith(argbColor: 0xFFFF8800);
+    final setup = _build(decoder: own);
+    addTearDown(setup.container.dispose);
+    await tester.pumpWidget(setup.widget);
+    await tester.pump();
+    expect(swatchColor(tester), const Color(0xFFFF8800));
+  });
+
+  testWidgets("the menu has the signal row's Change Color item, and no Reset "
+      'Color while the row has no color of its own', (tester) async {
+    final setup = _build(decoder: _decoder('d0', 'spi'));
+    addTearDown(setup.container.dispose);
+    await tester.pumpWidget(setup.widget);
+    await tester.pump();
+    final l10n = await openMenu(tester);
+    expect(find.text(l10n.signalListChangeColor), findsOneWidget);
+    expect(find.text(l10n.decoderLaneResetColor), findsNothing);
+  });
+
+  testWidgets('Change Color opens the picker as Decoder Color, and Apply '
+      'gives the row its own color', (tester) async {
+    final setup = _build(decoder: _decoder('d0', 'spi'));
+    addTearDown(setup.container.dispose);
+    await tester.pumpWidget(setup.widget);
+    await tester.pump();
+    final l10n = await openMenu(tester);
+    await tester.tap(find.text(l10n.signalListChangeColor));
+    await tester.pumpAndSettle();
+
+    expect(find.text(l10n.decoderColorPickerTitle), findsOneWidget);
+    await tester.tap(find.text(l10n.colorPickerApply));
+    await tester.pumpAndSettle();
+    // Applied unchanged, the row now owns the color it was drawn in.
+    expect(
+      setup.container.read(activeDecodersProvider).single.argbColor,
+      transactionLaneColorForIndex(0).toARGB32(),
+    );
+  });
+
+  testWidgets("Reset Color takes the row's own color back", (tester) async {
+    final own = _decoder('d0', 'spi').copyWith(argbColor: 0xFFFF8800);
+    final setup = _build(decoder: own);
+    addTearDown(setup.container.dispose);
+    await tester.pumpWidget(setup.widget);
+    await tester.pump();
+    final l10n = await openMenu(tester);
+    await tester.tap(find.text(l10n.decoderLaneResetColor));
+    await tester.pumpAndSettle();
+    expect(
+      setup.container.read(activeDecodersProvider).single.argbColor,
+      isNull,
+    );
+  });
+
   // ── color matches palette index ──────────────────────────────────────
   testWidgets('lane color is consistent across indices', (tester) async {
     // Two indices → two distinct palette entries unless they wrap.

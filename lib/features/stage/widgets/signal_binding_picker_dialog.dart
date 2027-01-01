@@ -105,13 +105,10 @@ class _SignalBindingPickerDialogState
               style: Theme.of(context).textTheme.bodySmall,
             ),
             const SizedBox(height: 8),
-            TextField(
+            CruxTextField(
               autofocus: true,
-              decoration: InputDecoration(
-                isDense: true,
-                hintText: l10n.signalBindingPickerSearchHint,
-                prefixIcon: const Icon(Icons.search, size: 18),
-              ),
+              placeholder: l10n.signalBindingPickerSearchHint,
+              leading: const Icon(Icons.search),
               onChanged: (v) => setState(() => _query = v),
             ),
             const SizedBox(height: 8),

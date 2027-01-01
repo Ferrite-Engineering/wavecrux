@@ -77,7 +77,11 @@ class SessionNotifier extends _$SessionNotifier {
   ///
   /// Updates [state] to [filePath] and adds it to the recent files list.
   /// Throws [SessionSaveException] on failure.
-  Future<void> saveToPath(String filePath) async {
+  ///
+  /// [trigger] is what the audit line says asked for the save: `user` for
+  /// File > Save Session, `wcp` for a remote control client's
+  /// `wavecrux.saveSession`. The file written is the same either way.
+  Future<void> saveToPath(String filePath, {String trigger = 'user'}) async {
     final session = _snapshot();
     // Read before the await: a `Ref` is invalid across an async gap.
     final audit = ref.read(cruxAuditRecorderProvider);
@@ -98,7 +102,7 @@ class SessionNotifier extends _$SessionNotifier {
       // it must not export.
       payload: <String, Object?>{
         'file': p.basename(filePath),
-        'trigger': 'user',
+        'trigger': trigger,
       },
     );
   }
@@ -458,20 +462,20 @@ class SessionNotifier extends _$SessionNotifier {
     // moment it queries `signalValuesAtCursor` after restore. Without this,
     // `source.isSignalLoaded(ref)` returns false for every signal until the
     // canvas paints (which is what normally calls `loadSignal`), so the
-    // value panel stays empty until the user nudges the cursor. Errors are
-    // swallowed per-signal — a single bad ref must not abort the restore.
+    // value panel stays empty until the user nudges the cursor. The Stage
+    // bindings join the rows: the signals load as one set (one pass over an
+    // FST, not one per signal), and every ref is attempted even when one
+    // fails.
     if (source != null) {
-      final refs = _flattenSignalRefs(
-        ref.read(signalGroupsProvider).entries,
-      );
-      for (final signalRef in refs) {
-        if (source.isSignalLoaded(signalRef)) continue;
-        try {
-          await source.loadSignal(signalRef);
-        } on Object {
-          // Best-effort: missing/unknown signal ref in the persisted session
-          // (file changed since save) must not abort the rest of the restore.
-        }
+      final refs = {
+        ..._flattenSignalRefs(ref.read(signalGroupsProvider).entries),
+        ...BindingPaths.stageRefs(stageWorkspace),
+      };
+      try {
+        await source.loadSignals(refs);
+      } on Object {
+        // Best-effort: missing/unknown signal ref in the persisted session
+        // (file changed since save) must not abort the rest of the restore.
       }
     }
 

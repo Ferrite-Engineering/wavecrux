@@ -45,6 +45,19 @@ abstract class WavecruxCommand extends Command<void> {
 
   void emit(String text) => _output.writeln(text);
 
+  /// The item id of the signal row showing [path], from `get_item_list`, or
+  /// a [CliException] when no row shows it.
+  Future<int> itemIdFor(WcpClient client, String path) async {
+    final listResult = await client.call('get_item_list');
+    final items = listResult['items'] as List<dynamic>? ?? [];
+    final item = items
+        .cast<Map<String, dynamic>>()
+        .where((i) => i['path'] == path)
+        .firstOrNull;
+    if (item == null) throw CliException('Signal not found in viewer: $path');
+    return item['id'] as int;
+  }
+
   void emitResult(
     Map<String, dynamic> result,
     String Function(Map<String, dynamic> r) formatter,
@@ -153,6 +166,73 @@ class RemoveCommand extends WavecruxCommand {
         'ids': [item['id']],
       });
       emitResult({'path': rest.first}, (_) => 'Removed: ${rest.first}');
+    });
+  }
+}
+
+// ── color ─────────────────────────────────────────────────────────────────────
+
+/// Colors a signal row, or with `--decoder` a decoder row.
+class ColorCommand extends WavecruxCommand {
+  ColorCommand({required super.output, required super.factory}) {
+    argParser.addOption(
+      'decoder',
+      help:
+          'Color this decoder row (an instance id from "decoders") instead '
+          'of a signal row. The color "inherit" gives it back its data '
+          "signal's color.",
+      valueHelp: 'instance',
+    );
+  }
+
+  @override
+  String get name => 'color';
+
+  @override
+  String get description =>
+      'Set the color of a signal row, or of a decoder row with --decoder.';
+
+  @override
+  String get invocation =>
+      'wavecrux-ctl [options] color <signal_path> <color>\n'
+      '       wavecrux-ctl [options] color --decoder <instance> <color|inherit>';
+
+  @override
+  Future<void> run() async {
+    final rest = argResults!.rest;
+    final instance = argResults!['decoder'] as String?;
+    if (instance != null) {
+      if (rest.length != 1) {
+        usageException('Expected: color --decoder <instance> <color|inherit>');
+      }
+      await withClient((client) async {
+        final result = await client.call('set_item_color', {
+          'instance': instance,
+          'color': rest.first,
+        });
+        emitResult(result, (_) => 'Colored decoder $instance: ${rest.first}');
+      });
+      return;
+    }
+    if (rest.length != 2) {
+      usageException('Expected: color <signal_path> <color>');
+    }
+    final path = rest[0];
+    await withClient((client) async {
+      final listResult = await client.call('get_item_list');
+      final items = listResult['items'] as List<dynamic>? ?? [];
+      final item = items
+          .cast<Map<String, dynamic>>()
+          .where((i) => i['path'] == path)
+          .firstOrNull;
+      if (item == null) {
+        throw CliException('Signal not found in viewer: $path');
+      }
+      final result = await client.call('set_item_color', {
+        'id': item['id'],
+        'color': rest[1],
+      });
+      emitResult(result, (_) => 'Colored $path: ${rest[1]}');
     });
   }
 }

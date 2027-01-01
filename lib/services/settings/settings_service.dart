@@ -34,13 +34,14 @@ Future<List<String>> peekIsaTableDirectories() async {
 ///
 /// Delegates the cross-suite portion to [crux.CoreSettingsCodec] and adds
 /// load/save for the wavecrux-specific fields (`waveformFontSize`,
-/// `defaultDisplayFormat`, `defaultLaneHeight`, `autoConvertLargeVcd`,
+/// `defaultDisplayFormat`, `defaultLaneHeight`,
 /// `remoteControlEnabled`, `remoteControlPort`, `cxpEditorCommand`). The CXP
 /// server's own four settings are saved by `cruxCxpSettingsProvider`, never
 /// here, so an unrelated settings save cannot overwrite them. Uses the same `settings.*`
 /// SharedPreferences key namespace WaveCrux has shipped with since v0, so
 /// existing user preferences survive the migration to the cross-suite
-/// settings shape.
+/// settings shape. A stored `settings.autoConvertLargeVcd` from an older
+/// build is never read and is left in place, so old preference files load.
 class WaveCruxSettingsCodec implements crux.SettingsCodec<AppSettings> {
   /// Const constructor — codec is stateless.
   const WaveCruxSettingsCodec();
@@ -48,7 +49,6 @@ class WaveCruxSettingsCodec implements crux.SettingsCodec<AppSettings> {
   static const _kFontSize = 'settings.waveformFontSize';
   static const _kDefaultFormat = 'settings.defaultDisplayFormat';
   static const _kDefaultLaneHeight = 'settings.defaultLaneHeight';
-  static const _kAutoConvertVcd = 'settings.autoConvertLargeVcd';
   static const _kRemoteControlEnabled = 'settings.remoteControlEnabled';
   static const _kRemoteControlPort = 'settings.remoteControlPort';
   static const _kCxpEditorCommand = 'settings.cxpEditorCommand';
@@ -90,7 +90,6 @@ class WaveCruxSettingsCodec implements crux.SettingsCodec<AppSettings> {
         16,
         200,
       ),
-      autoConvertLargeVcd: prefs.getBool(_kAutoConvertVcd) ?? true,
       remoteControlEnabled: prefs.getBool(_kRemoteControlEnabled) ?? false,
       remoteControlPort: (prefs.getInt(_kRemoteControlPort) ?? 54321).clamp(
         1,
@@ -132,7 +131,6 @@ class WaveCruxSettingsCodec implements crux.SettingsCodec<AppSettings> {
       prefs.setDouble(_kFontSize, settings.waveformFontSize),
       prefs.setInt(_kDefaultFormat, settings.defaultDisplayFormat.index),
       prefs.setInt(_kDefaultLaneHeight, settings.defaultLaneHeight),
-      prefs.setBool(_kAutoConvertVcd, settings.autoConvertLargeVcd),
       prefs.setBool(_kRemoteControlEnabled, settings.remoteControlEnabled),
       prefs.setInt(_kRemoteControlPort, settings.remoteControlPort),
       prefs.setString(_kCxpEditorCommand, settings.cxpEditorCommand),

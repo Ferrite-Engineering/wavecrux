@@ -1,6 +1,7 @@
 // Copyright 2026 Ferrite Engineering LLC
 // SPDX-License-Identifier: Apache-2.0
 
+import 'package:crux_ide_layout/crux_ide_layout.dart';
 import 'package:crux_material/crux_material.dart';
 import 'package:wavecrux/core/mobile_metrics.dart';
 import 'package:wavecrux/domain/enums/device_class.dart';
@@ -100,21 +101,13 @@ class RecoveryBanner extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               if (canResume)
-                TextButton(
+                CruxButton(
+                  label: l10n.recoveryBannerResumeAction,
                   onPressed: onResume,
-                  style: TextButton.styleFrom(
-                    foregroundColor: scheme.onErrorContainer,
-                    minimumSize: Size(metrics.touchTarget, metrics.touchTarget),
-                  ),
-                  child: Text(l10n.recoveryBannerResumeAction),
                 ),
-              TextButton(
+              CruxButton(
+                label: l10n.recoveryBannerResetAction,
                 onPressed: onReset,
-                style: TextButton.styleFrom(
-                  foregroundColor: scheme.onErrorContainer,
-                  minimumSize: Size(metrics.touchTarget, metrics.touchTarget),
-                ),
-                child: Text(l10n.recoveryBannerResetAction),
               ),
               // No Tooltip here: this strip renders *above* the app's
               // Navigator (it's a sibling of the routed content in
@@ -123,6 +116,9 @@ class RecoveryBanner extends StatelessWidget {
               // the moment the recovery banner appears. The accessible name is
               // preserved via Semantics; the close glyph is conventional and the
               // strip's other actions carry visible text labels.
+              // Stays a Material IconButton on purpose: the owned
+              // CruxIconButton hosts a Tooltip, and this strip sits above the
+              // Navigator's Overlay on every layout.
               Semantics(
                 label: l10n.recoveryBannerDismissLabel,
                 button: true,

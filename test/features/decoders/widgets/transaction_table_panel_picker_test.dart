@@ -33,6 +33,7 @@ import 'package:wavecrux/features/decoders/providers/active_decoders_provider.da
 import 'package:wavecrux/features/decoders/widgets/transaction_table_panel.dart';
 import 'package:wavecrux/l10n/generated/l10n.dart';
 import 'package:wavecrux/plugins/decoder_registry.dart';
+import '../../../helpers/crux_control_finders.dart';
 
 /// A save picker that answers only when the test says so.
 class _PendingSavePicker extends FilePickerPlatform {
@@ -114,7 +115,7 @@ void main() {
     await tester.pumpAndSettle();
     final l10n = L10N.of(tester.element(find.byType(TransactionTablePanel)));
 
-    await tester.tap(find.text(l10n.transactionTableExportCsv));
+    await tester.tap(findCruxButton(l10n.transactionTableExportCsv));
     await tester.pump();
     expect(container.read(systemDialogInFlightProvider), isTrue);
 

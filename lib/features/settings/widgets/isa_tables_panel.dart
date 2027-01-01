@@ -1,6 +1,7 @@
 // Copyright 2026 Ferrite Engineering LLC
 // SPDX-License-Identifier: Apache-2.0
 
+import 'package:crux_ide_layout/crux_ide_layout.dart';
 import 'package:crux_material/crux_material.dart';
 import 'package:crux_theme/crux_theme.dart'
     show kCruxMonoFontFamily, kCruxMonoFontFamilyFallback;
@@ -69,10 +70,10 @@ class IsaTablesPanel extends ConsumerWidget {
         const SizedBox(height: 8),
         Row(
           children: [
-            TextButton.icon(
-              icon: const Icon(Icons.create_new_folder_outlined, size: 18),
-              label: Text(l10n.isaTablesAddDirectory),
+            CruxButton(
+              label: l10n.isaTablesAddDirectory,
               onPressed: () => _addDirectory(ref),
+              icon: Icons.create_new_folder_outlined,
             ),
             const Spacer(),
             scan.when(
@@ -183,7 +184,7 @@ class _DirectoryRow extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
             ),
           ),
-          IconButton(
+          CruxIconButton(
             icon: const Icon(Icons.close, size: 18),
             tooltip: l10n.isaTablesRemoveDirectory,
             onPressed: onRemove,

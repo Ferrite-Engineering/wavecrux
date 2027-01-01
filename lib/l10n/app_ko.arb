@@ -2316,10 +2316,43 @@
   "@decoderConfigSelectSignal": {
     "description": "Placeholder hint text in a signal binding dropdown in the decoder config dialog"
   },
+  "decoderConfigSignalPickerTitle": "{signalName} 신호 선택",
+  "@decoderConfigSignalPickerTitle": {
+    "description": "Title of the filterable signal list opened from a signal binding in the decoder configuration; signalName is the binding's name, e.g. rx",
+    "placeholders": {
+      "signalName": {
+        "type": "String"
+      }
+    }
+  },
+  "decoderConfigSignalFilterHint": "입력하여 신호 경로로 필터링",
+  "@decoderConfigSignalFilterHint": {
+    "description": "Hint in the filter field of the signal list opened from a decoder signal binding"
+  },
+  "decoderConfigSignalNoMatch": "이 필터와 일치하는 신호가 없습니다.",
+  "@decoderConfigSignalNoMatch": {
+    "description": "Shown in the decoder signal list when no signal path contains the typed text"
+  },
+  "decoderConfigSignalNone": "없음",
+  "@decoderConfigSignalNone": {
+    "description": "First row of the decoder signal list for an optional binding: leaves the binding empty"
+  },
   "decoderConfigValidationError": "모든 필수 신호 바인딩을 지정해야 합니다",
   "@decoderConfigValidationError": {
     "description": "Validation error shown when the user tries to add a decoder without assigning all required signal bindings"
   },
+  "decoderConfigInputsSection": "입력",
+  "decoderConfigSelectInput": "디코더 선택",
+  "decoderConfigInputNone": "없음",
+  "decoderConfigInputRequiredError": "필수 입력마다 디코더를 선택하세요.",
+  "decoderPickerReadsStream": "{stream} 읽기",
+  "decoderInputStatusUnbound": "입력 디코더가 선택되지 않았습니다",
+  "decoderInputStatusUnavailable": "입력 디코더를 이 빌드에서 사용할 수 없습니다",
+  "decoderInputStatusWithheld": "입력 디코더가 이 시트에서 라이선스되지 않았습니다",
+  "decoderInputStatusFailed": "입력 디코더가 오류로 중지되어 아무것도 디코딩되지 않았습니다",
+  "decoderInputStatusCycle": "입력이 루프를 이룹니다",
+  "decoderInputStatusIncompatible": "입력 디코더가 더 이상 일치하는 스트림을 생성하지 않습니다",
+  "decoderInputStatusOnInput": "{input}: {status}",
   "decoderConfigAddButton": "디코더 추가",
   "@decoderConfigAddButton": {
     "description": "Confirm button label in the decoder config dialog that creates and activates the decoder"
@@ -2544,6 +2577,14 @@
   "decoderLaneConfigure": "구성…",
   "@decoderLaneConfigure": {
     "description": "Context menu item on a transaction overlay lane label that opens the config dialog for that decoder instance"
+  },
+  "decoderLaneResetColor": "색상 재설정",
+  "@decoderLaneResetColor": {
+    "description": "Context menu item on a decoder row that removes the color the user gave it, so the row takes the color of its data signal again (or its palette color when it has none)"
+  },
+  "decoderColorPickerTitle": "디코더 색상",
+  "@decoderColorPickerTitle": {
+    "description": "Title of the color picker dialog opened from a decoder row"
   },
   "shortcutActionToggleTransactionTable": "트랜잭션 테이블 전환",
   "@shortcutActionToggleTransactionTable": {
@@ -3512,6 +3553,79 @@
   "@stageInstanceRemoveTooltip": {
     "description": "Tooltip on the close icon that removes a Stage widget instance from the panel"
   },
+  "stageOverlayLoadingSignals": "신호 불러오는 중: {loaded} / {total}",
+  "@stageOverlayLoadingSignals": {
+    "description": "Progress text over a Stage widget while the signals bound to it load. loaded is how many of its bound signals have loaded, total how many it binds.",
+    "placeholders": {
+      "loaded": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "stageOverlayBuilding": "위젯 준비 중: {percent}%",
+  "@stageOverlayBuilding": {
+    "description": "Progress text over a Stage widget while it builds its state from the loaded signals (a framebuffer walking every pixel-clock edge up to the cursor). percent is 0 to 100.",
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "stageOverlayCancel": "취소",
+  "@stageOverlayCancel": {
+    "description": "Button over a Stage widget that stops its signal loads or its state build"
+  },
+  "stageOverlayRetry": "다시 시도",
+  "@stageOverlayRetry": {
+    "description": "Button over a Stage widget, after Cancel, that starts its signal loads or its state build again"
+  },
+  "stageOverlayLoadCancelled": "신호 불러오기를 취소했습니다",
+  "@stageOverlayLoadCancelled": {
+    "description": "Text over a Stage widget after the user canceled the loading of its bound signals"
+  },
+  "stageOverlayBuildCancelled": "위젯 준비를 취소했습니다",
+  "@stageOverlayBuildCancelled": {
+    "description": "Text over a Stage widget after the user canceled the build of its state"
+  },
+  "stageOverlayAnnounceLoading": "{widget}: 신호 불러오는 중",
+  "@stageOverlayAnnounceLoading": {
+    "description": "Screen reader announcement when a Stage widget starts waiting for its bound signals to load. widget is the widget's name.",
+    "placeholders": {
+      "widget": {
+        "type": "String"
+      }
+    }
+  },
+  "stageOverlayAnnounceBuilding": "{widget}: 준비 중",
+  "@stageOverlayAnnounceBuilding": {
+    "description": "Screen reader announcement when a Stage widget starts building its state. widget is the widget's name.",
+    "placeholders": {
+      "widget": {
+        "type": "String"
+      }
+    }
+  },
+  "stageOverlayAnnounceCancelled": "{widget}: 취소됨",
+  "@stageOverlayAnnounceCancelled": {
+    "description": "Screen reader announcement after the user canceled a Stage widget's signal loads or state build. widget is the widget's name.",
+    "placeholders": {
+      "widget": {
+        "type": "String"
+      }
+    }
+  },
+  "stageOverlayAnnounceReady": "{widget}: 준비 완료",
+  "@stageOverlayAnnounceReady": {
+    "description": "Screen reader announcement when a Stage widget that was loading or preparing is ready. widget is the widget's name.",
+    "placeholders": {
+      "widget": {
+        "type": "String"
+      }
+    }
+  },
   "stageInstanceUnboundLabel": "신호 바인드…",
   "@stageInstanceUnboundLabel": {
     "description": "Placeholder text shown for an unbound Stage widget pin"
@@ -3548,6 +3662,47 @@
   "stageBindingsPaneOptionalLabel": "선택 사항",
   "@stageBindingsPaneOptionalLabel": {
     "description": "Sub-label shown under a pin name in the bindings pane to indicate the binding is optional"
+  },
+  "stageConfigEntryWholeNumberError": "정수를 입력하세요.",
+  "@stageConfigEntryWholeNumberError": {
+    "description": "Error under a numeric field of the Stage widget Configuration editor when the typed text is empty or not a whole number. Nothing is saved until it is corrected."
+  },
+  "stageConfigEntryNumberError": "숫자를 입력하세요.",
+  "@stageConfigEntryNumberError": {
+    "description": "Error under a decimal field of the Stage widget Configuration editor when the typed text is empty or not a number. Nothing is saved until it is corrected."
+  },
+  "stageConfigEntryBelowMinError": "{min} 이상의 값을 입력하세요.",
+  "@stageConfigEntryBelowMinError": {
+    "description": "Error under a numeric field of the Stage widget Configuration editor when the typed value is below the smallest allowed value. Nothing is saved until it is corrected.",
+    "placeholders": {
+      "min": {
+        "type": "num",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "stageConfigEntryAboveMaxError": "{max} 이하의 값을 입력하세요.",
+  "@stageConfigEntryAboveMaxError": {
+    "description": "Error under a numeric field of the Stage widget Configuration editor when the typed value is above the largest allowed value. Nothing is saved until it is corrected.",
+    "placeholders": {
+      "max": {
+        "type": "num",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "stageConfigPresetsLabel": "{label} 프리셋",
+  "@stageConfigPresetsLabel": {
+    "description": "Accessible name of the presets pop-up button beside a numeric field in the Stage widget Configuration editor, for example 'Sample rate presets'. label is the field's own label.",
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "stageConfigPresetCustom": "사용자 지정",
+  "@stageConfigPresetCustom": {
+    "description": "Shown in the presets pop-up button beside a numeric field in the Stage widget Configuration editor when the field holds a typed value that matches no preset."
   },
   "stageCreatePanelDialogTitle": "새 Stage 패널 이름 지정",
   "@stageCreatePanelDialogTitle": {
@@ -3728,6 +3883,38 @@
   "@stageRgbLedChannelNote": {
     "description": "Neutral variant of stageRgbLedProUpgradeHint used on iOS/Android. States the same behavior without the 'Open Core ... only' framing or the external upgrade call-to-action, both of which read as an unfinished feature plus an outside purchase link under App Store review guidelines 2.2 and 3.1.1."
   },
+  "stageBoardSegPinHelp": "SEG: 디스플레이 공용 캐소드 버스 seg[6:0] (CA~CG, 비트 0 = A 세그먼트), 액티브 로우. AN과 함께 바인딩하면 디스플레이가 멀티플렉싱되며 AN[i] 자릿값은 사용되지 않습니다.",
+  "@stageBoardSegPinHelp": {
+    "description": "Bindings-pane help for the SEG chip on the Basys 3 and Nexys A7 board widgets (the shared active-low cathode bus of the multiplexed seven-segment display). SEG, AN, CA, CG and seg[6:0] are pin names: keep them untranslated."
+  },
+  "stageBoardDpPinHelp": "DP: 공용 소수점, 액티브 로우. 선택 사항입니다.",
+  "@stageBoardDpPinHelp": {
+    "description": "Bindings-pane help for the DP chip (shared active-low decimal point) on the Basys 3 and Nexys A7 board widgets. DP is a pin name."
+  },
+  "stageBoardAnPinHelp": "AN: 자리마다 하나인 애노드 활성화 신호 an[N-1:0], 액티브 로우이며 an[0]이 가장 오른쪽 자리입니다. 각 자리는 자신의 애노드만 활성화되었던 마지막 구간의 SEG 패턴을 표시하고, 애노드가 멈춘 뒤 한 스캔 주기가 지나면 꺼집니다.",
+  "@stageBoardAnPinHelp": {
+    "description": "Bindings-pane help for the AN chip (active-low anode enables, one per digit) on the Basys 3 and Nexys A7 board widgets. AN, SEG and an[0] are pin names."
+  },
+  "stageBoardMuxDigitHelp": "{name}: 4비트 자릿값으로, 16진 숫자로 표시됩니다. SEG와 AN이 바인딩되어 있으면 사용되지 않습니다.",
+  "@stageBoardMuxDigitHelp": {
+    "description": "Bindings-pane help for a digit slot (AN[0]..AN[7]) on the Basys 3 and Nexys A7 board widgets; {name} is the slot label.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "AN[0]"
+      }
+    }
+  },
+  "stageBoardCathodeDigitHelp": "{name}: 이 디스플레이 전용 캐소드 버스, 액티브 로우(7비트, 또는 비트 7이 소수점인 8비트, 비트 0 = A 세그먼트) 또는 16진 숫자로 표시되는 4비트 자릿값.",
+  "@stageBoardCathodeDigitHelp": {
+    "description": "Bindings-pane help for a HEX0..HEX5 digit slot on the DE10-Lite board widget; {name} is the slot label.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "HEX0"
+      }
+    }
+  },
   "fsmPanelTitle": "FSM: {signalPath}",
   "@fsmPanelTitle": {
     "description": "Title bar of the FSM bubble-diagram panel; shows the source signal path",
@@ -3891,6 +4078,66 @@
     "placeholders": {
       "count": {
         "type": "int"
+      }
+    }
+  },
+  "rtlGenerateMatchCount": "stems 경로 {total}개 중 {matched}개가 열린 파형과 일치합니다. 일치하지 않는 예: {example}",
+  "@rtlGenerateMatchCount": {
+    "description": "Sentence appended to the Generate RTL Stems result: how many of the generated stems paths are in the open waveform's hierarchy, with one path that is not",
+    "placeholders": {
+      "matched": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      },
+      "example": {
+        "type": "String"
+      }
+    }
+  },
+  "rtlGenerateMatchAll": "stems 경로 {count}개 중 {count}개가 열린 파형과 일치합니다.",
+  "@rtlGenerateMatchAll": {
+    "description": "Sentence appended to the Generate RTL Stems result when every generated stems path is in the open waveform's hierarchy",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "rtlGenerateHostTooManyFiles": "선택 항목에 HDL 파일이 {max}개를 넘습니다. 파일 수를 줄이거나 더 작은 폴더를 선택하세요.",
+  "@rtlGenerateHostTooManyFiles": {
+    "description": "Error in the Generate RTL Stems dialog inside an editor host when the picked files or folder hold more HDL files than the limit",
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "rtlGenerateHostSourcesTooLarge": "선택한 소스의 합계가 {max} MB를 넘습니다. 파일 수를 줄이세요.",
+  "@rtlGenerateHostSourcesTooLarge": {
+    "description": "Error in the Generate RTL Stems dialog inside an editor host when the picked HDL sources are larger in total than the limit, in megabytes",
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "rtlGenerateHostStemsTooLarge": "stems 파일이 {max} MB를 넘어 편집기가 인덱싱하지 않습니다. 더 작은 최상위 모듈을 선택하세요.",
+  "@rtlGenerateHostStemsTooLarge": {
+    "description": "Error in the Generate RTL Stems dialog inside an editor host when the generated stems file is larger than the editor's stems index reads, in megabytes",
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "rtlGenerateHostRefused": "편집기가 요청을 거부했습니다 ({reason}).",
+  "@rtlGenerateHostRefused": {
+    "description": "Error in the Generate RTL Stems dialog inside an editor host when the editor refused to pick or save files; reason is a short code such as malformed",
+    "placeholders": {
+      "reason": {
+        "type": "String"
       }
     }
   },
@@ -7040,6 +7287,8 @@
   "settingsExtensionsSection": "확장 기능",
   "settingsRestoreTabsOnLaunchLabel": "시작 시 탭 복원",
   "settingsRestoreTabsOnLaunchDescription": "WaveCrux를 시작할 때 이전 세션의 탭을 다시 엽니다. 끄더라도 저장된 세션은 디스크에 남아 있으므로 다시 켜면 복원됩니다.",
+  "settingsDiagnosticsEnabledLabel": "진단 사용",
+  "settingsDiagnosticsEnabledDescription": "도구 메뉴에서 탭 진단과 앱 진단을 사용할 수 있게 합니다. 디버그 및 프로파일 빌드에서는 항상 켜져 있습니다.",
   "editorDiscardConfirmTitle": "변경 사항을 버리시겠습니까?",
   "editorDiscardConfirmBody": "저장되지 않은 변경 사항이 있습니다. 버리시겠습니까?",
   "editorDiscardConfirmDiscard": "버리기",

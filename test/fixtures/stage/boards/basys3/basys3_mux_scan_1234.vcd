@@ -1,0 +1,78 @@
+$date
+  hand-authored fixture
+$end
+$version
+  hand-authored for the multiplexed seven-segment decoder tests
+$end
+$comment
+  A Basys 3 style display scanning "12.34" at 1 kHz: four digits, 250 us
+  each, an[3:0] / seg[6:0] / dp active low as in the Digilent Basys 3
+  master XDC. seg bit 0 = CA (segment a) ... bit 6 = CG (segment g).
+  Patterns: 4 = 0011001, 3 = 0110000, 2 = 0100100, 1 = 1111001 (g..a).
+  Three full scans from 0 us, the scan stops (an = 1111) at 3000 us, the
+  anodes go X at 5000 us. See
+  test/features/stage/widgets/primitives/seven_segment_mux_test.dart for
+  the derivation of each expected value.
+$end
+$timescale 1us $end
+$scope module top $end
+$var wire 4 ! an [3:0] $end
+$var wire 7 " seg [6:0] $end
+$var wire 1 # dp $end
+$upscope $end
+$enddefinitions $end
+#0
+$dumpvars
+b1110 !
+b0011001 "
+1#
+$end
+#250
+b1101 !
+b0110000 "
+1#
+#500
+b1011 !
+b0100100 "
+0#
+#750
+b0111 !
+b1111001 "
+1#
+#1000
+b1110 !
+b0011001 "
+1#
+#1250
+b1101 !
+b0110000 "
+1#
+#1500
+b1011 !
+b0100100 "
+0#
+#1750
+b0111 !
+b1111001 "
+1#
+#2000
+b1110 !
+b0011001 "
+1#
+#2250
+b1101 !
+b0110000 "
+1#
+#2500
+b1011 !
+b0100100 "
+0#
+#2750
+b0111 !
+b1111001 "
+1#
+#3000
+b1111 !
+#5000
+bxxxx !
+#5500

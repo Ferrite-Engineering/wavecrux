@@ -11,6 +11,7 @@ import 'package:wavecrux/domain/models/named_enum_config.dart';
 import 'package:wavecrux/features/settings/widgets/custom_translator_editor_dialog.dart';
 import 'package:wavecrux/l10n/generated/l10n.dart';
 import 'package:wavecrux/shared/widgets/named_enum_table_form.dart';
+import '../../../helpers/crux_control_finders.dart';
 
 Future<CustomTranslatorDef?> _open(
   WidgetTester tester, {
@@ -70,7 +71,7 @@ void main() {
     expect(find.text('Edit Translator'), findsOneWidget);
     expect(find.text('AXI'), findsOneWidget);
     // Add-field control is present.
-    expect(find.text('Add Field'), findsOneWidget);
+    expect(findCruxButton('Add Field'), findsOneWidget);
   });
 
   testWidgets('a filled field row keeps a visible caption for every value, '
@@ -164,7 +165,13 @@ void main() {
       expect(tester.takeException(), isNull);
       // Dismiss via Cancel before the next locale so routes don't stack —
       // editor dialogs are barrier-non-dismissible (suite dialog canon).
-      await tester.tap(find.byType(OutlinedButton).first);
+      await tester.tap(
+        find
+            .byWidgetPredicate(
+              (w) => w is CruxButton && w.variant == CruxButtonVariant.normal,
+            )
+            .first,
+      );
       await tester.pumpAndSettle();
     }
   });

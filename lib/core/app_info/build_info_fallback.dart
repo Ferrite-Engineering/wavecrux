@@ -3,7 +3,7 @@
 
 /// Build metadata for the About dialog.
 ///
-/// The release build scripts (`scripts/_build_info.sh`, sourced by
+/// The release build scripts (`crux-shared/tool/build-info.sh`, sourced by
 /// `build_macos.sh`, `build_linux.sh` and `build_windows.sh`) pass the commit,
 /// architecture, Flutter version and build year as `--dart-define`s, and this
 /// file reads them with `String.fromEnvironment`. A local build passes none

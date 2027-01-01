@@ -9,6 +9,7 @@ import 'package:wavecrux/domain/models/signal_binding.dart';
 import 'package:wavecrux/domain/models/stage_instance.dart';
 import 'package:wavecrux/domain/models/stage_widget_slot.dart';
 import 'package:wavecrux/features/stage/widgets/boards/board_stage_renderer.dart';
+import 'package:wavecrux/features/stage/widgets/boards/seven_segment_board_pins.dart';
 import 'package:wavecrux/features/stage/widgets/primitives/led_stage_widget.dart';
 import 'package:wavecrux/features/stage/widgets/primitives/seven_segment_stage_widget.dart';
 import 'package:wavecrux/features/stage/widgets/primitives/toggle_switch_stage_widget.dart';
@@ -18,10 +19,22 @@ import 'package:wavecrux/l10n/generated/l10n.dart';
 /// development board.
 ///
 /// The board exposes 16 LEDs, 16 slide switches, 5 push buttons, and a
-/// 4-digit common-anode seven-segment display. Slot names mirror the
-/// vendor constraint-file pin names (`led0`–`led15`, `sw0`–`sw15`,
-/// `btnC`/`btnU`/`btnL`/`btnR`/`btnD`, `digit0`–`digit3`) so users can
-/// drop-in their top-level ports.
+/// 4-digit common-anode seven-segment display.
+///
+/// The LED, switch and button slots follow the master XDC's port names
+/// (`led[i]` as `led0`–`led15`, `sw[i]` as `sw0`–`sw15`,
+/// `btnC`/`btnU`/`btnL`/`btnR`/`btnD`), so a design's top-level ports bind
+/// by name. The display binds two ways:
+///
+/// - as on the real board, through the `seg` (cathodes `seg[6:0]`, CA..CG,
+///   active low), `dp` (active low, optional) and `an` (anodes `an[3:0]`,
+///   active low, an[0] rightmost) chips, multiplexed: see
+///   `seven_segment_mux.dart` for how each digit is lit between scans;
+/// - per digit, `digit0`–`digit3` (digit0 rightmost, lit by an[0]), each
+///   a 4-bit value decoded to a hex digit. These are not XDC names.
+///
+/// When `seg` and `an` are both bound the multiplexed display takes
+/// precedence over the `digitN` values.
 class Basys3StageWidget extends CompoundStageWidget {
   const Basys3StageWidget();
 
@@ -71,7 +84,8 @@ class Basys3StageWidget extends CompoundStageWidget {
   /// Slot layout in normalized board coordinates (0..1 in each axis).
   ///
   /// Visual layout:
-  /// - Seven-segment display: top-left
+  /// - Seven-segment display: top-left; digit0 / AN[0] rightmost
+  /// - `seg` / `dp` / `an` chips: right of the display
   /// - Push button cross: top-right (btnU / btnL btnC btnR / btnD)
   /// - 16 LEDs in a row above the switches; LED[0] rightmost
   /// - 16 slide switches at the bottom; SW[0] rightmost
@@ -86,7 +100,10 @@ class Basys3StageWidget extends CompoundStageWidget {
     for (final slot in _slots)
       SignalBinding(
         name: slot.name,
-        description: slot.label ?? slot.name,
+        description:
+            SevenSegmentBoardPins.muxDescription(slot) ??
+            slot.label ??
+            slot.name,
         bitWidth: _slotBitWidth(slot),
       ),
   ];
@@ -144,7 +161,8 @@ class Basys3StageWidget extends CompoundStageWidget {
         ),
     ];
 
-    // Seven-segment display: top-left, four digits left-to-right.
+    // Seven-segment display: top-left. digit0 (lit by an[0]) is the
+    // rightmost digit, as on the board.
     const segLeft = 0.04;
     const segRight = 0.46;
     const segTop = 0.10;
@@ -155,13 +173,27 @@ class Basys3StageWidget extends CompoundStageWidget {
         StageWidgetSlot(
           name: 'digit$i',
           childWidgetId: SevenSegmentStageWidget.widgetId,
-          x: segLeft + segDigitWidth * i + segDigitWidth * 0.05,
+          x:
+              segLeft +
+              segDigitWidth * (digitCount - 1 - i) +
+              segDigitWidth * 0.05,
           y: segTop,
           width: segDigitWidth * 0.9,
           height: segHeight,
           label: 'AN[$i]',
+          siblingPins: SevenSegmentBoardPins.muxSiblingPins,
+          childConfiguration: SevenSegmentBoardPins.muxDigitConfiguration(i),
         ),
     ];
+
+    // seg / dp / an chips in the gap between the display and the buttons.
+    final muxSlots = SevenSegmentBoardPins.chipSlots(
+      x: 0.47,
+      y: segTop,
+      width: 0.11,
+      height: segHeight,
+      vertical: true,
+    );
 
     // Push buttons in a cross: U at top, L/C/R in the middle row, D at bottom.
     const btnSize = 0.10;
@@ -189,7 +221,13 @@ class Basys3StageWidget extends CompoundStageWidget {
         ),
     ];
 
-    return [...segSlots, ...btnSlots, ...ledSlots, ...switchSlots];
+    return [
+      ...segSlots,
+      ...muxSlots,
+      ...btnSlots,
+      ...ledSlots,
+      ...switchSlots,
+    ];
   }
 }
 

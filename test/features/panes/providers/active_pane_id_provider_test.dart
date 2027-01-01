@@ -26,6 +26,9 @@ class _InMemoryWorkspaceService implements WorkspaceService {
   Future<Workspace> load() async => _initial;
 
   @override
+  Future<Map<String, Object?>?> peekExtras() async => _initial.extras;
+
+  @override
   Future<Workspace> loadFromPath(String path) async => _initial;
 
   @override

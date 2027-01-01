@@ -3,6 +3,7 @@
 
 import 'dart:math' as math;
 
+import 'package:crux_ide_layout/crux_ide_layout.dart';
 import 'package:crux_material/crux_material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:wavecrux/core/mobile_metrics.dart';
@@ -217,10 +218,10 @@ class _WaveformViewCenterState extends ConsumerState<WaveformViewCenter> {
               ),
             ),
             const SizedBox(height: 16),
-            OutlinedButton(
+            CruxButton(
+              label: L10N.of(context).waveformCenterCancelLoad,
               onPressed: () =>
                   ref.read(waveformSourceProvider.notifier).cancelLoad(),
-              child: Text(L10N.of(context).waveformCenterCancelLoad),
             ),
           ],
         ),
@@ -291,8 +292,10 @@ class _WaveformViewCenterState extends ConsumerState<WaveformViewCenter> {
     // Every timeline overlay layer — open-core (cocotb) and Pro-tier
     // (SVA, future coverage) — comes through the unified
     // `timelineOverlayLayersProvider`, sorted by ascending priority so
-    // larger-priority layers paint closer to the canvas.
-    final overlayLayers = ref.watch(timelineOverlayLayersProvider);
+    // larger-priority layers paint closer to the canvas. Only the layers
+    // that say they show now (`isVisible`) are mounted and budgeted; a
+    // hidden one reserves no height in either column.
+    final overlayLayers = watchVisibleTimelineOverlayLayers(ref);
 
     if (!hasSignals) {
       return Column(

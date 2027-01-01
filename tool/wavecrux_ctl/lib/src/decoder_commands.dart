@@ -42,7 +42,50 @@ void _addBindingOptions(WavecruxCommand command) {
       'prefix',
       help: 'The bus prefix auto-bind should pick when several fit.',
       valueHelp: 'prefix',
+    )
+    ..addMultiOption(
+      'input',
+      help:
+          "Bind a decoder input to another decoder's output: "
+          'name=instance[:output]. Repeat it. A bare instance binds the one '
+          'input of a decoder that has one.',
+      valueHelp: 'name=instance[:output]',
+      splitCommas: false,
     );
+}
+
+/// The `--input` options: `name=instance[:output]` pairs as the `inputs`
+/// object, and at most one bare instance as `input`.
+Map<String, dynamic> _inputData(WavecruxCommand command, List<String> raw) {
+  final inputs = <String, Object>{};
+  String? bare;
+  for (final value in raw) {
+    final eq = value.indexOf('=');
+    if (eq < 0) {
+      if (bare != null) {
+        command.usageException(
+          '--input takes one bare instance; use name=instance for more.',
+        );
+      }
+      bare = value;
+      continue;
+    }
+    if (eq == 0) {
+      command.usageException(
+        '--input takes name=instance[:output], not "$value".',
+      );
+    }
+    final name = value.substring(0, eq);
+    final target = value.substring(eq + 1);
+    final colon = target.indexOf(':');
+    inputs[name] = colon < 0
+        ? target
+        : {
+            'instance': target.substring(0, colon),
+            'output': target.substring(colon + 1),
+          };
+  }
+  return {if (inputs.isNotEmpty) 'inputs': inputs, 'input': ?bare};
 }
 
 Map<String, dynamic> _bindingData(WavecruxCommand command) {
@@ -54,6 +97,7 @@ Map<String, dynamic> _bindingData(WavecruxCommand command) {
     if (bindings.isNotEmpty) 'bindings': bindings,
     if (params.isNotEmpty) 'parameters': params,
     'prefix': ?prefix,
+    ..._inputData(command, args['input'] as List<String>),
   };
 }
 
@@ -102,7 +146,8 @@ class DecoderAddCommand extends WavecruxCommand {
   @override
   String get invocation =>
       'wavecrux-ctl [options] decoder-add <decoder> [--bind name=path ...] '
-      '[--param name=value ...] [--prefix <prefix>] [--no-auto-bind]';
+      '[--input name=instance[:output] ...] [--param name=value ...] '
+      '[--prefix <prefix>] [--no-auto-bind]';
 
   @override
   Future<void> run() async {
@@ -142,7 +187,8 @@ class DecoderConfigCommand extends WavecruxCommand {
   @override
   String get invocation =>
       'wavecrux-ctl [options] decoder-config <instance> '
-      '[--bind name=path ...] [--param name=value ...] [--auto-bind]';
+      '[--bind name=path ...] [--input name=instance[:output] ...] '
+      '[--param name=value ...] [--auto-bind]';
 
   @override
   Future<void> run() async {

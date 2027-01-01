@@ -72,13 +72,13 @@ class _LogsPanelState extends ConsumerState<LogsPanel> {
               dense: true,
             ),
             const Spacer(),
-            IconButton(
+            CruxIconButton(
               key: const Key('logsPanelCopy'),
               icon: const Icon(Icons.copy_all_outlined),
               tooltip: l10n.logsPanelCopy,
               onPressed: () => _copy(context, buffer, threshold, l10n),
             ),
-            IconButton(
+            CruxIconButton(
               key: const Key('logsPanelClear'),
               icon: const Icon(Icons.delete_sweep_outlined),
               tooltip: l10n.logsPanelClear,

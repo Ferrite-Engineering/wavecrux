@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import 'package:crux_dock/crux_dock.dart';
+import 'package:crux_ide_layout/crux_ide_layout.dart';
 import 'package:crux_material/crux_material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:wavecrux/domain/models/playback_state.dart';
@@ -93,15 +94,15 @@ class _PlaybackAction extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return IconButton(
+    return CruxIconButton(
       key: buttonKey,
       icon: Icon(icon, size: kCruxDockIconSize),
       tooltip: tooltip,
       color: highlighted ? theme.colorScheme.primary : null,
       onPressed: onPressed,
-      visualDensity: VisualDensity.compact,
-      padding: EdgeInsets.zero,
-      constraints: const BoxConstraints.tightFor(width: 28, height: 28),
+      // The dock strip is 28 px tall on every layout; the touch target of
+      // CruxIconButton would crowd the tabs out of it.
+      size: 28,
     );
   }
 }

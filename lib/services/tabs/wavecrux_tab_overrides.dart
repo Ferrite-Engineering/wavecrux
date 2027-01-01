@@ -19,6 +19,7 @@ import 'package:wavecrux/features/comparison/providers/diff_provider.dart';
 import 'package:wavecrux/features/cursors/providers/cursor_providers.dart';
 import 'package:wavecrux/features/cursors/providers/playback_provider.dart';
 import 'package:wavecrux/features/decoders/providers/active_decoders_provider.dart';
+import 'package:wavecrux/features/decoders/providers/decoder_row_colors_provider.dart';
 import 'package:wavecrux/features/decoders/providers/transaction_table_provider.dart';
 import 'package:wavecrux/features/diagnostics/providers/file_stats_provider.dart';
 import 'package:wavecrux/features/diagnostics/providers/memory_stats_provider.dart';
@@ -27,6 +28,7 @@ import 'package:wavecrux/features/rtl_source/providers/rtl_source_provider.dart'
 import 'package:wavecrux/features/search/providers/search_providers.dart';
 import 'package:wavecrux/features/signal_tree/providers/signal_tree_providers.dart';
 import 'package:wavecrux/features/stage/providers/riscv_commit_landing_provider.dart';
+import 'package:wavecrux/features/stage/providers/stage_build_progress_provider.dart';
 import 'package:wavecrux/features/stage/providers/stage_selection_provider.dart';
 import 'package:wavecrux/features/stage/providers/stage_signal_provider.dart';
 import 'package:wavecrux/features/stage/providers/stage_workspace_provider.dart';
@@ -98,13 +100,6 @@ List<Override> wavecruxTabOverrides(crux.TabId tabId) {
     waveformIsLoadedProvider.overrideWith(waveformIsLoaded),
     currentTimescaleProvider.overrideWith(currentTimescale),
     visibleTimeRangeProvider.overrideWith(visibleTimeRange),
-    // Derived from `currentTimescaleProvider` + `timeMapperProvider` (both
-    // per-tab). Scoped here so the ruler reads the focused tab's timescale and
-    // visible window rather than the empty root scope. No production consumer
-    // reads it today, but scoping it keeps the per-tab-seed invariant intact
-    // and makes it correct the moment a widget binds to it. (Scope-leak class
-    // of issue #44.)
-    timeRulerDataProvider.overrideWith(timeRulerData),
     hierarchyProvider.overrideWith(hierarchy),
     signalVariablesMapProvider.overrideWith(signalVariablesMap),
     // Path-keyed sibling of the ref-keyed map above; same per-tab rationale
@@ -127,7 +122,6 @@ List<Override> wavecruxTabOverrides(crux.TabId tabId) {
     cocotbFilterProvider.overrideWith(CocotbFilter.new),
     cocotbFilteredEntriesProvider.overrideWith(cocotbFilteredEntries),
     cocotbVisibleMarkersProvider.overrideWith(cocotbVisibleMarkers),
-    exportSignalMapProvider.overrideWith(exportSignalMap),
     // Issue 17: the export notifier's internal `ref` reads
     // `waveformSourceProvider`, `signalGroupsProvider`,
     // `signalVariablesMapProvider`, and `timeMapperProvider` — all
@@ -301,6 +295,10 @@ List<Override> wavecruxTabOverrides(crux.TabId tabId) {
     // Derived from this tab's decoder notifier: the session decoders this
     // build cannot load. Root-scoped it would read the empty root notifier.
     heldDecodersProvider.overrideWith(heldDecoders),
+    // Derived from this tab's decoders and signal rows: each decoder row's
+    // color. Root-scoped it would read the empty root lists and every row
+    // would show its palette color whatever its own or its signal's.
+    decoderRowColorsProvider.overrideWith(decoderRowColors),
     transactionTableFilterProvider.overrideWith(
       TransactionTableFilterNotifier.new,
     ),
@@ -338,7 +336,6 @@ List<Override> wavecruxTabOverrides(crux.TabId tabId) {
     fsmCurrentStateIdProvider.overrideWith(fsmCurrentStateId),
     fsmRecentTransitionProvider.overrideWith(fsmRecentTransition),
     diffSignalStatusProvider.overrideWith(diffSignalStatus),
-    diffXorTracesProvider.overrideWith(diffXorTraces),
 
     // RTL source annotation. The notifier holds the parsed stems file, the
     // currently-displayed source file, and the highlight line — all per-tab,
@@ -366,6 +363,13 @@ List<Override> wavecruxTabOverrides(crux.TabId tabId) {
     // `StageSignalSnapshot.noFile()` and every Stage widget rendered "–"
     // (inactive) regardless of cursor position. See GitHub issue #44.
     stageBoundSignalProvider.overrideWith(stageBoundSignal),
+    // A Stage widget's state-build progress and its Cancel, keyed by
+    // instance id: per-tab, because instance ids are only unique within a
+    // tab's workspace and a root-scope entry would let one tab's Cancel stop
+    // another tab's build.
+    stageBuildProgressProvider.overrideWith2(
+      (_) => StageBuildProgressNotifier(),
+    ),
     // Where an inbound CXP stream coordinate landed — per-tab, because
     // the cross-probe opens the trace in its own tab and a root-scope
     // singleton would caption every other tab's Commit Inspector with a

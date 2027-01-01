@@ -26,6 +26,8 @@ class StageWidgetSlot {
     required this.height,
     this.label,
     this.pinBindings,
+    this.siblingPins,
+    this.childConfiguration,
   });
 
   /// Stable identifier within the compound (e.g. `"led0"`, `"sw5"`,
@@ -77,6 +79,21 @@ class StageWidgetSlot {
   /// no-ops — users bind each pin via its sibling chip slot.
   final Map<String, String>? pinBindings;
 
+  /// Optional extra pins for a **single-pin** slot, read from sibling
+  /// slots: keys are the child widget's pin names, values are sibling
+  /// slot names whose binding feeds that pin.
+  ///
+  /// Unlike [pinBindings], the slot keeps its own binding (mapped to the
+  /// child's primary pin) and stays a drop target. The Basys 3 and
+  /// Nexys A7 digit slots use it to read the shared `seg` / `dp` / `an`
+  /// chips for the multiplexed seven-segment mode.
+  final Map<String, String>? siblingPins;
+
+  /// Optional configuration handed to the child widget's instance (for
+  /// example the digit index a multiplexed seven-segment digit answers
+  /// to). Null means the child gets an empty configuration.
+  final Map<String, Object?>? childConfiguration;
+
   /// True when this slot represents a multi-pin peripheral (its child
   /// widget needs more than one signal binding to render).
   bool get isMultiPin => pinBindings != null && pinBindings!.isNotEmpty;
@@ -92,6 +109,8 @@ class StageWidgetSlot {
     bool clearLabel = false,
     Map<String, String>? pinBindings,
     bool clearPinBindings = false,
+    Map<String, String>? siblingPins,
+    Map<String, Object?>? childConfiguration,
   }) => StageWidgetSlot(
     name: name ?? this.name,
     childWidgetId: childWidgetId ?? this.childWidgetId,
@@ -101,6 +120,8 @@ class StageWidgetSlot {
     height: height ?? this.height,
     label: clearLabel ? null : (label ?? this.label),
     pinBindings: clearPinBindings ? null : (pinBindings ?? this.pinBindings),
+    siblingPins: siblingPins ?? this.siblingPins,
+    childConfiguration: childConfiguration ?? this.childConfiguration,
   );
 
   @override
@@ -115,7 +136,9 @@ class StageWidgetSlot {
           width == other.width &&
           height == other.height &&
           label == other.label &&
-          _mapsEqual(pinBindings, other.pinBindings);
+          _mapsEqual(pinBindings, other.pinBindings) &&
+          _mapsEqual(siblingPins, other.siblingPins) &&
+          _mapsEqual(childConfiguration, other.childConfiguration);
 
   @override
   int get hashCode => Object.hash(
@@ -126,14 +149,16 @@ class StageWidgetSlot {
     width,
     height,
     label,
-    pinBindings == null
-        ? null
-        : Object.hashAllUnordered(
-            pinBindings!.entries.map(
-              (e) => Object.hash(e.key, e.value),
-            ),
-          ),
+    _mapHash(pinBindings),
+    _mapHash(siblingPins),
+    _mapHash(childConfiguration),
   );
+
+  static int? _mapHash(Map<String, Object?>? m) => m == null
+      ? null
+      : Object.hashAllUnordered(
+          m.entries.map((e) => Object.hash(e.key, e.value)),
+        );
 
   @override
   String toString() =>
@@ -141,7 +166,7 @@ class StageWidgetSlot {
       'x: $x, y: $y, w: $width, h: $height'
       '${isMultiPin ? ', pinBindings: $pinBindings' : ''})';
 
-  static bool _mapsEqual(Map<String, String>? a, Map<String, String>? b) {
+  static bool _mapsEqual(Map<String, Object?>? a, Map<String, Object?>? b) {
     if (identical(a, b)) return true;
     if (a == null || b == null) return false;
     if (a.length != b.length) return false;

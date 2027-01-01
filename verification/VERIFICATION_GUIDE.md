@@ -192,7 +192,7 @@ Before starting any verification cycle, open `protocol/spi/generated/spi_basic.v
 
 ### 3.1 What it does
 
-The diagnostics surfaces expose the engine internals — file metadata, parser performance, memory usage, render statistics, signal-health analysis, and a synthetic VCD generator. The legacy single tabbed dialog is split into three surfaces (Tab Diagnostics drawer, App Diagnostics dialog, Pane Render Stats popover) and moved the synthetic generator to `Tools → Generate Test VCD…`. In debug and profile builds the surfaces are always available; in release builds they are opt-in via Settings → Advanced.
+The diagnostics surfaces expose the engine internals — file metadata, parser performance, memory usage, render statistics, signal-health analysis, and a synthetic VCD generator. The legacy single tabbed dialog is split into three surfaces (Tab Diagnostics drawer, App Diagnostics dialog, Pane Render Stats popover) and moved the synthetic generator to `Tools → Generate Test VCD…`. In debug and profile builds the surfaces are always available; in release builds they are opt-in via Settings → General → Enable diagnostics (release builds only, off by default).
 
 ### 3.2 Setup
 
@@ -1866,7 +1866,7 @@ The SPI flash decoder is a **stacked decoder** — it consumes the output of an 
 
 The stacked decoder also enforces the Write Enable Latch (WEL) state machine: any erase or program command issued without a preceding WREN raises a `write_without_wel` error transaction. A double-WREN in a row raises `double_wren`.
 
-**Stacking infrastructure** (`StackedDecoder` + `DecoderRegistry.listStackedDecoders(String parentId)`): `SpiFlashDecoder` extends `StackedDecoder` and declares `parentDecoderId: 'spi'`. The two-pass `decodeAll()` in `ActiveDecodersNotifier` runs all base decoders first, collects their output, then runs stacked decoders with the parent output as input.
+**Stacking infrastructure** (`StackedDecoder` + `DecoderRegistry.listStackedDecoders(String parentId)`): `SpiFlashDecoder` extends `StackedDecoder` and declares `parentDecoderId: 'spi'`. Each SPI Flash row reads ONE SPI row, chosen in the Inspector's **Inputs** section (its `parent` input, persisted per instance in `DecoderConfig.inputs`); `decodeAll()` in `ActiveDecodersNotifier` runs the chosen SPI instance first and hands its transactions to that row only. Two SPI buses with two SPI Flash rows give each row its own bus's commands. A session saved before 2.1 binds its SPI Flash row to the SPI row when there is exactly one, and leaves it unbound ("No input decoder chosen") when there are several.
 
 **Picker UI affordances** (`DecoderPickerDialog`):
 
@@ -1955,6 +1955,31 @@ SPI Flash is **Open Core** — no PRO badge in the picker. Verify during beta th
 - **Incomplete frame**: a CS transaction with only the opcode byte and no address/data bytes for a READ → `incomplete_frame` error.
 - **Double WREN**: two consecutive WREN commands → second WREN raises `double_wren`.
 
+#### 5.10.9a Decoder chains: two directions, two readers (2.1)
+
+Needs a person: run once per release on a build with a decoder plugin that
+produces a stream (the PCIe Data Link Layer decoders from the public decoder
+repository, ABI 1.4) and a reader of it (or the `test_stream_*` fixture
+plugins under `test/fixtures/decoder_plugins/`, copied into the plugin
+directory).
+
+1. Load a capture holding both directions of one link (TX and RX lanes).
+2. Add the Data Link Layer decoder twice, bound to the TX lanes and to the RX
+   lanes: rows **#1** (TX) and **#2** (RX).
+3. Open the decoder picker. The reader is listed under **Stacked Decoders**
+   with the badge **Reads pcie.tlp** (the stream it reads).
+4. Add the reader. In the Inspector the section **Inputs** sits above
+   everything else; with two producing rows nothing is preselected. Press
+   **Add Decoder**: it is refused with "Choose a decoder for every required
+   input." Pick row **#1** for its first input and press **Add Decoder**.
+5. Add a second reader and pick row **#2**.
+6. Each reader's lane shows only its own direction's packets, at the same
+   times as its producer's lane.
+7. Remove row **#1**. The first reader empties at once and its row reads
+   "No input decoder chosen"; the second reader is unchanged.
+8. Save the session, close the tab, reopen the session: each reader is bound
+   to the same row as before.
+
 #### 5.10.10 Automation Assessment
 
 | Check | Assessment |
@@ -1972,6 +1997,10 @@ SPI Flash is **Open Core** — no PRO badge in the picker. Verify during beta th
 | Picker shows Stacked section when SPI is active | **WIDGET** (`decoder_picker_dialog_stacked_test.dart`) |
 | Picker tile renders "Stacks on SPI" badge | **WIDGET** (`decoder_picker_dialog_stacked_test.dart`) |
 | Picker gated until parent SPI active | **MANUAL** — verify stacked-decoder entry absent before SPI applied |
+| Each SPI Flash row reads only its own SPI row (no type-level merge) | **TEST** (`test/features/decoders/providers/active_decoders_chain_test.dart` — "two SPI flash rows each read only their own SPI bus") |
+| Plugin stream chain: producer, relay, reader; exact femtosecond times; NEED_MORE_SLOTS; invalid record gives `failed` | **TEST** (`test/services/decoders/ffi/ffi_decoder_stream_test.dart`) |
+| Inputs section lists only compatible, loop-free rows; Add refused until required inputs are set | **WIDGET** (`test/features/decoders/widgets/decoder_config_inputs_test.dart`) |
+| Two directions, two readers, removal, session round trip on a real plugin | **MANUAL** (§5.10.9a) |
 | Tier badge absent (Open Core) | **WIDGET** (`test/features/decoders/widgets/decoder_picker_dialog_stacked_test.dart` — "no PRO/ENT FeatureTierBadge renders on Open Core picker rows" activates SPI, expands the picker, and asserts `find.byType(WaveCruxFeatureTierBadge)` is `findsNothing` for the Open Core parent + stacked SPI Flash rows) |
 | Activation from picker (SPI stacked on SPI) → real FFI parse → 2 transactions in table | **INTEGRATION_TEST** (`integration_test/decoders/spi_flash_integration_test.dart`) |
 
@@ -2098,7 +2127,35 @@ message on a second line for an error transaction.
 6. Open the transaction table. Verify the Label column shows the full label
    and no `short_label` field is listed.
 
-#### 5.11.7 Automation Assessment
+#### 5.11.7 Decoder row color (from 2.1)
+
+A decoder row has a color like a signal row. With no color of its own it
+takes the color of the signal row bound to its data input (the input named
+`data`; else the first bound input whose name ends in `data`; else its only
+bound input when it has one), and otherwise its palette color. The signal
+list's decoder row (swatch, label, tint) and the canvas transaction lane draw
+the same color.
+
+1. Load `uart_basic.vcd` from the protocol fixtures, add `tb.tx` and `tb.rx`
+   to the viewer, and give them two distinct colors (right-click > Change
+   Color…). Add a UART decoder bound only to `tx`, and a second bound only to
+   `rx` (tx left unbound).
+2. Verify each decoder row and its transaction lane are drawn in its
+   signal's color. Change the color of `tb.tx`; verify the first decoder row
+   and lane change at once.
+3. Right-click the first decoder row. Verify the menu has Change Color… with
+   a swatch of the row's color, and no Reset Color. Choose Change Color…;
+   verify the picker is titled Decoder Color. Pick a color and Apply; verify
+   the row and lane take it, and that changing `tb.tx` no longer moves it.
+4. Right-click the row again; choose Reset Color. Verify it takes `tb.tx`'s
+   color again.
+5. Save the session, close the tab, and open the session. Verify the colored
+   row keeps its color and the other row still follows `tb.rx`.
+6. Over WCP: `wavecrux-ctl color --decoder decoder_1 orange` colors the
+   second row; `wavecrux-ctl color --decoder decoder_1 inherit` gives it back
+   `tb.rx`'s color.
+
+#### 5.11.8 Automation Assessment
 
 | Test | Coverage |
 |---|---|
@@ -2116,6 +2173,12 @@ message on a second line for an error transaction.
 | Error styling | **WIDGET — pending** (canvas-side error-block painter coverage; queued — needs golden-image or color-assertion infra) |
 | Tap-to-jump cursor behavior | **INTEGRATION_TEST — pending** (canvas tap → cursor + viewport pan; gesture-arena interaction; queued in `integration_test/PENDING.md`) |
 | Label truncation | **MANUAL** — visual judgement |
+| Decoder row color: own, else the data signal row's (rule table and its mutation proof), else palette; follows the signal live; reset | **UNIT** (`test/features/decoders/providers/decoder_row_colors_provider_test.dart`) |
+| A color set or reset while a decode awaits a signal load is kept when the decode finishes | **UNIT** (`test/features/decoders/providers/active_decoders_provider_test.dart` — "row color during decodeAll" group) |
+| Decoder row color in the session: `color` written only when set, read back, absent in older sessions | **UNIT** (`test/services/session/session_decoder_color_test.dart`, `test/domain/models/persisted_decoder_test.dart`) |
+| Decoder row menu: Change Color… opens the Decoder Color picker and sets it; Reset Color clears it; the lane draws the row's color | **WIDGET** (`test/features/decoders/widgets/decoder_list_entry_test.dart`, `waveform_canvas_transaction_test.dart`) |
+| `set_item_color` with `instance`, `inherit`, errors 3 and 6, and a signal row inside a group | **UNIT** (`test/services/remote/wcp_decoder_row_color_test.dart`) |
+| Decoder row color on screen, live follow, picker look | **MANUAL** — §5.11.7 |
 
 ---
 
@@ -2851,6 +2914,7 @@ A WCP (Waveform Control Protocol) server inside WaveCrux that lets external tool
    - `wavecrux-ctl get-state` — prints viewer state snapshot.
    - **`wavecrux.getTransitionsInWindow`:** load `test/fixtures/vcd/transitions_glitch.vcd` and run `wavecrux-ctl transitions top.irq top.bus --from 10 --to 30`. The output lists `top.irq (at start: 0)` with changes at 12 (`1`) and 13 (`0`), a one-tick pulse that `wavecrux-ctl value top.irq <t>` at any multiple of 5 never shows, and `top.bus` with changes at 10 and 20 but not 30 (the window is half-open). Then `wavecrux-ctl transitions top.clk --from 0 --to 41 --limit 3`: three changes and `3 of 9; more from tick 11`; ask again with `--from 11` to continue. With `--json` the reply carries `window`, `limit`, `truncated`, `same_tick_split` and `signals`, each signal entry being byte for byte the matching entry of `wavecrux transitions <file> ... --json` without its `location`.
    - **`wavecrux.setActiveTab` (split-pane aware):** with a split-pane workspace (one tab in each pane) and the *non-active* pane's tab targeted, send `{"command":"wavecrux.setActiveTab","data":{"tab_id":"<uuid>"}}`. Verify the tab becomes active *and* its hosting pane gains focus (pane focus indicator switches). Repeat with an explicit `pane_id` field — must succeed when the tab is hosted by that pane, must return error code 6 when it is not. Unknown `tab_id` returns error code 6; missing `tab_id` returns error code 3. Response payload: `{"tab_id":"<uuid>","pane_id":"<uuid>"}`.
+   - **Rows, image export and session save (from 2.1):** with `tb.tx` and `tb.rx` of `protocol/uart/generated/uart_basic.vcd` displayed, run `wavecrux-ctl move tb.rx --to 0` (rx is now the top row), `wavecrux-ctl rename tb.tx "serial out"` (the row reads "serial out"; `--reset` gives back "tx"), `wavecrux-ctl height tb.rx 48` (the lane is taller; `height tb.rx 300` is refused). Then `wavecrux-ctl export-image /tmp/view.png`: the PNG matches what File > Export Waveform… writes as PNG at 2x for the same view; `wavecrux-ctl export-image /tmp/view.png` again is refused until `--overwrite`; `wavecrux-ctl export-image /tmp/range.svg --from 0 --to 20000` writes the SVG File > Export Waveform… writes with Full Simulation, over that range. `wavecrux-ctl save-session /tmp/view.wavecrux` writes the file File > Save Session As… writes; open it with File > Open File… and the rows keep their order, names, heights, colors and decoders.
 5. Test an unknown command — verify clear WCP error response.
 6. Test multiple simultaneous connections (two terminal windows running `wavecrux-ctl`).
 7. Stop the server in Settings — verify `wavecrux-ctl` gets connection refused.
@@ -2878,6 +2942,9 @@ A WCP (Waveform Control Protocol) server inside WaveCrux that lets external tool
 | WaveCrux extension commands (`getValueAt`, `getHierarchy`, `getState`) | **WIDGET** (`wcp_server_test.dart`); `getValueAt` also end-to-end via real socket + `signal_path`→`signalRef` resolution **INTEGRATION_TEST** (`integration_test/remote_control/wcp_get_value_test.dart`) |
 | `wavecrux.getTransitionsInWindow` (one answer with the `transitions` command and the assistant's tool; the one-tick pulse; half-open windows that tile; `next_from` paging; the per-signal and window maximums; refusals) | **WIDGET** (`test/services/remote/wcp_transitions_test.dart`, over a real socket, both envelopes; the tiling oracle runs against two broken windows and must fail them) + `wavecrux-ctl transitions` request and output (`tool/wavecrux_ctl/test/commands_test.dart`) |
 | `wavecrux.setActiveTab` (with and without explicit `pane_id`; activation, focus, error paths) | **WIDGET** (`test/services/remote/remote_control_notifier_test.dart` — `RemoteControlNotifier — wavecrux.setActiveTab` group) |
+| `wavecrux.moveItems`, `wavecrux.renameItem`, `wavecrux.setItemHeight` (order, names, heights, rows inside a group, decoder rows refused, errors 3 and 6) | **UNIT** (`test/services/remote/wcp_rows_test.dart`, over a real socket, both envelopes; `test/features/viewer/providers/signal_group_by_id_test.dart`) + `wavecrux-ctl move`, `rename`, `height` (`tool/wavecrux_ctl/test/commands_test.dart`) |
+| `wavecrux.exportImage` (SVG byte for byte the export dialog's, of the view and of a range; PNG byte for byte the dialog's capture; width; a range moves the view; the educational mark; the output path rules) | **WIDGET** (`test/services/remote/wcp_export_image_test.dart`, offscreen; `test/services/remote/wcp_output_path_test.dart`, with a hand mutation proof of the path rule) + `wavecrux-ctl export-image` (`tool/wavecrux_ctl/test/commands_test.dart`) + **MANUAL** (a PNG of the live viewer) |
+| `wavecrux.saveSession` (byte for byte Save Session As…; saved and loaded back keeps rows, order, names, heights, colors, decoders and the Stage; overwrite and path rules) | **UNIT** (`test/services/remote/wcp_save_session_test.dart`, real files) + `wavecrux-ctl save-session` (`tool/wavecrux_ctl/test/commands_test.dart`) |
 | Error responses for unknown/invalid commands | **WIDGET** (`wcp_server_test.dart`) |
 | Multiple concurrent connections | **WIDGET** (`wcp_server_test.dart`) + **INTEGRATION_TEST** (`integration_test/remote_control/wcp_multi_connection_test.dart` — two real simultaneous TCP sockets against one app; `connectedClients` tracking, per-connection response routing/no cross-talk, broadcast fan-out to both clients, shared provider-state effects from both, and `connectedClients` dropping correctly on disconnect) |
 | Server lifecycle (start/stop) | **WIDGET** (`wcp_server_test.dart` + `wcp_notifier_test.dart`) |
@@ -3251,7 +3318,12 @@ socket on Linux, loopback TCP with a per-user token on Windows) and exits, and
 the running window comes to the front. With no WaveCrux running, the launch
 becomes the running instance and opens the link itself. If the running
 instance does not take the link within three seconds the new process opens it
-in a second window, so a link is never lost. A launch with no link never waits.
+in a second window, so a link is never lost. From 2.1 files take the same
+route: a launch whose arguments are all files of the kinds File > Open offers
+hands them to the running WaveCrux, which opens each in a new tab (or focuses
+the tab that has it) and comes to the front, and a launch with no arguments
+brings the running window to the front. A launch with an option (`--reset`,
+`--no-restore`, `--session`, ...) still starts its own window.
 The scheme is registered by the macOS bundle itself, by the Windows installer
 and MSI, by the Linux `.deb` and `.rpm` packages, and, from 1.2, by the
 AppImage, which installs a hidden URL-handler `.desktop` entry beside its file
@@ -3337,12 +3409,28 @@ register it.
      to a running WaveCrux; both open in the one window. Quit WaveCrux and
      send a link: one window starts and opens it, and a link sent after that
      goes to it.
+   - **Windows and Linux, files (2.1).** Start WaveCrux, then from a terminal
+     in the `linktest` folder run `wavecrux_pro.exe scalar_basics.vcd` on
+     Windows (`wavecrux_pro scalar_basics.vcd` on Linux; the free build's
+     binary is `wavecrux`), then the same with a saved `.wavecrux` session:
+     one window, one new tab each, the window comes to the front and no
+     workspace tab is restored a second time. Run the first command again:
+     no new tab, the `scalar_basics.vcd` tab comes to the front.
+     Double-click a `.vcd`, `.fst` or `.ghw` in Explorer or the file manager:
+     the same. With the window minimised or behind another, run the binary
+     with no arguments: the running window comes to the front and nothing
+     else starts. Run it with `--no-restore`: a second window starts, as
+     before. Use installed release builds: a debug or profile build hands
+     over links only.
    - These per-OS link checks are **MANUAL** and are Martin's, at a Windows
      machine and a Linux machine (the hand-off crosses real processes and the
      desktop's URL handler, which an automated test does not exercise). The
      automated coverage is the hand-off and bootstrap tests
-     (`test/services/platform/single_instance_handoff_test.dart`) and the
-     package's own multi-process tests.
+     (`test/services/platform/single_instance_handoff_test.dart`,
+     `test/services/platform/file_handoff_test.dart`), the viewer's open of
+     handed-over files
+     (`test/features/viewer/screens/viewer_screen_handed_over_files_test.dart`)
+     and the package's own multi-process tests.
 
 #### 8.9.4 Diagnostics-assisted verification
 
@@ -3370,6 +3458,7 @@ register it.
 | Test | Coverage |
 |---|---|
 | Parser: grammar, every refusal, bounds, encoding, `+`, Windows paths, time units, launch-argument split; seeded fuzz of mutated and random links (never throws, accepted links keep the invariants) | **UNIT** (`test/services/links/wavecrux_link_test.dart`) |
+| The `t` grammar (CXP §9.3.3) over the suite's one time corpus, `crux-shared/packages/edacrux_cxp/test/fixtures/cxp-time/corpus.json`, which `CxpTime` and the VS Code extension's parser also read: every accepted value parses to the value and unit the corpus names, alone and in a whole link; every refused value is refused, alone and in a link; spellings of one instant agree | **UNIT** (`test/services/links/wavecrux_link_time_corpus_test.dart`) |
 | Containment: floor refusals, Windows device and stream names, extension on the spelled and resolved path, missing file, directory, dangling link, link to a non-waveform, character device, opened-before by file identity | **UNIT** (`test/services/links/wavecrux_link_target_test.dart`) |
 | Whole flow over the real workspace and VCD reader: confirm only for a new file, decline opens nothing, focus not duplicate, Recent Files skips the question, consent not remembered, a file swapped during the question, refusals ask nothing, signal exact / tail / unknown, time units, ticks, clamping, no timescale; the zoom to the time (a window around it on a long trace, applied at first layout or at once on a laid-out tab, kept on a short trace, clamped at the trace end, a twentieth of the trace with no signal); the inbox's readiness and newest-wins rule | **UNIT** (`test/services/links/wavecrux_link_handler_test.dart`) |
 | Each handled link records one `link.opened` event: `form` (`signal`, `place`, `file`, `invalid`), `outcome` (`opened`, `refused`, `declined`, `failed`) and `confirmed`, never the path, the signal or the time; a link the inbox dropped or held records nothing; nothing reaches the network during the beta or without consent | **UNIT** (`test/services/links/wavecrux_link_handler_test.dart`) + **STATIC** (`test/static/telemetry_catalog_conformance_test.dart`) |
@@ -3712,6 +3801,8 @@ Pointer-down is safe here specifically because selecting a panel is idempotent a
 4. Verify the trademark disclaimer is reachable via the info-icon tooltip on the board widget.
 5. Repeat steps 1–4 for the **Nexys A7** (8-digit seven-segment showing live accelerometer X on digits 7–4 and Y on digits 3–0, each axis tilting through its range), **DE10-Lite** (`ledr`/`hex`/`key` slot names; 6 hex digits showing 3-axis accelerometer X/Y/Z), and **Arty A7** (no seven-segment; `btn`/`key` families) board widgets, using each board's `*_demo_per_bit.vcd` and `*_demo_vector.vcd`.
 6. On the Arty A7, verify the RGB LED slots render as plain LEDs (Open Core fallback) and surface the "Upgrade to Pro for full peripheral rendering" hint in the bindings pane row.
+7. **Multiplexed display (Basys 3, Nexys A7).** Verify digit `AN[0]` is the rightmost digit and the **SEG**, **DP** and **AN** chips sit beside the display (Basys 3: right of the digits; Nexys A7: under them). Open `test/fixtures/stage/boards/basys3/basys3_mux_scan_1234.vcd` (a 1 kHz scan of "12.34", active-low `seg[6:0]` / `dp` / `an[3:0]`), add a Basys 3 and run **Auto-bind**: `seg` and `an` bind by name, as does `dp`. Place the cursor anywhere from 1600 us to 2999 us: the display reads **12.34** with all four digits lit, even though only one anode is low at that instant. Move to 3600 us: the two right digits are dark and **2.** and **1** remain; at 4500 us every digit is dark; from 5000 us (anodes X) every digit shows the amber X. Bind a 4-bit signal to `AN[0]` as well and confirm the display does not change (SEG + AN take precedence). In the bindings pane, the SEG, DP, AN and AN[i] rows show their help text in each locale.
+8. **DE10-Lite cathode buses.** Bind an 8-bit active-low `HEX0[7:0]` bus to the `HEX0` slot: the digit shows the segments the bus drives (bit 0 = segment A, bit 7 = decimal point, a 0 lights a segment). A 4-bit value on the same slot still shows a hex digit.
 
 ### 10.5 Steps — Add-Widget picker categorization
 
@@ -4740,7 +4831,7 @@ The RTL panel is hosted in the **right pane** (it replaces the value column). Lo
 ### 13.5 Steps — regression check
 
 1. Run the parser benchmark from Diagnostics → Benchmarks.
-2. Compare parse times against the saved baseline from prior releases. Investigate any regression > 10 %.
+2. Compare parse times against the saved baseline from prior releases. Investigate any regression over the in-app comparison threshold of 10 % (CI gates the same metrics through `tool/perf/check_baseline.dart`, with per-metric multipliers in `tool/perf/baseline.json`).
 3. Run the render benchmark. Compare frame times to baseline.
 
 ### 13.6 Memory leak check
@@ -4881,8 +4972,8 @@ protect this path (both landed after a beta report of an 18 MB / 142k-scope /
 
 1. **Linear hierarchy build.** The FFI hierarchy walk shares one pair of
    walk-wide index buffers instead of allocating worst-case scratch buffers
-   per scope (which was quadratic in design size: ~6.4 s of allocator traffic
-   for a file wellen parses in <200 ms; ~0.3 s after the fix).
+   per scope (which was quadratic in design size). No CI harness times this
+   path; the 142k-scope file is a manual check (see Steps).
 2. **Size-scaled open watchdog.** The open-call hang detector scales with
    file size — 30 s base + 1 s/MB, capped at 10 min (`scaledOpenTimeout`) —
    instead of a fixed 5 s, so large-but-valid files are never killed
@@ -4922,19 +5013,88 @@ are the same widgets, only their hosting changed.
 still be rejected by the watchdog and surface the recoverable "Failed to load
 waveform" error, then a valid file must open normally in the same tab.
 
+### 13.8B Batched signal loading (one pass per set, dense signals)
+
+Signals asked for together load together: a saved session's rows and Stage
+bindings, and the lanes of one screenful, take one native load call, which for
+an FST is one pass over the file instead of one per signal (ARCHITECTURE
+§6.3.1). A dense signal's change list is sized once and written straight into
+its final layout, so a clock with millions of changes no longer multiplies the
+process's memory.
+
+**Steps.**
+
+1. Make an FST with one dense clock and a few sparse signals:
+   `native/torture_gen` (`--format fst`) or any simulation of a pixel clock
+   over tens of milliseconds at 1 ps resolution (a 100 MB class FST).
+2. Add the clock, a counter and a signal with a handful of changes to the
+   viewer, bind two or three of them to a Stage widget, and save the session.
+3. Quit, relaunch and open the session. The rows and the Stage widget fill
+   in together, within a few seconds of the file opening; a signal with seven
+   changes no longer costs as much as the clock.
+4. Watch the process in Activity Monitor (macOS), Task Manager (Windows) or
+   `top` (Linux) while it loads: memory rises by roughly the size of the
+   loaded data plus what the file itself costs to open, with no multi-GB
+   spike.
+5. With the bench: `PERF_SESSION=<session file> flutter test
+   test/perf/session_load_bench.dart` prints the load time and peak resident
+   size; `PERF_SESSION_MAX_SECONDS` and `PERF_SESSION_MAX_RSS_MB` turn them
+   into gates.
+
+**Edge cases.**
+
+- A session that names a signal missing from the file still loads every
+  other signal; only the missing one reports an error.
+- Open a different file while a session is still loading: nothing from the
+  first file appears in the second.
+
+### 13.8C Closing a tab stops its work; Stage progress and Cancel
+
+Closing a tab cancels its signal loads and frees their memory, one heavy tab
+never holds up another, and a Stage widget shows its loading (and, for a
+widget that builds its state in steps, its preparation) with Cancel and Retry
+(ARCHITECTURE §6.3.1).
+
+**Steps.**
+
+1. Use the large FST of 13.8B. Open it in tab A, bind its dense clock and two
+   other signals to a Stage widget, and note the process memory once loaded.
+2. While tab A's Stage widget shows "Loading signals: 1 of 3", close tab A.
+   Within a few seconds the process drops back to about its memory before the
+   file was opened, and no core stays busy.
+3. Open the same file in tab A again and, while it loads, open a small VCD in
+   tab B. Tab B's waveforms and Stage widgets appear at once; they do not wait
+   for tab A.
+4. In tab A, click Cancel on the Stage widget's overlay (or Tab to it and
+   press Space). It reads "Signal loading canceled" with Retry; the status
+   bar's count completes. Click Retry: the count runs again and the widget
+   fills in.
+5. Bind a framebuffer (Pro) to the HDMI capture and move the cursor near the
+   end of the trace. The widget shows "Preparing the widget" with a
+   percentage while the rest of the window, and every other tab, stays
+   responsive. Cancel stops it where it is; Retry finishes it.
+6. With VoiceOver (macOS) or NVDA (Windows) on, each change of the overlay is
+   spoken: loading, canceled, preparing, ready.
+
 ### 13.9 Automation Assessment
 
 | Test | Coverage |
 |---|---|
-| Synthetic 1000/500/100 signal load and add | **WIDGET** (`test/benchmarks/` covers parser+render numerically); perceptual 60 fps **MANUAL** |
+| Synthetic 1000/500/100 signal load and add | **HYBRID** (`perf.yml` runs `test/perf/engine_bench.dart` and `test/benchmarks/waveform_paint_benchmark.dart` weekly); perceptual 60 fps **MANUAL** |
 | Size-scaled open watchdog arithmetic (base, per-MB, cap) | **UNIT** (`test/services/waveform/wellen_provider_failure_paths_test.dart` — "scaledOpenTimeout" group) |
+| Batched loading: signals asked for together take one native load call; a 1M-change clock, a 7-change signal and a counter equal their generator's definition; FST values equal the per-signal path; a bad ref fails alone; refs outside u32 are refused; cancel stops a batch between native calls; close cancels | **UNIT** (`test/services/waveform/wellen_provider_batch_load_test.dart`) |
+| Native batch load and compact change list on a synthetic FST (2M-change clock): one load call for three signals, values equal the generator's definition and `wellen_signal_changes`, short buffers refused untouched | **UNIT** (Rust, `native/wellen_ffi/src/lib.rs` — `batch_load` module, `cargo test`) |
+| Session load time and peak RSS on a real capture | **HYBRID** (`test/perf/session_load_bench.dart`, runs only with `PERF_SESSION`; perf.yml runs it report-only on a generated FST) |
+| Closing a tab (disposing its container) cancels pending and in-flight loads, kills the worker and clears the cache; a busy worker is killed at once; chosen loads cancel alone; one tab's blocked worker does not hold up another's load | **UNIT** (`test/services/waveform/wellen_provider_cancel_test.dart`) |
+| Stage overlay: loaded of bound with a determinate bar, Cancel gives the canceled state, Retry reloads, Tab reaches Cancel, each change announced, build percentage and its Cancel and Retry | **WIDGET** (`test/features/stage/widgets/stage_instance_progress_overlay_test.dart`) |
+| Process memory falls back after closing a tab mid-load (the worker's native finalizer frees the waveform) | **MANUAL** (13.8C step 2; tests assert state, not RSS) |
 | Hierarchy walk correctness (shared scratch buffers) | **UNIT** (existing known-answer FFI fixture tests in `test/services/waveform/` — hierarchy equality against `.expected.json`) |
 | Massive-hierarchy open end-to-end (1M+ vars) | **MANUAL** (no committed fixture — a representative gate-level FST is ~18 MB; revisit if a compact netlist fixture becomes available) |
 | Flat-tree row assembly: order/indent/pruning parity with `variablesInTreeOrder`, search filter, 64k flatten <500 ms | **UNIT** (`test/features/signal_tree/utils/signal_tree_rows_test.dart`) |
 | Search-filter complexity: scope visits stay linear in scope count on a 200-deep chain, empty query does not traverse, a shared index is not rebuilt | **UNIT** (`test/features/signal_tree/utils/variable_tree_order_test.dart` — "ScopeMatchIndex complexity" group) |
 | Flat-tree virtualization: 64k-var scope expansion builds <100 leaf widgets in one interactive frame; alias twins (shared ref / duplicated name) render without duplicate-key crashes | **WIDGET** (`test/features/signal_tree/widgets/signal_tree_panel_test.dart` — "flat lazy tree" group) |
-| Frame time targets | **HYBRID** — `test/benchmarks/` captures numbers; absolute thresholds remain MANUAL (CI hardware varies) |
-| Parser/render benchmark regression | **WIDGET** (`test/benchmarks/` parser benchmarks + `test/services/render_benchmark/`) |
+| Frame time targets | **HYBRID** — `perf.yml` captures numbers weekly (`test/benchmarks/waveform_paint_benchmark.dart`, `test/benchmarks/ui_thread_blocking_benchmark.dart`); absolute thresholds remain MANUAL (CI hardware varies) |
+| Parser/render benchmark regression | **HYBRID** (`perf.yml` + `tool/perf/check_baseline.dart`; `test/services/render_benchmark/`) |
 | Viewport-gated load selects only on-screen signals (+ overscan, dedup, initial-screen estimate) | **UNIT** (`test/features/viewer/rendering/signal_load_planner_test.dart`) |
 | LRU eviction keeps the decompressed set bounded, never evicts visible | **UNIT** (`test/features/viewer/rendering/signal_load_planner_test.dart`) |
 | Bulk-load progress state machine (begin/advance/clamp/cancel/finish, adding/loading phases, setLoaded) | **UNIT** (`test/features/viewer/providers/signal_load_progress_provider_test.dart`) |
@@ -5161,7 +5321,7 @@ Save a session with Stage active, FSM panel open, statistics strip expanded, mul
 | Stage + FSM + RTL on desktop | **INTEGRATION_TEST** (`integration_test/coexistence/stage_fsm_rtl_coexistence_test.dart` — Stage (bottom dock) + RTL (right slot) render simultaneously, FSM concurrently active and its panel renders in the shared dock slot, cursor scrub updates all) |
 | Tablet with Stage + FSM | **INTEGRATION_TEST** (`integration_test/coexistence/tablet_stage_fsm_test.dart` — 1024×768 tablet class, Stage docked + FSM active share the per-pane dock slot, no overflow, scrub updates both) |
 | Cross-feature panel layouts | **MANUAL** (visual judgement; golden infra not yet set up) |
-| Performance regression vs baseline | **WIDGET** (`test/benchmarks/` parser benchmarks); absolute thresholds **HYBRID** |
+| Performance regression vs baseline | **HYBRID** (`perf.yml` + `tool/perf/check_baseline.dart`); absolute thresholds **MANUAL** |
 | Session round-trip with full state (Stage + FSM + statistics strip + multiple decoders + custom panel sizes) | **INTEGRATION_TEST** (`integration_test/coexistence/composite_workspace_round_trip_test.dart` — a 2-tab / 2-pane workspace round-trip). **Passing** (verified green 2026-06-11). FSM annotations now serialize and restore through the session layer — `session_providers.dart` reads `fsmAnnotationProvider` into the snapshot (`fsmAnnotations:`) and calls `restoreFromSession(...)` on reopen — so the FSM-annotation assertion survives close → re-open. The earlier "currently failing / no `fsmAnnotation` wiring" note was stale; the wiring landed and the assertion holds. **Decoders added**: the scenario now also activates an I²C decoder on tab A and a UART decoder on tab B before save, and asserts both survive the round-trip with `decoderId` / `instanceNumber` / `config.signalBindings` intact — closing the "multiple decoders bound" gap in the scenario's own description, which previously had no decoder coverage at all (`decoder_restore_on_open_test.dart` covers decoder restore standalone, against a genuine multi-bus fixture, but not inside this composite multi-tab/multi-pane scenario). |
 
 ---
@@ -6636,7 +6796,7 @@ Open-core ships several Riverpod-provider seams through which the closed-source 
 
 ### 22.5.1 `timelineOverlayLayersProvider`, `extraTimelineOverlaysProvider`, and `TimelineOverlayLayer`
 
-**What it does (plain language).** The thin coloured strip painted between the time ruler and the waveform canvas (cocotb log markers, Pro SVA assertion outcomes, future coverage-hit markers) is a registry of `TimelineOverlayLayer` instances. Each contributed layer has a stable id, an integer priority that controls vertical paint order, a fixed reserved height, and a `build` method that returns the widget the host mounts. The host (`WaveformViewCenter`) watches the unified `timelineOverlayLayersProvider`, which combines the open-core default (the cocotb log strip, registered through `CocotbTimelineOverlayLayer`) with whatever the Pro overlay contributes via `extraTimelineOverlaysProvider`, sorts the union by ascending priority (lowest paints closer to the time ruler, highest closer to the canvas), and stacks each layer's widget in order. Fixed-height children enter the layout-budget logic: when the bottom panel is dragged up to its limit, layers are dropped in reverse paint order — scrollbar first, then the highest-priority layer down to the lowest — so the time ruler and a usable canvas band stay visible.
+**What it does (plain language).** The thin coloured strip painted between the time ruler and the waveform canvas (cocotb log markers, Pro SVA assertion outcomes, future coverage-hit markers) is a registry of `TimelineOverlayLayer` instances. Each contributed layer has a stable id, an integer priority that controls vertical paint order, a fixed reserved height, and a `build` method that returns the widget the host mounts. The host (`WaveformViewCenter`) watches the unified `timelineOverlayLayersProvider`, which combines the open-core default (the cocotb log strip, registered through `CocotbTimelineOverlayLayer`) with whatever the Pro overlay contributes via `extraTimelineOverlaysProvider`, sorts the union by ascending priority (lowest paints closer to the time ruler, highest closer to the canvas), and stacks each layer's widget in order. A layer also says whether it has something to show now (`isVisible`, default `true`): the host, the signal-names column and the value column all take the visible set through `watchVisibleTimelineOverlayLayers`, so a hidden layer is not mounted and reserves no height anywhere, and a layer that becomes visible is mounted on the next frame. Fixed-height children enter the layout-budget logic: when the bottom panel is dragged up to its limit, layers are dropped in reverse paint order — scrollbar first, then the highest-priority layer down to the lowest — so the time ruler and a usable canvas band stay visible.
 
 **Setup.** Open-Core build with no Pro overlay; load any waveform fixture (e.g. `vcd/scalar_basics.vcd`).
 
@@ -6646,7 +6806,7 @@ Open-core ships several Riverpod-provider seams through which the closed-source 
 2. Load `cocotb/basic_log.txt`. Confirm the cocotb strip appears at the historical 8 dp height directly below the time ruler.
 3. Drag the bottom-panel splitter up until the splitter hits the canvas's 120 dp `centerMinSize`. Confirm the cocotb strip disappears (per the unified layout-budget logic in `WaveformViewCenter`) before the time ruler does — the registry-driven path preserves the previous drop-order behavior.
 
-**Diagnostics-assisted verification.** Provider-level: `flutter test test/plugins/timeline_overlay_layers_provider_test.dart` confirms the open-core default exposes the cocotb layer, and that contributed extras are merged and sorted by ascending priority. `flutter test test/plugins/extra_timeline_overlays_provider_test.dart` confirms the extras seam itself defaults to an empty list and that `overrideWithValue` replaces it. Interface-level: `flutter test test/plugins/timeline_overlay_layer_test.dart` confirms a stub layer's `id`, `priority`, `height`, and `build` are exposed correctly. Adapter-level: `flutter test test/features/cocotb/widgets/cocotb_timeline_overlay_layer_test.dart` confirms `CocotbTimelineOverlayLayer` reports `id="cocotb"`, `priority=100`, height matching the historical strip, and that its `build` returns a `CocotbTimelineOverlay`.
+**Diagnostics-assisted verification.** Provider-level: `flutter test test/plugins/timeline_overlay_layers_provider_test.dart` confirms the open-core default exposes the cocotb layer, and that contributed extras are merged and sorted by ascending priority. `flutter test test/plugins/extra_timeline_overlays_provider_test.dart` confirms the extras seam itself defaults to an empty list and that `overrideWithValue` replaces it. Interface-level: `flutter test test/plugins/timeline_overlay_layer_test.dart` confirms a stub layer's `id`, `priority`, `height`, and `build` are exposed correctly, and that `isVisible` defaults to `true`. Host-level: `flutter test test/plugins/timeline_overlay_host_test.dart` mounts `WaveformViewCenter` with stub layers and confirms a hidden layer is not mounted and reserves no height above the canvas or the signal names, visible layers add their heights in ascending priority order, and a layer whose visibility flips is mounted and unmounted with the canvas moving by its height. Adapter-level: `flutter test test/features/cocotb/widgets/cocotb_timeline_overlay_layer_test.dart` confirms `CocotbTimelineOverlayLayer` reports `id="cocotb"`, `priority=100`, height matching the historical strip, and that its `build` returns a `CocotbTimelineOverlay`.
 
 **Tier-gate scenarios.** None — the seam itself is open-core. Layers contributed by Pro carry their own gating; that is verified in the Pro guide.
 
@@ -6659,6 +6819,8 @@ Open-core ships several Riverpod-provider seams through which the closed-source 
 | Cocotb adapter id/priority/height + build | **WIDGET** (`test/features/cocotb/widgets/cocotb_timeline_overlay_layer_test.dart`) |
 | Combined list sorts by ascending priority | **WIDGET** (`test/plugins/timeline_overlay_layers_provider_test.dart`) |
 | Layer interface — id / priority / height / build | **WIDGET** (`test/plugins/timeline_overlay_layer_test.dart`) |
+| `isVisible` defaults to `true` | **WIDGET** (`test/plugins/timeline_overlay_layer_test.dart`) |
+| Hidden layer: not mounted, no height reserved; visible heights added by priority; visibility flip remounts | **WIDGET** (`test/plugins/timeline_overlay_host_test.dart`) |
 | Layout budget: layers drop in reverse paint order under tight height | **MANUAL** (visual; integration coverage as part of `WaveformViewCenter` overflow tests) |
 | Pro SVA overlay paints above cocotb strip | **In Pro repo's** `verification/VERIFICATION_GUIDE.md` |
 
@@ -7440,12 +7602,14 @@ The Recent Files list holds files the user **intentionally opened**: waveform da
 2. Quit (`Ctrl+Q`). Relaunch. **Expected:** the window reopens at the same size and position, with no visible "open small then jump" flash (geometry is applied before the first show).
 3. Inspect `{appSupportDir}/workspace.json` — the top-level `extras` object contains `"windowBounds": { "width", "height", "left", "top" }`.
 4. Maximize the window, quit, relaunch. **Expected:** the window reopens maximized (`extras.windowBounds.maximized` is `true`); un-maximizing returns to a sane size.
+5. Resize the window and close it with the title bar's close button within half a second, before the live save's 600 ms debounce runs. Relaunch. **Expected:** the window reopens at the size it had at the close (the close is an exit request, and the persister writes the geometry and flushes the workspace before the app exits).
+6. Resize the window and press `Ctrl+Q` within half a second. Relaunch. **Expected:** the window reopens at the new size (Quit ends the process with `cruxExit`, which sends no exit request, so the Quit action awaits `saveWindowGeometryBeforeQuit` first).
 
 **Diagnostics-assisted verification:** with the debug console attached, confirm there is **no** `RenderFlex overflowed` from `IdeLayout` on a restored-default-or-larger window, and that the restored window respects the 800×500 minimum.
 
 **Edge cases (must all be exercised):**
 
-- **Off-screen / stale geometry.** Hand-edit `workspace.json` so `windowBounds.left` is a large negative value (e.g. `-4000`, simulating a monitor that was unplugged). Relaunch. **Expected:** the position is rejected by `WindowBounds.sanitizedForRestore` and the window opens centered at the saved *size* — never invisibly off-screen.
+- **Off-screen / stale geometry.** Hand-edit `workspace.json` so `windowBounds.left` is a large negative value (e.g. `-4000`, simulating a monitor that was unplugged). Relaunch. **Expected:** no connected display overlaps the saved rectangle, so `WindowBounds.fittedToDisplays` centres the window on the primary display at the saved *size* (shrunk to the work area if larger), never invisibly off-screen.
 - **Degenerate size.** Set `width`/`height` below the 800×500 minimum (or to a non-finite value). **Expected:** size is floored to the minimum (or the snapshot is ignored), never a collapsed window.
 - **`--reset`.** Launch with `--reset`. **Expected:** geometry restore is skipped (along with tab restore); the window opens at the default centered 1280×720.
 - **First launch / no file.** Delete `workspace.json`. **Expected:** default centered 1280×720, no error.
@@ -7457,8 +7621,8 @@ The Recent Files list holds files the user **intentionally opened**: waveform da
 | Test | Automation Assessment |
 |---|---|
 | `WindowBounds` JSON round-trip, sanitize/clamp (off-screen, degenerate, maximized) | **AUTOMATED — UNIT** (`test/domain/models/window_bounds_test.dart`) |
-| Workspace `extras` read/write helpers + side-effect-free `peekPersistedWindowBounds` (temp-dir) | **AUTOMATED — UNIT** (`test/services/workspace/window_bounds_store_test.dart`) |
-| `setWindowBounds` records into extras, persists to disk, preserves tabs/panes | **AUTOMATED — UNIT** (`test/features/workspace/providers/workspace_provider_test.dart`) |
+| Workspace `extras` read/write helpers + side-effect-free `peekPersistedWindowBounds` (temp-dir); platform gating of `initDesktopWindowChrome`; persister debounce and close-time write | **AUTOMATED — UNIT** (shared with every product: `crux_window_chrome`'s `window_bounds_store_test.dart`, `window_chrome_bootstrap_test.dart`, `window_geometry_persister_test.dart` in crux-shared) |
+| `setWindowBounds` records into extras, persists to disk, preserves tabs/panes; the launch-time peek reads back what a save wrote | **AUTOMATED — UNIT** (`test/features/workspace/providers/workspace_provider_test.dart`) |
 | A resize (and add-tab / split-pane) keeps every live per-tab and per-pane `ProviderContainer` identical, while `reset()` / `replaceFromNamed` still evict them | **AUTOMATED — UNIT** (`test/features/workspace/providers/window_bounds_scope_preservation_test.dart`) |
 | `readCurrentWindowBounds` fails soft (no live window channel → null); geometry persister mounts/disposes the window listener cleanly | **AUTOMATED — WIDGET** (`test/features/window_chrome/window_chrome_test.dart`) |
 | Live persist on resize/move + survive a hard kill; end-to-end restore-before-show with no flash; real multi-monitor off-screen recovery; maximized round-trip on the actual OS | **MANUAL** (needs a real `window_manager` window; the resize→save→reload loop and cross-OS / cross-monitor UX feel can't run headless) |
@@ -7780,7 +7944,7 @@ The bug is invisible without behavior observation, but the structural guard make
 |---|---|---|
 | Whole bug class: no provider reads per-tab state without being scoped (override OR `dependencies:`) | `[Coverage: AUTOMATED]` | `test/static/per_tab_provider_scope_leak_test.dart` — source-driven static guard; auto-discovers new providers; allowlist self-checks against rename |
 | Issue #44 behavioral: `stageBoundSignal` resolves the focused tab source in a real parent/child container, `noFile` at root | `[Coverage: AUTOMATED]` | `test/services/tabs/per_tab_scope_behavior_test.dart` — exercises the real `TabContainerManager` (not a flat container) |
-| `stageBoundSignalProvider` / FSM providers / `timeRulerDataProvider` are in the per-tab override list | `[Coverage: AUTOMATED]` | `test/services/tabs/wavecrux_tab_overrides_test.dart` — issue #44 + FSM + timescale regression assertions (alongside the issue #17 / #20 pins) |
+| `stageBoundSignalProvider` / FSM providers are in the per-tab override list | `[Coverage: AUTOMATED]` | `test/services/tabs/wavecrux_tab_overrides_test.dart` — issue #44 + FSM regression assertions (alongside the issue #17 / #20 pins) |
 | Stage binding renders live value end-to-end in the running app | `[Coverage: MANUAL]` | steps 1–2 above — UX feel / drag-and-drop |
 | FSM diagram highlight + memory-guard unload selection | `[Coverage: MANUAL]` | steps 3–4 above — mobile memory pressure is OS-driven |
 
@@ -8414,6 +8578,32 @@ an `←` prefix and the requested path in the summary line.
 4. Clear the editor command (empty string). Send the same request —
    ack now returns `honored: false, reason: "no editor command configured"`.
 
+### 22.12.5a Signal values and `notify_cursor` (from 2.1)
+
+WaveCrux answers [CXP §9.13](https://edacrux.app/cxp#sec-9-13)
+`request_signal_values` and sends §9.12 `notify_cursor`, so NetCrux can
+draw a schematic's values at the WaveCrux cursor. With a VCD open and a
+test peer connected:
+
+1. Send `RequestSignalValues(time: <t>, elements: [net:<top>.<path>, ...])`.
+   The ack carries the trace tick as `time`, the `root` it read under, and
+   one value per element in order. Each value is what
+   `wavecrux values <file> --signal <root>.<path> --at <tick> --json`
+   prints, in the radix the signal list shows it in, else the request's
+   `radix_hint`, else hex; `x` and `z` bits are kept.
+2. A path the trace lacks is `unknown_path`; a name at two levels with no
+   deciding root is `ambiguous_path`; a `cell`, a real, a bit or part select
+   (`data[3]`: the reader keeps no declared range) and a path that names
+   several bit-by-bit declarations are `unavailable`. None is dropped.
+3. A time after the end of the trace is declined, not clamped.
+4. Subscribe the peer to `notify_cursor` and drag the primary cursor: at
+   most ten messages a second arrive and the last names the resting time.
+   A cursor placed by a peer's `request_highlight` and a move of the
+   secondary cursor alone send nothing; neither does anything while
+   "Broadcast selection automatically" is off.
+
+The live NetCrux check is in the checklist's §12.8 `[Coverage: MANUAL]` row.
+
 ### 22.12.6 Tier-gate scenarios
 
 CXP is open-core, so there is no Pro/EDU/Enterprise gate. The
@@ -8447,6 +8637,9 @@ panel surfaces an offline banner when the server is stopped.
 | Two `WaveCruxCxpServer`s sharing one manifest dir end up mutually CONNECTED; `discoveredPeers` excludes self | `[Coverage: UNIT]` | `test/services/remote/cxp/wavecrux_cxp_server_test.dart` ("peer connector (symmetric connect regression)" + discovery group) |
 | Inbound `request_highlight` over a **connector-dialed** link reaches the peer's WaveCrux handler and its ack routes back (presence alone is not sufficient) | `[Coverage: UNIT]` | `test/services/remote/cxp/wavecrux_cxp_server_test.dart` ("peer connector" group, e2e product-traffic case) |
 | Real two-app cross-product discovery, >5-minute persistence, crash-manifest prune (§22.12.2b) | `[Coverage: MANUAL]` | Needs two separately-installed suite apps; not drivable in-process |
+| `readCxpSignalValues`: one root per request, CLI equality, radix order, x/z kept, every element answered in order, selects and shared paths `unavailable`, after-end and no-timescale declines, the §9.13.3 bounds (§22.12.5a) | `[Coverage: UNIT]` | `test/services/remote/cxp/cxp_signal_values_test.dart` (fixtures `test/fixtures/cxp_signal_values/`) |
+| The request handler: trace choice, canvas radix, nothing the user sees changes | `[Coverage: UNIT]` | `test/services/remote/cxp/cxp_signal_values_handler_test.dart` |
+| `notify_cursor`: at most once per 100 ms with the resting position sent; nothing for peer-placed or secondary-cursor moves or with the broadcast off | `[Coverage: UNIT]` | `test/services/remote/cxp/cxp_cursor_broadcast_test.dart` (fake clock) |
 
 ---
 
@@ -10698,8 +10891,8 @@ Use this as the gate before any release ships. Tick each box; record the build/v
 - [ ] Desktop 1000 signals at 60 fps
 - [ ] Tablet 500 signals at 60 fps
 - [ ] Phone 100 signals smooth
-- [ ] Parser benchmark within 10 % of baseline
-- [ ] Render benchmark within 10 % of baseline
+- [ ] Parser benchmark within the baseline gate (`perf.yml`, `tool/perf/check_baseline.dart`)
+- [ ] Render benchmark within the baseline gate (`perf.yml`, `tool/perf/check_baseline.dart`)
 - [ ] Memory stable over 5-minute scroll session (regression auto-guarded by `integration_test/canvas/scroll_memory_soak_test.dart`; manual pass still confirms the Memory-tab UI values — see §13.6)
 
 ### 23.5 Cross-feature
@@ -10765,7 +10958,7 @@ Use this when planning integration test work — focus on the **High Priority** 
 
 - Memory tab values increase/decrease with file load.
 - Frame time targets — automate the measurement, set thresholds with CI-hardware tolerance.
-- Parser benchmark vs. baseline — assert within ±10 %, not absolute number.
+- Parser benchmark vs. baseline — the gate exists (`perf.yml` runs `test/perf/engine_bench.dart` weekly and `tool/perf/check_baseline.dart` compares against per-metric multipliers in `tool/perf/baseline.json`); it asserts against a baseline, not an absolute number.
 
 ### 24.5 Recommended initial integration test suite
 

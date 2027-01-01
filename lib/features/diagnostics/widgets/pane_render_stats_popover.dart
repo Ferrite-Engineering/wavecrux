@@ -300,21 +300,13 @@ class _PaneRenderStatsContentState extends State<_PaneRenderStatsContent> {
                 // dismiss any one of them, so the user dismisses each
                 // explicitly via this button (or via the Escape shortcut
                 // registered on the host).
-                Tooltip(
-                  message: l10n.paneRenderStatsCloseTooltip,
-                  child: IconButton(
-                    key: Key(
-                      'paneRenderStatsCloseButton_${widget.paneId.value}',
-                    ),
-                    icon: const Icon(Icons.close, size: 18),
-                    visualDensity: VisualDensity.compact,
-                    constraints: const BoxConstraints(
-                      minWidth: 32,
-                      minHeight: 32,
-                    ),
-                    padding: EdgeInsets.zero,
-                    onPressed: onClose,
+                CruxIconButton(
+                  key: Key(
+                    'paneRenderStatsCloseButton_${widget.paneId.value}',
                   ),
+                  icon: const Icon(Icons.close, size: 18),
+                  onPressed: onClose,
+                  tooltip: l10n.paneRenderStatsCloseTooltip,
                 ),
             ],
           ),

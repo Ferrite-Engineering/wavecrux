@@ -1,6 +1,7 @@
 // Copyright 2026 Ferrite Engineering LLC
 // SPDX-License-Identifier: Apache-2.0
 
+import 'package:crux_ide_layout/crux_ide_layout.dart';
 import 'package:crux_material/crux_material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -69,7 +70,7 @@ void main() {
     ) async {
       await tester.pumpWidget(_wrap(const DiffState()));
       await tester.pumpAndSettle();
-      expect(find.byType(TextButton), findsOneWidget);
+      expect(find.byType(CruxButton), findsOneWidget);
     });
 
     testWidgets('tapping Compare with invokes onCompareWith', (tester) async {
@@ -78,7 +79,7 @@ void main() {
         _wrap(const DiffState(), onCompareWith: () => called = true),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.byType(TextButton));
+      await tester.tap(find.byType(CruxButton));
       expect(called, isTrue);
     });
 

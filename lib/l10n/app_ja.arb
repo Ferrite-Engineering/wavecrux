@@ -2316,10 +2316,43 @@
   "@decoderConfigSelectSignal": {
     "description": "Placeholder hint text in a signal binding dropdown in the decoder config dialog"
   },
+  "decoderConfigSignalPickerTitle": "{signalName} の信号を選択",
+  "@decoderConfigSignalPickerTitle": {
+    "description": "Title of the filterable signal list opened from a signal binding in the decoder configuration; signalName is the binding's name, e.g. rx",
+    "placeholders": {
+      "signalName": {
+        "type": "String"
+      }
+    }
+  },
+  "decoderConfigSignalFilterHint": "入力して信号パスで絞り込み",
+  "@decoderConfigSignalFilterHint": {
+    "description": "Hint in the filter field of the signal list opened from a decoder signal binding"
+  },
+  "decoderConfigSignalNoMatch": "この絞り込みに一致する信号はありません。",
+  "@decoderConfigSignalNoMatch": {
+    "description": "Shown in the decoder signal list when no signal path contains the typed text"
+  },
+  "decoderConfigSignalNone": "なし",
+  "@decoderConfigSignalNone": {
+    "description": "First row of the decoder signal list for an optional binding: leaves the binding empty"
+  },
   "decoderConfigValidationError": "すべての必須信号バインディングを割り当ててください",
   "@decoderConfigValidationError": {
     "description": "Validation error shown when the user tries to add a decoder without assigning all required signal bindings"
   },
+  "decoderConfigInputsSection": "入力",
+  "decoderConfigSelectInput": "デコーダーを選択",
+  "decoderConfigInputNone": "なし",
+  "decoderConfigInputRequiredError": "必須の入力ごとにデコーダーを選択してください。",
+  "decoderPickerReadsStream": "{stream} を読み取り",
+  "decoderInputStatusUnbound": "入力デコーダーが選択されていません",
+  "decoderInputStatusUnavailable": "入力デコーダーはこのビルドでは利用できません",
+  "decoderInputStatusWithheld": "入力デコーダーはこのシートでライセンスされていません",
+  "decoderInputStatusFailed": "入力デコーダーがエラーで停止したため、何もデコードされていません",
+  "decoderInputStatusCycle": "入力がループしています",
+  "decoderInputStatusIncompatible": "入力デコーダーが一致するストリームを生成しなくなりました",
+  "decoderInputStatusOnInput": "{input}: {status}",
   "decoderConfigAddButton": "デコーダーを追加",
   "@decoderConfigAddButton": {
     "description": "Confirm button label in the decoder config dialog that creates and activates the decoder"
@@ -2544,6 +2577,14 @@
   "decoderLaneConfigure": "設定…",
   "@decoderLaneConfigure": {
     "description": "Context menu item on a transaction overlay lane label that opens the config dialog for that decoder instance"
+  },
+  "decoderLaneResetColor": "色をリセット",
+  "@decoderLaneResetColor": {
+    "description": "Context menu item on a decoder row that removes the color the user gave it, so the row takes the color of its data signal again (or its palette color when it has none)"
+  },
+  "decoderColorPickerTitle": "デコーダーカラー",
+  "@decoderColorPickerTitle": {
+    "description": "Title of the color picker dialog opened from a decoder row"
   },
   "shortcutActionToggleTransactionTable": "トランザクションテーブルの切り替え",
   "@shortcutActionToggleTransactionTable": {
@@ -3512,6 +3553,79 @@
   "@stageInstanceRemoveTooltip": {
     "description": "Tooltip on the close icon that removes a Stage widget instance from the panel"
   },
+  "stageOverlayLoadingSignals": "信号を読み込み中: {loaded} / {total}",
+  "@stageOverlayLoadingSignals": {
+    "description": "Progress text over a Stage widget while the signals bound to it load. loaded is how many of its bound signals have loaded, total how many it binds.",
+    "placeholders": {
+      "loaded": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "stageOverlayBuilding": "ウィジェットを準備中: {percent}%",
+  "@stageOverlayBuilding": {
+    "description": "Progress text over a Stage widget while it builds its state from the loaded signals (a framebuffer walking every pixel-clock edge up to the cursor). percent is 0 to 100.",
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "stageOverlayCancel": "キャンセル",
+  "@stageOverlayCancel": {
+    "description": "Button over a Stage widget that stops its signal loads or its state build"
+  },
+  "stageOverlayRetry": "再試行",
+  "@stageOverlayRetry": {
+    "description": "Button over a Stage widget, after Cancel, that starts its signal loads or its state build again"
+  },
+  "stageOverlayLoadCancelled": "信号の読み込みをキャンセルしました",
+  "@stageOverlayLoadCancelled": {
+    "description": "Text over a Stage widget after the user canceled the loading of its bound signals"
+  },
+  "stageOverlayBuildCancelled": "ウィジェットの準備をキャンセルしました",
+  "@stageOverlayBuildCancelled": {
+    "description": "Text over a Stage widget after the user canceled the build of its state"
+  },
+  "stageOverlayAnnounceLoading": "{widget}: 信号を読み込み中",
+  "@stageOverlayAnnounceLoading": {
+    "description": "Screen reader announcement when a Stage widget starts waiting for its bound signals to load. widget is the widget's name.",
+    "placeholders": {
+      "widget": {
+        "type": "String"
+      }
+    }
+  },
+  "stageOverlayAnnounceBuilding": "{widget}: 準備中",
+  "@stageOverlayAnnounceBuilding": {
+    "description": "Screen reader announcement when a Stage widget starts building its state. widget is the widget's name.",
+    "placeholders": {
+      "widget": {
+        "type": "String"
+      }
+    }
+  },
+  "stageOverlayAnnounceCancelled": "{widget}: キャンセルしました",
+  "@stageOverlayAnnounceCancelled": {
+    "description": "Screen reader announcement after the user canceled a Stage widget's signal loads or state build. widget is the widget's name.",
+    "placeholders": {
+      "widget": {
+        "type": "String"
+      }
+    }
+  },
+  "stageOverlayAnnounceReady": "{widget}: 準備完了",
+  "@stageOverlayAnnounceReady": {
+    "description": "Screen reader announcement when a Stage widget that was loading or preparing is ready. widget is the widget's name.",
+    "placeholders": {
+      "widget": {
+        "type": "String"
+      }
+    }
+  },
   "stageInstanceUnboundLabel": "信号をバインド…",
   "@stageInstanceUnboundLabel": {
     "description": "Placeholder text shown for an unbound Stage widget pin"
@@ -3548,6 +3662,47 @@
   "stageBindingsPaneOptionalLabel": "オプション",
   "@stageBindingsPaneOptionalLabel": {
     "description": "Sub-label shown under a pin name in the bindings pane to indicate the binding is optional"
+  },
+  "stageConfigEntryWholeNumberError": "整数を入力してください。",
+  "@stageConfigEntryWholeNumberError": {
+    "description": "Error under a numeric field of the Stage widget Configuration editor when the typed text is empty or not a whole number. Nothing is saved until it is corrected."
+  },
+  "stageConfigEntryNumberError": "数値を入力してください。",
+  "@stageConfigEntryNumberError": {
+    "description": "Error under a decimal field of the Stage widget Configuration editor when the typed text is empty or not a number. Nothing is saved until it is corrected."
+  },
+  "stageConfigEntryBelowMinError": "{min} 以上の値を入力してください。",
+  "@stageConfigEntryBelowMinError": {
+    "description": "Error under a numeric field of the Stage widget Configuration editor when the typed value is below the smallest allowed value. Nothing is saved until it is corrected.",
+    "placeholders": {
+      "min": {
+        "type": "num",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "stageConfigEntryAboveMaxError": "{max} 以下の値を入力してください。",
+  "@stageConfigEntryAboveMaxError": {
+    "description": "Error under a numeric field of the Stage widget Configuration editor when the typed value is above the largest allowed value. Nothing is saved until it is corrected.",
+    "placeholders": {
+      "max": {
+        "type": "num",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "stageConfigPresetsLabel": "{label}のプリセット",
+  "@stageConfigPresetsLabel": {
+    "description": "Accessible name of the presets pop-up button beside a numeric field in the Stage widget Configuration editor, for example 'Sample rate presets'. label is the field's own label.",
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "stageConfigPresetCustom": "カスタム",
+  "@stageConfigPresetCustom": {
+    "description": "Shown in the presets pop-up button beside a numeric field in the Stage widget Configuration editor when the field holds a typed value that matches no preset."
   },
   "stageCreatePanelDialogTitle": "新しい Stage パネルに名前を付ける",
   "@stageCreatePanelDialogTitle": {
@@ -3728,6 +3883,38 @@
   "@stageRgbLedChannelNote": {
     "description": "Neutral variant of stageRgbLedProUpgradeHint used on iOS/Android. States the same behavior without the 'Open Core ... only' framing or the external upgrade call-to-action, both of which read as an unfinished feature plus an outside purchase link under App Store review guidelines 2.2 and 3.1.1."
   },
+  "stageBoardSegPinHelp": "SEG：ディスプレイ共通のカソードバス seg[6:0]（CA から CG、ビット 0 = セグメント A）、アクティブ Low。AN と一緒にバインドすると、ディスプレイはマルチプレクス表示となり、AN[i] の桁値は使用されません。",
+  "@stageBoardSegPinHelp": {
+    "description": "Bindings-pane help for the SEG chip on the Basys 3 and Nexys A7 board widgets (the shared active-low cathode bus of the multiplexed seven-segment display). SEG, AN, CA, CG and seg[6:0] are pin names: keep them untranslated."
+  },
+  "stageBoardDpPinHelp": "DP：共通の小数点、アクティブ Low。省略可能。",
+  "@stageBoardDpPinHelp": {
+    "description": "Bindings-pane help for the DP chip (shared active-low decimal point) on the Basys 3 and Nexys A7 board widgets. DP is a pin name."
+  },
+  "stageBoardAnPinHelp": "AN：桁ごとのアノードイネーブル an[N-1:0]、アクティブ Low。an[0] が右端の桁です。各桁は、そのアノードだけが最後にアクティブだったときの SEG パターンを表示し、アノードが止まってから 1 走査周期後に消灯します。",
+  "@stageBoardAnPinHelp": {
+    "description": "Bindings-pane help for the AN chip (active-low anode enables, one per digit) on the Basys 3 and Nexys A7 board widgets. AN, SEG and an[0] are pin names."
+  },
+  "stageBoardMuxDigitHelp": "{name}：4 ビットの桁値で、16 進数字として表示されます。SEG と AN がバインドされている間は使用されません。",
+  "@stageBoardMuxDigitHelp": {
+    "description": "Bindings-pane help for a digit slot (AN[0]..AN[7]) on the Basys 3 and Nexys A7 board widgets; {name} is the slot label.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "AN[0]"
+      }
+    }
+  },
+  "stageBoardCathodeDigitHelp": "{name}：このディスプレイ専用のカソードバス、アクティブ Low（7 ビット、または小数点をビット 7 とする 8 ビット。ビット 0 = セグメント A）、または 16 進数字として表示される 4 ビットの桁値。",
+  "@stageBoardCathodeDigitHelp": {
+    "description": "Bindings-pane help for a HEX0..HEX5 digit slot on the DE10-Lite board widget; {name} is the slot label.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "HEX0"
+      }
+    }
+  },
   "fsmPanelTitle": "FSM：{signalPath}",
   "@fsmPanelTitle": {
     "description": "Title bar of the FSM bubble-diagram panel; shows the source signal path",
@@ -3891,6 +4078,66 @@
     "placeholders": {
       "count": {
         "type": "int"
+      }
+    }
+  },
+  "rtlGenerateMatchCount": "{total} 件の stems パスのうち {matched} 件が開いている波形と一致します。一致しない例: {example}",
+  "@rtlGenerateMatchCount": {
+    "description": "Sentence appended to the Generate RTL Stems result: how many of the generated stems paths are in the open waveform's hierarchy, with one path that is not",
+    "placeholders": {
+      "matched": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      },
+      "example": {
+        "type": "String"
+      }
+    }
+  },
+  "rtlGenerateMatchAll": "{count} 件の stems パスのうち {count} 件が開いている波形と一致します。",
+  "@rtlGenerateMatchAll": {
+    "description": "Sentence appended to the Generate RTL Stems result when every generated stems path is in the open waveform's hierarchy",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "rtlGenerateHostTooManyFiles": "選択に {max} 個を超える HDL ファイルが含まれています。ファイルを減らすか、より小さいフォルダーを選んでください。",
+  "@rtlGenerateHostTooManyFiles": {
+    "description": "Error in the Generate RTL Stems dialog inside an editor host when the picked files or folder hold more HDL files than the limit",
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "rtlGenerateHostSourcesTooLarge": "選択したソースの合計が {max} MB を超えています。ファイルを減らしてください。",
+  "@rtlGenerateHostSourcesTooLarge": {
+    "description": "Error in the Generate RTL Stems dialog inside an editor host when the picked HDL sources are larger in total than the limit, in megabytes",
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "rtlGenerateHostStemsTooLarge": "stems ファイルが {max} MB を超えるため、エディターはインデックスしません。より小さいトップモジュールを選んでください。",
+  "@rtlGenerateHostStemsTooLarge": {
+    "description": "Error in the Generate RTL Stems dialog inside an editor host when the generated stems file is larger than the editor's stems index reads, in megabytes",
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "rtlGenerateHostRefused": "エディターが要求を拒否しました ({reason})。",
+  "@rtlGenerateHostRefused": {
+    "description": "Error in the Generate RTL Stems dialog inside an editor host when the editor refused to pick or save files; reason is a short code such as malformed",
+    "placeholders": {
+      "reason": {
+        "type": "String"
       }
     }
   },
@@ -7040,6 +7287,8 @@
   "settingsExtensionsSection": "拡張機能",
   "settingsRestoreTabsOnLaunchLabel": "起動時にタブを復元",
   "settingsRestoreTabsOnLaunchDescription": "WaveCrux の起動時に前回のセッションのタブを開き直します。オフにしても保存されたセッションはディスクに残るため、オンに戻せば復元されます。",
+  "settingsDiagnosticsEnabledLabel": "診断を有効にする",
+  "settingsDiagnosticsEnabledDescription": "［ツール］メニューでタブ診断とアプリ診断を使えるようにします。デバッグビルドとプロファイルビルドでは常に有効です。",
   "editorDiscardConfirmTitle": "変更を破棄しますか？",
   "editorDiscardConfirmBody": "保存されていない変更があります。破棄しますか？",
   "editorDiscardConfirmDiscard": "破棄",

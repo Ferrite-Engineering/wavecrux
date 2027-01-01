@@ -8,6 +8,13 @@
 // sessions, `.wcxpack` bundles, and GTKWave `.gtkw` import — plus the save
 // side and the close/reload pair.
 //
+// ORGANIZATION SESSION TEMPLATE. Every open here that gives a tab a new
+// session (not a `.wavecrux` session or a share bundle) offers the tab the
+// organization's template once its file is open: `_openPath` and its FSDB
+// and URL branches, the browser's picker and drop zone, and the dedupe's
+// never-loaded tab. The seed decides for itself whether it applies; see
+// `org_session_template_seed.dart`.
+//
 // WHY THIS CLUSTER. These 30 members were spread across 1,800 lines of the
 // screen and call each other constantly (`_openFile` → `_openFileDesktop` →
 // `_openPath` → `_checkFileSizeBeforeLoad` → `_handleFsdbOpen`). Reading any
@@ -184,7 +191,7 @@ extension _ViewerScreenFileIo on _ViewerScreenState {
   ///    an ALREADY-ACTIVE tab emits no `activeTabIdProvider` change, so the
   ///    deferred-load listener in `_WaveCruxAppState` never fires and the
   ///    signal tree stays empty. Only the [wasAlreadyActive] case is loaded
-  ///    here (sidecar first, mirroring `_ensureTabLoaded`); when the
+  ///    here (through `loadUnloadedTab`, as `_ensureTabLoaded` does); when the
   ///    activation actually changes the active tab, the deferred-load
   ///    listener owns the load — loading here too would race it (see the
   ///    double-load hazard documented on that listener).
@@ -214,24 +221,20 @@ extension _ViewerScreenFileIo on _ViewerScreenState {
     }
 
     if (!wasAlreadyActive) return; // deferred-load listener owns this load
-    try {
-      final sidecarPath = await ref
-          .read(workspaceServiceProvider)
-          .sidecarPathFor(id.value);
-      if (sidecarPath != null && File(sidecarPath).existsSync()) {
-        await container
-            .read(sessionProvider.notifier)
-            .loadFromPath(sidecarPath);
-        return;
-      }
-    } on Object {
-      // Fall through to a plain open, mirroring _ensureTabLoaded.
-    }
-    await sourceNotifier.openFile(path);
-    // No sidecar, so this tab has a NEW session — the one moment an
-    // organization's session template may seed one. Reaching this line is
-    // itself the proof: the restore branch above returned.
-    await seedOrgSessionTemplateLogging(container);
+    // The same load the deferred-load listener makes: the tab's sidecar when
+    // it has one, otherwise a new session offered the organization's session
+    // template.
+    await loadUnloadedTab(container, path);
+  }
+
+  /// Offers the organization's session template to [tabId], whose file has
+  /// just been opened as a new session. Called after every open below that is
+  /// not a session restore, whatever the open's outcome: the seed's own
+  /// guards decide (a failed open, a saved session or a tab already offered
+  /// it seeds nothing), so no call site has to.
+  Future<void> _seedOrgSessionTemplate(TabId tabId) async {
+    if (!mounted) return;
+    await seedOrgSessionTemplateLogging(_tabContainer(tabId));
   }
 
   Future<void> _openFile() async {
@@ -251,26 +254,10 @@ extension _ViewerScreenFileIo on _ViewerScreenState {
     try {
       result = await ref.read(openFilePickerProvider)(
         type: FileType.custom,
-        // .wavecrux session files are accepted alongside waveform
-        // formats — the post-pick dispatch below routes them to the
-        // session loader instead of the waveform loader. Without
-        // this users couldn't pick a previously-saved session file
-        // from File→Open.
-        allowedExtensions: const [
-          'vcd',
-          'fst',
-          'ghw',
-          'fsdb',
-          'lxt',
-          'lxt2',
-          'wavecrux',
-          // A share bundle arrives from someone else, so File▸Open is the
-          // path most recipients will actually take to it — the file
-          // association only helps once they know what the icon is.
-          'wavecruxpack',
-          // A design manifest opens the waveform it names.
-          kCruxProjectExtension,
-        ],
+        // Sessions, packs and manifests are offered alongside the waveform
+        // formats; the post-pick dispatch below routes each to its loader.
+        // A second launch on Windows and Linux hands over the same kinds.
+        allowedExtensions: kOpenFileExtensions,
       );
     } finally {
       inFlight.end();
@@ -360,16 +347,51 @@ extension _ViewerScreenFileIo on _ViewerScreenState {
     }
   }
 
-  /// Makes this screen the destination of files dropped on the desktop
-  /// window (see [DesktopFileDropRouter]); returns the call that undoes it.
-  void Function() _attachFileDrop() => ref
-      .read(desktopFileDropRouterProvider)
-      .attach(
-        DesktopFileDropHandler(
-          canAccept: _canAcceptFileDrop,
-          onDrop: _openDroppedPaths,
-        ),
-      );
+  /// Makes this screen the destination of files dropped on the window
+  /// ([DesktopFileDropRouter]) and of files later launches hand over
+  /// ([HandedOverFiles], a batch at a time); returns what undoes both.
+  void Function() _attachFileArrivals() {
+    final detachDrop = ref
+        .read(desktopFileDropRouterProvider)
+        .attach(
+          DesktopFileDropHandler(
+            canAccept: _canAcceptFileDrop,
+            onDrop: _openDroppedPaths,
+          ),
+        );
+    var queue = Future<void>.value();
+    final handedOver = HandedOverFiles.batches.listen((paths) {
+      queue = queue
+          .then((_) => _openHandedOverPaths(paths))
+          .onError<Object>((_, _) {});
+    });
+    return () {
+      detachDrop();
+      unawaited(handedOver.cancel());
+    };
+  }
+
+  /// Opens files a later launch handed over (Windows and Linux) once the
+  /// cold-start restore has settled, as File > Open does: a session or share
+  /// bundle through [_openChosenPath], a waveform or manifest through
+  /// [_openOrFocusFile] (a tab that has it comes forward; a new tab is offered
+  /// the organization's template). A bad file shows its error as File > Open.
+  Future<void> _openHandedOverPaths(List<String> paths) async {
+    await ref.read(startupReconcileProvider).future;
+    if (!mounted) return;
+    await openHandedOverFiles<TabId>(
+      paths,
+      openSavedView: (path) async {
+        if (mounted) await _openChosenPath(path);
+        return mounted ? _activeTabId : null;
+      },
+      openWaveform: (path) async =>
+          mounted ? await _openOrFocusFile(path) : null,
+      activate: (id) {
+        if (mounted) ref.read(activeTabIdProvider.notifier).activate(id);
+      },
+    );
+  }
 
   /// Whether a window drop may land now: the viewer is the current route, no
   /// native file dialog is up, and no modal gate (the licence agreement, the
@@ -418,6 +440,7 @@ extension _ViewerScreenFileIo on _ViewerScreenState {
     await _tabContainer(tabId)
         .read(waveformSourceProvider.notifier)
         .openFromBytes(pick.bytes, pick.name);
+    await _seedOrgSessionTemplate(tabId);
   }
 
   /// On web, FSDB cannot be opened: conversion needs the local `fsdb2vcd`
@@ -483,6 +506,7 @@ extension _ViewerScreenFileIo on _ViewerScreenState {
     await _tabContainer(
       tabId,
     ).read(waveformSourceProvider.notifier).openFromBytes(bytes, name);
+    await _seedOrgSessionTemplate(tabId);
   }
 
   Future<bool> _showWebFileSizeWarning(int sizeBytes) async {
@@ -516,15 +540,21 @@ extension _ViewerScreenFileIo on _ViewerScreenState {
   /// [TabListNotifier.openFile] (which generates the tab id and activates the
   /// tab); the waveform source is then loaded into that new tab's per-tab
   /// `ProviderContainer`.
+  ///
+  /// The new tab has no saved session, so once its file is open the
+  /// organization's session template is offered to it
+  /// ([_seedOrgSessionTemplate]). Every interactive open ends here: File >
+  /// Open, a drop on the window, the command line, an Open With event, Recent
+  /// Files and the sample waveform.
   Future<void> _openPath(String path) async {
     if (kIsWeb && UrlFileLoader.isUrl(path)) {
       await _openFromUrl(path);
       return;
     }
     const service = FsdbConversionService();
-    final bool opened;
+    final TabId? openedTab;
     if (service.isFsdbFile(path)) {
-      opened = await _handleFsdbOpen(path, service);
+      openedTab = await _handleFsdbOpen(path, service);
     } else {
       if (!await _checkFileSizeBeforeLoad(path)) return;
       if (!mounted) return;
@@ -545,7 +575,7 @@ extension _ViewerScreenFileIo on _ViewerScreenState {
       ).read(waveformSourceProvider.notifier).openFile(path);
       if (!mounted) return;
       _announceOpenResult(tabId, path);
-      opened = true;
+      openedTab = tabId;
     }
     // Record the *original* user-facing path the user opened (the `.fsdb`,
     // not the converted `.fst`) in Recent Files, but only once a load was
@@ -553,9 +583,9 @@ extension _ViewerScreenFileIo on _ViewerScreenState {
     // conversion must not pollute the list. The sidecar guard inside
     // [recentFiles]'s sidecar screen is irrelevant here (these are real
     // user files), but harmless.
-    if (opened) {
-      ref.read(recentFiles.provider.notifier).markOpened(path);
-    }
+    if (openedTab == null) return;
+    ref.read(recentFiles.provider.notifier).markOpened(path);
+    await _seedOrgSessionTemplate(openedTab);
   }
 
   /// Opens an entry tapped in the Welcome screen's Recent Files list,
@@ -658,6 +688,7 @@ extension _ViewerScreenFileIo on _ViewerScreenState {
       await _tabContainer(tabId)
           .read(waveformSourceProvider.notifier)
           .openFromBytes(result.bytes, result.filename);
+      await _seedOrgSessionTemplate(tabId);
     } on UrlFetchException catch (e) {
       if (mounted) {
         showCruxErrorSnack(
@@ -670,35 +701,34 @@ extension _ViewerScreenFileIo on _ViewerScreenState {
 
   /// Handles opening an FSDB file: checks for a cached FST, prompts for
   /// conversion if `fsdb2vcd` is available, or shows an error if it is not.
-  /// Handles opening an FSDB file (cached-FST reuse or convert-on-open).
   ///
-  /// Returns `true` when a waveform was actually loaded (cache hit or
-  /// successful conversion), `false` when the open did not proceed (no
+  /// Returns the new tab when a load was actually initiated (cache hit or
+  /// successful conversion), null when the open did not proceed (no
   /// `fsdb2vcd` tool found, or the user cancelled the conversion dialog).
-  /// The caller uses this to decide whether to record the FSDB path in
-  /// Recent Files.
-  Future<bool> _handleFsdbOpen(
+  /// The caller uses this to record the FSDB path in Recent Files and to
+  /// offer the new tab the organization's session template.
+  Future<TabId?> _handleFsdbOpen(
     String fsdbPath,
     FsdbConversionService service,
   ) async {
     // Use a cached FST if WaveCrux converted this FSDB and it is current.
     final cached = await service.getCachedFst(fsdbPath);
-    if (!mounted) return false;
+    if (!mounted) return null;
     if (cached != null) {
       final tabId = await ref.wavecruxWorkspace.openFile(cached);
-      if (!mounted) return false;
+      if (!mounted) return null;
       await _tabContainer(
         tabId,
       ).read(waveformSourceProvider.notifier).openFile(cached);
-      return true;
+      return tabId;
     }
 
     final toolPath = service.findFsdb2Vcd();
-    if (!mounted) return false;
+    if (!mounted) return null;
 
     if (toolPath == null) {
       await FsdbConversionDialog.showNotFound(context);
-      return false;
+      return null;
     }
 
     // Show confirmation dialog; it runs the conversion and returns the path.
@@ -710,13 +740,13 @@ extension _ViewerScreenFileIo on _ViewerScreenState {
     );
     if (convertedPath != null && mounted) {
       final tabId = await ref.wavecruxWorkspace.openFile(convertedPath);
-      if (!mounted) return false;
+      if (!mounted) return null;
       await _tabContainer(
         tabId,
       ).read(waveformSourceProvider.notifier).openFile(convertedPath);
-      return true;
+      return tabId;
     }
-    return false;
+    return null;
   }
 
   Future<void> _loadSession(String path) async {

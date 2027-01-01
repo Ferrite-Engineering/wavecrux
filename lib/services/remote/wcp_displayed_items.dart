@@ -47,6 +47,76 @@ const Map<String, int> _kNamedColors = {
   'brown': 0xFFA52A2A,
 };
 
+/// The colour `set_item_color` takes, on a decoder row only, for "no colour
+/// of the row's own": the row inherits its data signal's colour again.
+const String _kInheritColor = 'inherit';
+
+// ── Row addressing ────────────────────────────────────────────────────────────
+//
+// A command that acts on one displayed row names it in one of two ways, and
+// takes exactly one of them:
+//
+// * `id`: a WCP item id (`DisplayedItemRef`), as the WCP standard has it. Signal
+//   rows and markers are items, listed by `get_item_list`.
+// * `instance`: a decoder instance id (`decoder_3`), the same `instance` every
+//   `wavecrux.*Decoder` command takes, from `wavecrux.listDecoders` or
+//   `wavecrux.addDecoder`. Decoder rows are deliberately not items: a client
+//   written against the standard (Surfer's) reads `get_item_list` as the
+//   variables and markers it added, and removes, focuses or reads them by id;
+//   a decoder row in that list would answer none of those as it expects.
+//
+// `set_item_color` takes it today. A later row command (reorder, rename,
+// height) takes the same pair through [_rowRefOf], so a decoder row is named
+// one way everywhere.
+
+/// One displayed row, as a command names it (see "Row addressing" above).
+sealed class _RowRef {
+  const _RowRef();
+}
+
+/// A row named by its WCP item id.
+final class _ItemRowRef extends _RowRef {
+  const _ItemRowRef(this.id);
+  final int id;
+}
+
+/// A decoder row named by its decoder instance id.
+final class _DecoderRowRef extends _RowRef {
+  const _DecoderRowRef(this.instance);
+  final String instance;
+}
+
+/// The row [data] names by `id` or `instance`, or the bad-argument error (3)
+/// when it gives both, neither, or one of the wrong type. Whether the row
+/// exists is the caller's question (6), asked after its other arguments are
+/// checked.
+_RowRef _rowRefOf(Map<String, dynamic> data) {
+  final id = data['id'];
+  final instance = data['instance'];
+  if (id != null && instance != null) {
+    throw const WcpException(
+      'Give "id" for an item or "instance" for a decoder row, not both',
+      code: 3,
+    );
+  }
+  if (instance != null) {
+    if (instance is! String || instance.isEmpty) {
+      throw const WcpException(
+        '"instance" must be a decoder instance id',
+        code: 3,
+      );
+    }
+    return _DecoderRowRef(instance);
+  }
+  if (id is! int) {
+    throw const WcpException(
+      '"id" must be an integer, or "instance" a decoder instance id',
+      code: 3,
+    );
+  }
+  return _ItemRowRef(id);
+}
+
 class _WcpItem {
   const _WcpItem({
     required this.id,

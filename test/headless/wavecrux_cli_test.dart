@@ -67,6 +67,73 @@ void main() {
       }
     });
 
+    group('a binary of another name', () {
+      Future<(int, String, String)> run(List<String> argv) async {
+        final out = StringBuffer();
+        final err = StringBuffer();
+        final code = await WaveCruxCli(
+          telemetry: () => null,
+          binaryName: 'x_test',
+        ).run(argv, out: out, err: err);
+        return (code, out.toString(), err.toString());
+      }
+
+      test(
+        'says its own name in --version, --help and unknown command',
+        () async {
+          final (_, version, _) = await run(<String>['--version']);
+          expect(version, 'x_test $kWaveCruxCliVersion\n');
+          final (_, help, _) = await run(<String>['--help']);
+          expect(help, startsWith('x_test $kWaveCruxCliVersion: '));
+          expect(help, contains('`x_test <command> --help`'));
+          expect(help, isNot(contains('wavecrux')));
+          final (code, _, err) = await run(<String>['nope']);
+          expect(code, 64);
+          expect(err, contains('x_test: unknown command `nope`'));
+          expect(err, isNot(contains('wavecrux')));
+        },
+      );
+
+      test('says its own name in every command usage line', () async {
+        for (final c in <String>[
+          'info',
+          'search',
+          'values',
+          'transitions',
+          'unknowns',
+        ]) {
+          final (code, out, _) = await run(<String>[c, '--help']);
+          expect(code, 0, reason: c);
+          expect(out, contains('Usage: x_test $c'), reason: c);
+          expect(out, isNot(contains('wavecrux')), reason: c);
+        }
+        final (_, _, err) = await run(<String>['info']);
+        expect(err, contains('Usage: x_test info'));
+      });
+
+      test('says its own name in the mcp errors and usage', () async {
+        final (_, helpOut, _) = await run(<String>['mcp', '--help']);
+        expect(helpOut, contains('Usage: x_test mcp'));
+        final (_, _, bad) = await run(<String>['mcp', '--bogus']);
+        expect(bad, contains('x_test mcp: '));
+        final (_, _, extra) = await run(<String>['mcp', 'extra']);
+        expect(extra, contains('x_test mcp: unexpected `extra`'));
+        final (_, _, root) = await run(<String>['mcp', '--root', dump]);
+        expect(root, contains('x_test mcp: '));
+        for (final text in <String>[bad, extra, root]) {
+          expect(text, isNot(contains('wavecrux mcp')));
+        }
+        expect(helpOut, isNot(contains('wavecrux mcp')));
+      });
+
+      test('the documents and the server still name the program', () async {
+        final cli = WaveCruxCli(telemetry: () => null, binaryName: 'x_test');
+        final doc = await cli.document('nope', const <String>[]);
+        expect(_json(doc.render())['tool'], containsPair('name', 'wavecrux'));
+        expect(cli.server(root: p.dirname(dump)).program.name, 'wavecrux');
+      });
+    });
+
     test('mcp refuses a root that is not a directory', () async {
       final (code, _, err) = await _run(<String>['mcp', '--root', dump]);
       expect(code, 64);

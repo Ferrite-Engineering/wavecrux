@@ -79,8 +79,7 @@ class BitPickerDialog extends StatelessWidget {
                   // bit ordering on a vector — bit 15 at the top, bit 0
                   // at the bottom.
                   final bit = bitWidth - 1 - index;
-                  return ListTile(
-                    dense: true,
+                  return CruxListRow(
                     title: Text(
                       l10n.stageBitPickerBitLabel(bit),
                       style: const TextStyle(

@@ -155,20 +155,49 @@ class Formatter {
     if (instances.isEmpty) sb.writeln('(no decoders in the active tab)');
     for (final i in instances.cast<Map<String, dynamic>>()) {
       final withheld = i['withheld'] == true ? '  (needs a license)' : '';
+      final status = i['input_status'];
+      final about = i['input_status_input'];
+      final input = status == null || status == 'ok'
+          ? ''
+          : '  (input ${about == null ? '' : '$about '}$status)';
       sb.writeln(
         '${i['instance']}  ${i['label']}  '
-        '${i['transaction_count']} transaction(s)$withheld',
+        '${i['transaction_count']} transaction(s)$withheld$input',
       );
+      final inputs = i['inputs'] as Map<String, dynamic>? ?? {};
+      for (final entry in inputs.entries) {
+        final bound = entry.value as Map<String, dynamic>?;
+        sb.writeln(
+          '  input ${entry.key} <- '
+          '${bound == null ? '-' : _producer(bound['instance'], bound['output'])}',
+        );
+      }
     }
     final available = result['available'] as List<dynamic>? ?? [];
     if (available.isNotEmpty) {
       sb.writeln('Available:');
       for (final d in available.cast<Map<String, dynamic>>()) {
         sb.writeln('  ${d['decoder']}  ${d['name']}');
+        for (final input
+            in (d['inputs'] as List<dynamic>? ?? [])
+                .cast<Map<String, dynamic>>()) {
+          final reads = input['stream'] ?? input['transactions_of'];
+          final optional = input['optional'] == true ? ', optional' : '';
+          sb.writeln('    reads ${input['name']}: $reads$optional');
+        }
+        for (final output
+            in (d['outputs'] as List<dynamic>? ?? [])
+                .cast<Map<String, dynamic>>()) {
+          sb.writeln('    produces ${output['name']}: ${output['stream']}');
+        }
       }
     }
     return sb.toString().trimRight();
   }
+
+  /// `instance (output)`, or the instance alone for a transactions input.
+  static String _producer(Object? instance, Object? output) =>
+      output == null ? '$instance' : '$instance ($output)';
 
   /// Formats a `wavecrux.addDecoder` or `wavecrux.configureDecoder` response
   /// data map: the instance, each binding with its signal, and what is
@@ -189,7 +218,20 @@ class Formatter {
       final how = b['how'] == null ? '' : '  (${b['how']})';
       sb.writeln('  ${b['name']} = ${b['signal'] ?? '-'}$how');
     }
-    final missing = result['missing'] as List<dynamic>? ?? [];
+    final inputs = result['inputs'];
+    if (inputs is List) {
+      for (final i in inputs.cast<Map<String, dynamic>>()) {
+        final how = i['how'] == null ? '' : ' [${i['how']}]';
+        final producer = i['instance'] == null
+            ? '-'
+            : _producer(i['instance'], i['output']);
+        sb.writeln('  input ${i['input']} <- $producer$how');
+      }
+    }
+    final missing = [
+      ...result['missing'] as List<dynamic>? ?? [],
+      ...result['missing_inputs'] as List<dynamic>? ?? [],
+    ];
     if (missing.isNotEmpty) sb.writeln('Missing: ${missing.join(', ')}');
     return sb.toString().trimRight();
   }

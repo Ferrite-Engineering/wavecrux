@@ -1,6 +1,7 @@
 // Copyright 2026 Ferrite Engineering LLC
 // SPDX-License-Identifier: Apache-2.0
 
+import 'package:crux_ide_layout/crux_ide_layout.dart';
 import 'package:crux_material/crux_material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:wavecrux/core/editor_host/editor_host_capability_copy.dart';
@@ -214,12 +215,10 @@ class CapabilityNudgeBanner extends ConsumerWidget {
             ),
             // Pinned and fixed-size: at the narrowest panel width the message
             // wraps and the dismiss control stays exactly where it was.
-            IconButton(
+            CruxIconButton(
               key: const Key('capabilityNudgeDismiss'),
               tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
               icon: const Icon(Icons.close, size: 16),
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
               onPressed: () =>
                   ref.read(capabilityNudgeProvider.notifier).dismiss(),
             ),

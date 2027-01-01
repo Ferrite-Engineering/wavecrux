@@ -10,17 +10,48 @@ import 'package:wavecrux/core/theme/wavecrux_colors.dart';
 import 'package:wavecrux/core/theme/wavecrux_theme.dart';
 import 'package:wavecrux/core/ui/menu_position.dart';
 import 'package:wavecrux/domain/models/active_decoder.dart';
+import 'package:wavecrux/domain/models/decoder_definition.dart';
+import 'package:wavecrux/domain/models/decoder_stream.dart';
 import 'package:wavecrux/domain/models/persisted_decoder.dart';
 import 'package:wavecrux/features/decoders/constants/transaction_lane_constants.dart';
 import 'package:wavecrux/features/decoders/providers/active_decoders_provider.dart';
+import 'package:wavecrux/features/decoders/providers/decoder_row_colors_provider.dart';
 import 'package:wavecrux/features/decoders/providers/transaction_table_provider.dart';
 import 'package:wavecrux/features/viewer/inspector_openers.dart';
 import 'package:wavecrux/features/viewer/providers/inspector_providers.dart';
+import 'package:wavecrux/features/viewer/widgets/signal_color_picker_dialog.dart';
 import 'package:wavecrux/l10n/generated/l10n.dart';
 import 'package:wavecrux/plugins/decoder_registry.dart';
 import 'package:wavecrux/shared/layouts/device_class_provider.dart';
 import 'package:wavecrux/shared/widgets/platform_context_menu.dart';
 import 'package:wavecrux/shared/widgets/wavecrux_withheld_notice.dart';
+
+/// The status line of a decoder row whose input left it empty, or null when
+/// it has no inputs or its inputs are fine: the sentence for
+/// [ActiveDecoder.inputStatus], prefixed with the input's name (its display
+/// name, else its name) through `decoderInputStatusOnInput` when the decoder
+/// declares more than one input.
+String? decoderInputStatusLine(
+  L10N l10n,
+  ActiveDecoder decoder,
+  DecoderDefinition? definition,
+) {
+  final sentence = switch (decoder.inputStatus) {
+    DecoderInputStatus.none || DecoderInputStatus.ok => null,
+    DecoderInputStatus.unbound => l10n.decoderInputStatusUnbound,
+    DecoderInputStatus.unavailable => l10n.decoderInputStatusUnavailable,
+    DecoderInputStatus.withheld => l10n.decoderInputStatusWithheld,
+    DecoderInputStatus.failed => l10n.decoderInputStatusFailed,
+    DecoderInputStatus.cycle => l10n.decoderInputStatusCycle,
+    DecoderInputStatus.incompatible => l10n.decoderInputStatusIncompatible,
+  };
+  if (sentence == null) return null;
+  final input = decoder.inputStatusInput;
+  if (definition == null || input == null) return sentence;
+  if (definition.inputNames.length < 2) return sentence;
+  final name = definition.inputNamed(input)?.displayName ?? input;
+  return l10n.decoderInputStatusOnInput(name, sentence);
+}
 
 /// One row representing an active protocol decoder in the
 /// [SignalListPanel]'s bottom band, vertically aligned with the
@@ -34,6 +65,10 @@ import 'package:wavecrux/shared/widgets/wavecrux_withheld_notice.dart';
 ///
 /// Height matches [transactionLaneHeight] so this row + its sibling
 /// transaction lane stay in sync as the user vertically scrolls.
+///
+/// A decoder that reads another decoder's output and was left empty by it
+/// (no input chosen, its input stopped with an error, a loop) says why after
+/// its label, in the same place: [decoderInputStatusLine].
 ///
 /// A decoder this seat's tier does not include (a Pro decoder a restored
 /// session brought back after the beta) is not run, so its lane is empty; the
@@ -50,9 +85,9 @@ class DecoderListEntry extends ConsumerWidget {
   /// The active decoder this row represents.
   final ActiveDecoder decoder;
 
-  /// Position of [decoder] in [activeDecodersProvider]'s list. Used
-  /// to look up the lane color via [transactionLaneColorForIndex] so the
-  /// row matches the canvas's transaction-lane background.
+  /// Position of [decoder] in [activeDecodersProvider]'s list: the palette
+  /// color by position, [transactionLaneColorForIndex], for a frame where
+  /// [decoderRowColorsProvider] has not caught up with the decoders.
   final int index;
 
   @override
@@ -73,9 +108,16 @@ class DecoderListEntry extends ConsumerWidget {
       decoder.instanceNumber,
     );
 
-    final laneColor = transactionLaneColorForIndex(index);
+    // The row's own color, its data signal's, or its palette color: the one
+    // the canvas draws its transaction lane in.
+    final laneColor = ref.watch(
+      decoderRowColorsProvider.select(
+        (colors) => colors[decoder.id] ?? transactionLaneColorForIndex(index),
+      ),
+    );
     final requiredTier = definition?.requiredTier ?? LicenseTier.openCore;
     final unlocked = ref.watch(tierUnlockedProvider(requiredTier));
+    final inputStatus = decoderInputStatusLine(l10n, decoder, definition);
 
     return PlatformContextMenu(
       onContextMenu: (pos) => _showContextMenu(
@@ -83,6 +125,7 @@ class DecoderListEntry extends ConsumerWidget {
         ref,
         pos,
         displayName: displayName,
+        laneColor: laneColor,
       ),
       child: Container(
         // Subtle tint of the lane color so the row reads as belonging to
@@ -116,7 +159,14 @@ class DecoderListEntry extends ConsumerWidget {
             // tooltip (desktop hover) AND the long-press / right-click
             // context menu's path-header item below.
             Expanded(
-              child: unlocked
+              child: unlocked && inputStatus != null
+                  ? _InputStatusLine(
+                      displayName: displayName,
+                      status: inputStatus,
+                      color: laneColor,
+                      fontSize: metrics.monoText,
+                    )
+                  : unlocked
                   ? Tooltip(
                       message: displayName,
                       waitDuration: const Duration(milliseconds: 600),
@@ -140,7 +190,7 @@ class DecoderListEntry extends ConsumerWidget {
                       // The decoder picker's id: the same pack, reached
                       // through a restore instead of the picker.
                       gateFeatureId: 'decoder_pack',
-                      layout: WithheldNoticeLayout.row,
+                      layout: CruxWithheldNoticeLayout.row,
                     ),
             ),
             // ── Remove button (desktop only).
@@ -191,8 +241,10 @@ class DecoderListEntry extends ConsumerWidget {
     WidgetRef ref,
     Offset position, {
     required String displayName,
+    required Color laneColor,
   }) async {
     final l10n = L10N.of(context);
+    final hasOwnColor = decoder.argbColor != null;
 
     final items = <PopupMenuEntry<_DecoderRowMenuAction>>[
       // Path-header item per ARCHITECTURE.md §3.1.8.14 — the truncated
@@ -217,6 +269,48 @@ class DecoderListEntry extends ConsumerWidget {
         ),
       ),
       const PopupMenuDivider(),
+      // ── Change color: the signal row's item, swatch and picker.
+      PopupMenuItem<_DecoderRowMenuAction>(
+        value: _DecoderRowMenuAction.changeColor,
+        child: Row(
+          children: [
+            Container(
+              width: 12,
+              height: 12,
+              margin: const EdgeInsets.only(right: 8),
+              decoration: BoxDecoration(
+                color: laneColor,
+                shape: BoxShape.circle,
+              ),
+            ),
+            Text(
+              l10n.signalListChangeColor,
+              style: const TextStyle(fontSize: 13),
+            ),
+          ],
+        ),
+      ),
+      // ── Reset color: back to the data signal's color (or the palette's).
+      // Only while the row has a color of its own; otherwise there is
+      // nothing to reset.
+      if (hasOwnColor)
+        PopupMenuItem<_DecoderRowMenuAction>(
+          value: _DecoderRowMenuAction.resetColor,
+          child: Row(
+            children: [
+              Icon(
+                Icons.format_color_reset_outlined,
+                size: 13,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                l10n.decoderLaneResetColor,
+                style: const TextStyle(fontSize: 13),
+              ),
+            ],
+          ),
+        ),
       PopupMenuItem<_DecoderRowMenuAction>(
         value: _DecoderRowMenuAction.configure,
         child: Row(
@@ -259,6 +353,19 @@ class DecoderListEntry extends ConsumerWidget {
     );
     if (!context.mounted) return;
     switch (result) {
+      case _DecoderRowMenuAction.changeColor:
+        final picked = await SignalColorPickerDialog.show(
+          context,
+          laneColor,
+          title: l10n.decoderColorPickerTitle,
+        );
+        if (picked != null && context.mounted) {
+          ref
+              .read(activeDecodersProvider.notifier)
+              .setColor(decoder.id, picked.toARGB32());
+        }
+      case _DecoderRowMenuAction.resetColor:
+        ref.read(activeDecodersProvider.notifier).setColor(decoder.id, null);
       case _DecoderRowMenuAction.configure:
         _configureDecoder(context);
       case _DecoderRowMenuAction.remove:
@@ -294,7 +401,7 @@ class DecoderListEntry extends ConsumerWidget {
   }
 }
 
-enum _DecoderRowMenuAction { configure, remove }
+enum _DecoderRowMenuAction { changeColor, resetColor, configure, remove }
 
 /// One row in the [SignalListPanel]'s decoder band for a session decoder this
 /// build cannot load: a Pro decoder in the Open Core viewer, or one from a
@@ -456,4 +563,52 @@ class HeldDecoderListEntry extends ConsumerWidget {
 
   void _remove(WidgetRef ref) =>
       ref.read(activeDecodersProvider.notifier).removeHeldDecoder(index);
+}
+
+/// The row label followed by why the decoder shows nothing, in the muted
+/// colour the withheld notice uses; the whole sentence in its tooltip.
+class _InputStatusLine extends StatelessWidget {
+  const _InputStatusLine({
+    required this.displayName,
+    required this.status,
+    required this.color,
+    required this.fontSize,
+  });
+
+  final String displayName;
+  final String status;
+  final Color color;
+  final double fontSize;
+
+  @override
+  Widget build(BuildContext context) {
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    return Tooltip(
+      message: status,
+      waitDuration: const Duration(milliseconds: 600),
+      triggerMode: TooltipTriggerMode.manual,
+      child: Text.rich(
+        TextSpan(
+          children: [
+            TextSpan(
+              text: displayName,
+              style: TextStyle(
+                fontFamily: WavecruxColors.monoFontFamily,
+                fontFamilyFallback: WavecruxColors.monoFontFamilyFallback,
+                fontSize: fontSize,
+                color: color,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            TextSpan(
+              text: '  $status',
+              style: TextStyle(fontSize: fontSize, color: muted),
+            ),
+          ],
+        ),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+    );
+  }
 }

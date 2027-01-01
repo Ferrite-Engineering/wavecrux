@@ -699,6 +699,514 @@ class HostBridgeCrossProbeSend extends CxpMessage {
       'HostBridgeCrossProbeSend($peerId, ${selection.elements.length} elements)';
 }
 
+// ── Generate RTL Stems through the host ──────────────────────────────────────
+//
+// A webview has no filesystem, so the Generate RTL Stems dialog cannot read
+// the HDL sources it parses or write the stems file it produces. Under an
+// editor host both go through the host instead, and **the webview never names
+// a path**: it asks the host to show *its own* open dialog and is answered
+// with the `{path, text}` pairs the user picked there; it hands the host the
+// stems text and a bare suggested file name, and is answered with where the
+// user saved it. The host reads only what its dialog returned and writes only
+// to the URI its save dialog returned, so nothing a webview posts can steer a
+// read or a write. See `packages/wavecrux/src/webview/stems-host.ts`
+// (crux-vscode) for the host half, which pins every literal below.
+//
+// Requests are correlated on `request_id`, not `in_reply_to`, so the answer
+// can be matched without the host keeping the envelope it was asked in.
+
+/// Product-defined CXP message kind: "open the Generate RTL Stems dialog".
+///
+/// Host to app, a push with an empty payload: the `EDACrux: Generate RTL
+/// Stems` command posts it to the active waveform panel. Mirrors
+/// `STEMS_OPEN_DIALOG_KIND` in crux-vscode's `stems-host.ts`.
+const String kHostBridgeStemsOpenDialogKind = 'crux.stems_open_dialog';
+
+/// Product-defined CXP message kind: "show the user your open dialog and send
+/// me the HDL sources they pick". App to host. Mirrors
+/// `STEMS_PICK_SOURCES_KIND`.
+const String kHostBridgeStemsPickSourcesKind = 'crux.stems_pick_sources';
+
+/// Product-defined CXP message kind: the answer to
+/// [kHostBridgeStemsPickSourcesKind]. Host to app. Mirrors
+/// `STEMS_PICK_SOURCES_RESULT_KIND`.
+const String kHostBridgeStemsPickSourcesResultKind =
+    'crux.stems_pick_sources_result';
+
+/// Product-defined CXP message kind: "show the user your save dialog and
+/// write this stems text where they choose". App to host. Mirrors
+/// `STEMS_SAVE_KIND`.
+const String kHostBridgeStemsSaveKind = 'crux.stems_save';
+
+/// Product-defined CXP message kind: the answer to [kHostBridgeStemsSaveKind].
+/// Host to app. Mirrors `STEMS_SAVE_RESULT_KIND`.
+const String kHostBridgeStemsSaveResultKind = 'crux.stems_save_result';
+
+/// Most HDL source files one pick may carry. Over it the host refuses before
+/// reading anything, and this build refuses a frame that carries more.
+/// Mirrors `MAX_STEMS_SOURCE_FILES`.
+const int kHostBridgeMaxStemsSourceFiles = 4096;
+
+/// Most source text one pick may carry, summed over its files.
+///
+/// The host counts UTF-8 bytes as it reads; this build counts UTF-16 code
+/// units of the decoded text, which is never more than the UTF-8 byte count,
+/// so anything the host accepts also passes here. Mirrors
+/// `MAX_STEMS_SOURCE_BYTES`.
+const int kHostBridgeMaxStemsSourceBytes = 32 * 1024 * 1024;
+
+/// Largest stems text this build asks the host to save.
+///
+/// The same 16 MiB the extension's stems index will parse
+/// (`DEFAULT_STEMS_PARSE_LIMITS.maxLength` in host-core), so a file the host
+/// saves is always one the annotation index will read. Mirrors
+/// `MAX_STEMS_SAVE_BYTES`.
+const int kHostBridgeMaxStemsSaveBytes = 16 * 1024 * 1024;
+
+/// Longest `request_id` accepted; it becomes a key in a map this build holds.
+const int kHostBridgeMaxStemsRequestIdLength = 64;
+
+/// Refusal reason: the pick named more than [kHostBridgeMaxStemsSourceFiles]
+/// files.
+const String kHostBridgeStemsReasonTooManyFiles = 'too_many_files';
+
+/// Refusal reason: the pick's text, or the stems text to save, is over its
+/// byte cap.
+const String kHostBridgeStemsReasonTooLarge = 'too_large';
+
+/// Refusal reason: the frame did not have the shape its kind requires.
+const String kHostBridgeStemsReasonMalformed = 'malformed';
+
+/// Refusal reason: nothing on the other end can answer (no host, or the
+/// bridge was disposed while the request was outstanding).
+const String kHostBridgeStemsReasonUnavailable = 'unavailable';
+
+/// How a host-side stems request ended.
+enum HostBridgeStemsOutcome {
+  /// The user picked sources ([HostBridgeStemsPickResult]) or saved the file
+  /// ([HostBridgeStemsSaveResult]).
+  done,
+
+  /// The user dismissed the host's dialog.
+  cancelled,
+
+  /// The request was refused; the result's `reason` says why.
+  refused,
+}
+
+String? _stemsRequestIdFrom(Object? raw) {
+  if (raw is! String ||
+      raw.isEmpty ||
+      raw.length > kHostBridgeMaxStemsRequestIdLength) {
+    return null;
+  }
+  return raw;
+}
+
+/// "Open the Generate RTL Stems dialog." See [kHostBridgeStemsOpenDialogKind].
+@immutable
+class HostBridgeStemsOpenDialog extends CxpMessage {
+  /// Creates the message.
+  const HostBridgeStemsOpenDialog();
+
+  @override
+  String get kind => kHostBridgeStemsOpenDialogKind;
+
+  @override
+  Map<String, Object?> toJson() => const <String, Object?>{};
+
+  @override
+  bool operator ==(Object other) => other is HostBridgeStemsOpenDialog;
+
+  @override
+  int get hashCode => kind.hashCode;
+}
+
+/// "Show your open dialog." See [kHostBridgeStemsPickSourcesKind].
+///
+/// Two fields and no more: no path, no default folder, no extension filter.
+/// The host applies its own HDL filter, and a request carrying any other
+/// field is refused there, which is what keeps a webview from steering the
+/// host's dialog anywhere.
+@immutable
+class HostBridgeStemsPickSources extends CxpMessage {
+  /// Creates the request.
+  const HostBridgeStemsPickSources({
+    required this.requestId,
+    required this.folder,
+  });
+
+  /// Decodes the payload, or returns `null` when it is malformed. Used by
+  /// the round-trip test; the host decodes its own copy.
+  static HostBridgeStemsPickSources? tryFromJson(Map<String, Object?> json) {
+    final requestId = _stemsRequestIdFrom(json['request_id']);
+    if (requestId == null) return null;
+    final mode = json['mode'];
+    if (mode != 'files' && mode != 'folder') return null;
+    return HostBridgeStemsPickSources(
+      requestId: requestId,
+      folder: mode == 'folder',
+    );
+  }
+
+  /// Correlates the answer.
+  final String requestId;
+
+  /// Whether the host should pick a folder (walked for HDL files) rather than
+  /// individual files.
+  final bool folder;
+
+  @override
+  String get kind => kHostBridgeStemsPickSourcesKind;
+
+  @override
+  Map<String, Object?> toJson() => <String, Object?>{
+    'request_id': requestId,
+    'mode': folder ? 'folder' : 'files',
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is HostBridgeStemsPickSources &&
+          other.requestId == requestId &&
+          other.folder == folder);
+
+  @override
+  int get hashCode => Object.hash(requestId, folder);
+}
+
+/// One HDL source the host read for a pick: the path its dialog returned and
+/// the file's text.
+@immutable
+class HostBridgeStemsSource {
+  /// Creates a source.
+  const HostBridgeStemsSource({required this.path, required this.text});
+
+  /// The file's path on the host, as the host's filesystem names it. Written
+  /// into the stems file as the source location; never read by this build.
+  final String path;
+
+  /// The file's contents.
+  final String text;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is HostBridgeStemsSource &&
+          other.path == path &&
+          other.text == text);
+
+  @override
+  int get hashCode => Object.hash(path, text);
+}
+
+/// The host's answer to a [HostBridgeStemsPickSources].
+@immutable
+class HostBridgeStemsPickResult extends CxpMessage {
+  /// Creates the answer.
+  const HostBridgeStemsPickResult({
+    required this.requestId,
+    required this.outcome,
+    this.sources = const <HostBridgeStemsSource>[],
+    this.reason,
+  });
+
+  /// A refusal for [requestId].
+  const HostBridgeStemsPickResult.refused(this.requestId, String this.reason)
+    : outcome = HostBridgeStemsOutcome.refused,
+      sources = const <HostBridgeStemsSource>[];
+
+  /// Decodes the payload.
+  ///
+  /// Returns `null` only when `request_id` is missing or malformed, because
+  /// then there is nothing to answer. Every other defect decodes as a
+  /// **refusal** for that request, so the dialog that asked hears a stated
+  /// reason instead of waiting on an answer that will never come:
+  ///
+  ///  * an unknown `outcome`, a `sources` that is not a list, or any entry
+  ///    without a non-empty string `path` and a string `text` is
+  ///    [kHostBridgeStemsReasonMalformed]; one bad entry fails the whole
+  ///    pick, since a design missing a file it named would elaborate wrong
+  ///    without saying so;
+  ///  * more than [maxFiles] entries is [kHostBridgeStemsReasonTooManyFiles],
+  ///    decided before any entry is read;
+  ///  * text summing past [maxBytes] is [kHostBridgeStemsReasonTooLarge].
+  ///
+  /// A path named twice keeps its first entry.
+  static HostBridgeStemsPickResult? tryFromJson(
+    Map<String, Object?> json, {
+    int maxFiles = kHostBridgeMaxStemsSourceFiles,
+    int maxBytes = kHostBridgeMaxStemsSourceBytes,
+  }) {
+    final requestId = _stemsRequestIdFrom(json['request_id']);
+    if (requestId == null) return null;
+    HostBridgeStemsPickResult refuse(String reason) =>
+        HostBridgeStemsPickResult.refused(requestId, reason);
+    switch (json['outcome']) {
+      case 'cancelled':
+        return HostBridgeStemsPickResult(
+          requestId: requestId,
+          outcome: HostBridgeStemsOutcome.cancelled,
+        );
+      case 'refused':
+        final reason = json['reason'];
+        return refuse(
+          reason is String && reason.isNotEmpty && reason.length <= 64
+              ? reason
+              : kHostBridgeStemsReasonMalformed,
+        );
+      case 'picked':
+        break;
+      default:
+        return refuse(kHostBridgeStemsReasonMalformed);
+    }
+    final raw = json['sources'];
+    if (raw is! List) return refuse(kHostBridgeStemsReasonMalformed);
+    if (raw.length > maxFiles) {
+      return refuse(kHostBridgeStemsReasonTooManyFiles);
+    }
+    final sources = <HostBridgeStemsSource>[];
+    final seen = <String>{};
+    var total = 0;
+    for (final entry in raw) {
+      final map = hostBridgeStringMap(entry);
+      if (map == null) return refuse(kHostBridgeStemsReasonMalformed);
+      final path = map['path'];
+      final text = map['text'];
+      if (path is! String || path.isEmpty || text is! String) {
+        return refuse(kHostBridgeStemsReasonMalformed);
+      }
+      total += text.length;
+      if (total > maxBytes) return refuse(kHostBridgeStemsReasonTooLarge);
+      if (seen.add(path)) {
+        sources.add(HostBridgeStemsSource(path: path, text: text));
+      }
+    }
+    return HostBridgeStemsPickResult(
+      requestId: requestId,
+      outcome: HostBridgeStemsOutcome.done,
+      sources: sources,
+    );
+  }
+
+  /// The request this answers.
+  final String requestId;
+
+  /// How the pick ended.
+  final HostBridgeStemsOutcome outcome;
+
+  /// What the user picked; empty unless [outcome] is
+  /// [HostBridgeStemsOutcome.done].
+  final List<HostBridgeStemsSource> sources;
+
+  /// Why it was refused; set only when [outcome] is
+  /// [HostBridgeStemsOutcome.refused].
+  final String? reason;
+
+  @override
+  String get kind => kHostBridgeStemsPickSourcesResultKind;
+
+  @override
+  Map<String, Object?> toJson() => <String, Object?>{
+    'request_id': requestId,
+    'outcome': switch (outcome) {
+      HostBridgeStemsOutcome.done => 'picked',
+      HostBridgeStemsOutcome.cancelled => 'cancelled',
+      HostBridgeStemsOutcome.refused => 'refused',
+    },
+    if (outcome == HostBridgeStemsOutcome.done)
+      'sources': [
+        for (final s in sources)
+          <String, Object?>{'path': s.path, 'text': s.text},
+      ],
+    if (reason != null) 'reason': reason,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is HostBridgeStemsPickResult &&
+          other.requestId == requestId &&
+          other.outcome == outcome &&
+          other.reason == reason &&
+          listEquals(other.sources, sources));
+
+  @override
+  int get hashCode =>
+      Object.hash(requestId, outcome, reason, Object.hashAll(sources));
+
+  @override
+  String toString() =>
+      'HostBridgeStemsPickResult($requestId, ${outcome.name}, '
+      '${sources.length} sources${reason == null ? '' : ', $reason'})';
+}
+
+/// "Save this stems text where the user chooses." See
+/// [kHostBridgeStemsSaveKind].
+///
+/// [suggestedName] is a bare file name the host pre-fills in its save
+/// dialog; the host refuses one that contains a path separator.
+@immutable
+class HostBridgeStemsSave extends CxpMessage {
+  /// Creates the request.
+  const HostBridgeStemsSave({
+    required this.requestId,
+    required this.suggestedName,
+    required this.text,
+  });
+
+  /// Decodes the payload, or returns `null` when malformed. Used by the
+  /// round-trip test; the host decodes its own copy.
+  static HostBridgeStemsSave? tryFromJson(Map<String, Object?> json) {
+    final requestId = _stemsRequestIdFrom(json['request_id']);
+    if (requestId == null) return null;
+    final name = json['suggested_name'];
+    final text = json['text'];
+    if (name is! String || name.isEmpty || text is! String) return null;
+    return HostBridgeStemsSave(
+      requestId: requestId,
+      suggestedName: name,
+      text: text,
+    );
+  }
+
+  /// Correlates the answer.
+  final String requestId;
+
+  /// The file name to pre-fill, e.g. `top.stems`.
+  final String suggestedName;
+
+  /// The stems file's contents.
+  final String text;
+
+  @override
+  String get kind => kHostBridgeStemsSaveKind;
+
+  @override
+  Map<String, Object?> toJson() => <String, Object?>{
+    'request_id': requestId,
+    'suggested_name': suggestedName,
+    'text': text,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is HostBridgeStemsSave &&
+          other.requestId == requestId &&
+          other.suggestedName == suggestedName &&
+          other.text == text);
+
+  @override
+  int get hashCode => Object.hash(requestId, suggestedName, text);
+}
+
+/// The host's answer to a [HostBridgeStemsSave].
+@immutable
+class HostBridgeStemsSaveResult extends CxpMessage {
+  /// Creates the answer.
+  const HostBridgeStemsSaveResult({
+    required this.requestId,
+    required this.outcome,
+    this.path,
+    this.reason,
+  });
+
+  /// A refusal for [requestId].
+  const HostBridgeStemsSaveResult.refused(this.requestId, String this.reason)
+    : outcome = HostBridgeStemsOutcome.refused,
+      path = null;
+
+  /// Decodes the payload: `null` only without a usable `request_id`, and a
+  /// [kHostBridgeStemsReasonMalformed] refusal for any other defect (an
+  /// unknown `outcome`, or `saved` without a non-empty `path`), for the
+  /// reason [HostBridgeStemsPickResult.tryFromJson] gives.
+  static HostBridgeStemsSaveResult? tryFromJson(Map<String, Object?> json) {
+    final requestId = _stemsRequestIdFrom(json['request_id']);
+    if (requestId == null) return null;
+    switch (json['outcome']) {
+      case 'saved':
+        final path = json['path'];
+        if (path is! String || path.isEmpty) {
+          return HostBridgeStemsSaveResult.refused(
+            requestId,
+            kHostBridgeStemsReasonMalformed,
+          );
+        }
+        return HostBridgeStemsSaveResult(
+          requestId: requestId,
+          outcome: HostBridgeStemsOutcome.done,
+          path: path,
+        );
+      case 'cancelled':
+        return HostBridgeStemsSaveResult(
+          requestId: requestId,
+          outcome: HostBridgeStemsOutcome.cancelled,
+        );
+      case 'refused':
+        final reason = json['reason'];
+        return HostBridgeStemsSaveResult.refused(
+          requestId,
+          reason is String && reason.isNotEmpty && reason.length <= 64
+              ? reason
+              : kHostBridgeStemsReasonMalformed,
+        );
+      default:
+        return HostBridgeStemsSaveResult.refused(
+          requestId,
+          kHostBridgeStemsReasonMalformed,
+        );
+    }
+  }
+
+  /// The request this answers.
+  final String requestId;
+
+  /// How the save ended.
+  final HostBridgeStemsOutcome outcome;
+
+  /// Where the host wrote the file, for display; set only when [outcome] is
+  /// [HostBridgeStemsOutcome.done].
+  final String? path;
+
+  /// Why it was refused; set only when [outcome] is
+  /// [HostBridgeStemsOutcome.refused].
+  final String? reason;
+
+  @override
+  String get kind => kHostBridgeStemsSaveResultKind;
+
+  @override
+  Map<String, Object?> toJson() => <String, Object?>{
+    'request_id': requestId,
+    'outcome': switch (outcome) {
+      HostBridgeStemsOutcome.done => 'saved',
+      HostBridgeStemsOutcome.cancelled => 'cancelled',
+      HostBridgeStemsOutcome.refused => 'refused',
+    },
+    if (path != null) 'path': path,
+    if (reason != null) 'reason': reason,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is HostBridgeStemsSaveResult &&
+          other.requestId == requestId &&
+          other.outcome == outcome &&
+          other.path == path &&
+          other.reason == reason);
+
+  @override
+  int get hashCode => Object.hash(requestId, outcome, path, reason);
+
+  @override
+  String toString() =>
+      'HostBridgeStemsSaveResult($requestId, ${outcome.name}'
+      '${reason == null ? '' : ', $reason'})';
+}
+
 /// Decodes at most [max] entries of [raw] with [decode], dropping the ones
 /// that fail. See [HostBridgeCrossProbeState.tryFromJson] for why a bad entry
 /// is dropped rather than fatal.
@@ -884,6 +1392,20 @@ CxpMessage? decodeHostBridgePayload(String kind, Map<String, Object?> payload) {
   }
   if (kind == kHostBridgeCrossProbeStateKind) {
     return HostBridgeCrossProbeState.tryFromJson(payload);
+  }
+  // The stems requests this build *sends* (pick sources, save) are not
+  // decoded here: a host that posted one down would be asking the webview to
+  // read or write a file, which it cannot, and `unknown_kind` is the reply.
+  if (kind == kHostBridgeStemsOpenDialogKind) {
+    // The payload carries nothing, so every map decodes: a host that adds a
+    // field later must not stop the dialog from opening.
+    return const HostBridgeStemsOpenDialog();
+  }
+  if (kind == kHostBridgeStemsPickSourcesResultKind) {
+    return HostBridgeStemsPickResult.tryFromJson(payload);
+  }
+  if (kind == kHostBridgeStemsSaveResultKind) {
+    return HostBridgeStemsSaveResult.tryFromJson(payload);
   }
   try {
     return decodeCxpMessage(kind, payload);

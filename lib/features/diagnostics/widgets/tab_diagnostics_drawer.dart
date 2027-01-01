@@ -465,14 +465,14 @@ class _Header extends StatelessWidget {
               ],
             ),
           ),
-          IconButton(
+          CruxIconButton(
             key: const Key('tabDiagnosticsCopyReportButton'),
             tooltip: l10n.tabDiagnosticsCopyReportTooltip,
             icon: const Icon(Icons.copy),
             onPressed: onCopy,
           ),
           const SizedBox(width: 4),
-          IconButton(
+          CruxIconButton(
             key: const Key('tabDiagnosticsCloseButton'),
             tooltip: l10n.tabDiagnosticsCloseTooltip,
             icon: const Icon(Icons.close),

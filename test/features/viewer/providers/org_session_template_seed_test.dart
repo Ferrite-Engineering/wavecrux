@@ -6,32 +6,69 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wavecrux/core/license/license_resolved_provider.dart';
+import 'package:wavecrux/domain/interfaces/waveform_data_source.dart';
 import 'package:wavecrux/features/viewer/providers/org_session_template_seed.dart';
+import 'package:wavecrux/features/viewer/providers/panel_layout_provider.dart';
 import 'package:wavecrux/features/viewer/providers/session_providers.dart';
+import 'package:wavecrux/features/viewer/providers/waveform_source_provider.dart';
 import 'package:wavecrux/services/policy/org_share_resource.dart';
 import 'package:wavecrux/services/policy/org_theme_and_templates.dart';
 
-/// Covers the seam that made the session-template feature exist at all.
+import '../../../support/fake_waveform_source.dart';
+
+/// A tab whose open succeeded: the seed's precondition.
+class _LoadedSource extends WaveformSourceNotifier {
+  @override
+  AsyncValue<WaveformDataSource?> build() =>
+      AsyncData<WaveformDataSource?>(FakeWaveformSource.reference());
+}
+
+/// A tab whose open failed.
+class _FailedSource extends WaveformSourceNotifier {
+  @override
+  AsyncValue<WaveformDataSource?> build() =>
+      AsyncError(Exception('not a waveform'), StackTrace.empty);
+}
+
+/// A tab that restored a saved session.
+class _SavedSession extends SessionNotifier {
+  @override
+  String? build() => '/work/mine.wavecrux';
+}
+
+/// Covers the seed itself: that it lands, how it fails, and the guards that
+/// decide whether a tab gets the template at all.
 ///
 /// The decoder was written, tested and green (`org_apply_test.dart`) while
-/// nothing handed its result to a tab. An administrator could publish a
-/// template, `crux-policy lint` would accept it, and no engineer would ever
-/// see it — the same defect found in three other places across the suite on
-/// 2026-08-24, and invisible for the same reason: the unit worked.
-///
-/// So the last test here is the important one. It asserts the call sites
-/// exist, which no amount of testing this function can.
+/// nothing handed its result to a tab, and then for months only two of the
+/// many ways a tab gets a file did (wavecrux#141). That the call sites seed is
+/// proven where each one lives: File > Open and the command line in
+/// `test/features/viewer/screens/viewer_screen_org_template_test.dart`; a tab
+/// restored at launch, and the dedupe of a never-loaded tab, in
+/// `test/features/viewer/providers/unloaded_tab_load_test.dart`; a link in
+/// `test/services/links/wavecrux_link_handler_test.dart`; a CXP hand-off in
+/// `test/services/remote/cxp/formal_counterexample_handoff_test.dart`. This
+/// file proves what a call site may rely on when it calls.
 void main() {
   late Directory temp;
 
   setUp(() => temp = Directory.systemTemp.createTempSync('org-template'));
   tearDown(() => temp.deleteSync(recursive: true));
 
-  ProviderContainer containerFor(OrgResourceRef? reference) {
+  ProviderContainer containerFor(
+    OrgResourceRef? reference, {
+    WaveformSourceNotifier Function() source = _LoadedSource.new,
+    List<Override> extra = const [],
+  }) {
     final container = ProviderContainer(
-      overrides: [orgSessionTemplateProvider.overrideWithValue(reference)],
+      overrides: [
+        orgSessionTemplateProvider.overrideWithValue(reference),
+        waveformSourceProvider.overrideWith(source),
+        ...extra,
+      ],
     );
     addTearDown(container.dispose);
     return container;
@@ -167,6 +204,7 @@ void main() {
           orgSessionTemplateProvider.overrideWith(
             (ref) => enterprise ? refTo(template.path) : null,
           ),
+          waveformSourceProvider.overrideWith(_LoadedSource.new),
         ],
       );
       addTearDown(container.dispose);
@@ -211,39 +249,92 @@ void main() {
     });
   });
 
-  test('both call sites still seed', () {
-    // The guard that would have prevented this feature shipping inert, and
-    // the only assertion here that a unit test of the function cannot make.
-    //
-    // The two sites are the `else` branches of the two places a tab's waveform
-    // is loaded — restored-on-launch and opened-now. Being in that branch is
-    // what proves the session is new: the sidecar branch above each one
-    // returned. If either loses its call, an organization's template silently
-    // stops applying to half the ways a tab can open, which is worse than not
-    // applying at all — it would look intermittent.
-    const sites = <String, String>{
-      'lib/app.dart': 'tabs restored on launch (the deferred-load listener)',
-      'lib/features/viewer/screens/viewer_screen_file_io.dart':
-          'tabs the user opens now',
-    };
+  group('the guards every call site relies on', () {
+    // Every open that gives a tab a new session calls the seed right after the
+    // open returns, whatever happened, and leaves the decision here. These are
+    // the decisions.
+    late OrgResourceRef house;
+    setUp(() {
+      final template = File('${temp.path}/house.wavecrux')
+        ..writeAsStringSync(
+          jsonEncode(<String, Object?>{
+            'version': 1,
+            'panels': <String, Object?>{'valueColumn': false},
+          }),
+        );
+      house = refTo(template.path);
+    });
 
-    for (final MapEntry(key: path, value: which) in sites.entries) {
-      final file = File(path);
+    bool valueColumn(ProviderContainer tab) =>
+        tab.read(panelLayoutProvider).valueColumnVisible;
+
+    test('a failed open seeds nothing', () async {
+      final tab = containerFor(house, source: _FailedSource.new);
+      final outcome = await seedOrgSessionTemplate(tab);
+      expect(outcome.seeded, isFalse);
+      expect(outcome.problem, isNull, reason: 'nothing to log: not offered');
       expect(
-        file.existsSync(),
+        valueColumn(tab),
         isTrue,
-        reason: '$path is missing; if the loader moved, move this entry too.',
+        reason: 'the engineer sees the load error, not a layout over nothing',
+      );
+    });
+
+    test('a tab that restored a saved session is that session', () async {
+      final tab = containerFor(
+        house,
+        extra: [sessionProvider.overrideWith(_SavedSession.new)],
+      );
+      final outcome = await seedOrgSessionTemplate(tab);
+      expect(outcome.seeded, isFalse);
+      expect(valueColumn(tab), isTrue);
+    });
+
+    test('a second seed of the same tab is a no-op', () async {
+      final tab = containerFor(house);
+      expect((await seedOrgSessionTemplate(tab)).seeded, isTrue);
+      expect(valueColumn(tab), isFalse);
+
+      // The engineer brings the value column back, then the same tab is
+      // opened into again (a dedupe, a reload, a second call site).
+      tab
+          .read(panelLayoutProvider.notifier)
+          .setValueColumnVisible(
+            visible: true,
+          );
+      final again = await seedOrgSessionTemplate(tab);
+      expect(again.seeded, isFalse);
+      expect(
+        valueColumn(tab),
+        isTrue,
+        reason: 'the template must never be replayed over the engineer’s work',
+      );
+    });
+
+    test('two seeds racing on one tab apply the template once', () async {
+      // The deferred-load listener and the open that activated the tab can
+      // both reach the seed for one tab while the licence is still resolving.
+      final resolved = Completer<void>();
+      final tab = containerFor(
+        house,
+        extra: [licenseResolvedProvider.overrideWith((ref) => resolved.future)],
+      );
+      final first = seedOrgSessionTemplate(tab);
+      final second = seedOrgSessionTemplate(tab);
+      resolved.complete();
+      final outcomes = await Future.wait([first, second]);
+      expect(outcomes.where((o) => o.seeded), hasLength(1));
+    });
+
+    test('each tab gets its own chance', () async {
+      expect(
+        (await seedOrgSessionTemplate(containerFor(house))).seeded,
+        isTrue,
       );
       expect(
-        file.readAsStringSync(),
-        contains('seedOrgSessionTemplateLogging('),
-        reason:
-            '$path no longer seeds the organization session template, so it '
-            'stops applying to $which.\n\n'
-            'Every test in this file keeps passing — the function works, '
-            'nothing calls it — which is exactly the state the feature was in '
-            'before 2026-08-24.',
+        (await seedOrgSessionTemplate(containerFor(house))).seeded,
+        isTrue,
       );
-    }
+    });
   });
 }

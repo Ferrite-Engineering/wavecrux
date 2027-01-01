@@ -4,6 +4,8 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:crux_ide_layout/crux_ide_layout.dart'
+    show CruxButton, CruxButtonVariant;
 import 'package:crux_material/crux_material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wavecrux/features/rtl_source/widgets/generate_stems_dialog.dart';
@@ -57,6 +59,11 @@ Widget _host({
     ),
   );
 }
+
+/// The dialog's primary action, a filled `CruxButton`.
+final Finder _primary = find.byWidgetPredicate(
+  (w) => w is CruxButton && w.variant == CruxButtonVariant.primary,
+);
 
 void main() {
   late Directory tmp;
@@ -193,7 +200,7 @@ void main() {
     // in the real async zone — and the busy spinner means pumpAndSettle would
     // never settle. Run the tap + real IO inside runAsync, then pump the pop.
     await tester.runAsync(() async {
-      await tester.tap(find.byType(FilledButton));
+      await tester.tap(_primary);
       await Future<void>.delayed(const Duration(milliseconds: 300));
     });
     await tester.pump();
@@ -218,7 +225,7 @@ void main() {
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byType(FilledButton));
+    await tester.tap(_primary);
     await tester.pumpAndSettle();
 
     // Stays open, no outcome, shows the empty-sources guidance.
