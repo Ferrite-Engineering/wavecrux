@@ -57,7 +57,7 @@ These follow the shared Waveform Control Protocol vocabulary, so a client writte
 | `remove_items` | `ids[]` | Removes signals by the IDs returned from `add_items`. |
 | `get_item_list` | – | Lists every displayed signal and marker with IDs. |
 | `get_item_info` | `ids[]` | Returns name and path for specific items. From 2.0, an ID always describes the row on screen: after a session is opened over another, the earlier session's IDs are not found (code `6`), and `get_item_list` gives the new ones. |
-| `set_cursor` | `timestamp` | Places the primary cursor at a tick time. |
+| `set_cursor` | `timestamp`; `cursor` (opt) | Places the primary cursor at a tick time. From 2.1, `cursor: "secondary"` places the secondary cursor instead; without it, or with `"primary"`, the primary moves as before. |
 | `set_viewport_range` | `start`, `end` | Pans and zooms to show exactly that range. |
 | `set_viewport_to` | `timestamp` | Centers the viewport on a tick time. |
 | `zoom_to_fit` | – | Zooms to fit the whole trace. |
