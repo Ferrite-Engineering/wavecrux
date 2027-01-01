@@ -976,7 +976,7 @@ only direct dev dependencies as such, so the shipped subset
 cannot be computed exactly, and over-listing is the safe side
 of an attribution question.
 
-  Apache-2.0 6,  BSD-3-Clause 112,  MIT 28,  MPL-2.0 1,  SDK 52
+  Apache-2.0 6,  BSD-3-Clause 112,  MIT 26,  MPL-2.0 1,  SDK 52
 
   _fe_analyzer_shared                          112.0.0          BSD-3-Clause
   analyzer                                     14.8.0           BSD-3-Clause
@@ -995,6 +995,7 @@ of an attribution question.
   checked_yaml                                 2.0.4            BSD-3-Clause
   cli_util                                     0.6.2            BSD-3-Clause
   clock                                        1.1.3            Apache-2.0
+  cnativeapi                                   0.6.4            MIT
   code_assets                                  2.2.0            BSD-3-Clause
   collection                                   1.19.1           BSD-3-Clause
   convert                                      3.1.2            BSD-3-Clause
@@ -1097,6 +1098,8 @@ of an attribution question.
   mime                                         2.1.0            BSD-3-Clause
   mocktail                                     1.0.5            MIT
   native_toolchain_c                           0.19.7           BSD-3-Clause
+  nativeapi                                    0.6.4            MIT
+  nativeapi_flutter                            0.6.4            MIT
   objective_c                                  9.6.4            BSD-3-Clause
   package_config                               3.0.0            BSD-3-Clause
   package_info_plus                            10.2.2           BSD-3-Clause
@@ -1125,11 +1128,6 @@ of an attribution question.
   riverpod_analyzer_utils                      1.0.0            MIT
   riverpod_annotation                          4.0.8            MIT
   riverpod_generator                           4.0.10           MIT
-  screen_retriever                             0.2.2            MIT
-  screen_retriever_linux                       0.2.2            MIT
-  screen_retriever_macos                       0.2.2            MIT
-  screen_retriever_platform_interface          0.2.2            MIT
-  screen_retriever_windows                     0.2.2            MIT
   shared_preferences                           2.5.6            BSD-3-Clause
   shared_preferences_android                   2.5.5            BSD-3-Clause
   shared_preferences_foundation                2.6.2            BSD-3-Clause
@@ -1172,7 +1170,7 @@ of an attribution question.
   web_socket_channel                           3.0.3            BSD-3-Clause
   webdriver                                    3.2.0            Apache-2.0
   win32                                        6.4.0            BSD-3-Clause
-  window_manager                               0.5.2            MIT
+  window_manager                               0.7.2            MIT
   xdg_directories                              1.1.0            BSD-3-Clause
   xml                                          7.4.0            MIT
   yaml                                         3.1.4            MIT
