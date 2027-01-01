@@ -45,6 +45,7 @@ import 'package:wavecrux/core/mobile_metrics.dart';
 import 'package:wavecrux/core/platform/linux_desktop_identity.dart';
 import 'package:wavecrux/core/platform_utils.dart';
 import 'package:wavecrux/core/policy/wavecrux_policy_keys.dart';
+import 'package:wavecrux/core/providers/remote_waveform_handler_provider.dart';
 import 'package:wavecrux/core/router.dart';
 import 'package:wavecrux/core/shortcuts/shortcut_action.dart';
 import 'package:wavecrux/core/shortcuts/shortcut_manager_widget.dart';
@@ -1216,22 +1217,19 @@ class _WaveCruxAppState extends ConsumerState<WaveCruxApp>
     // When tab restore is disabled the saved tabs were only hydrated to avoid
     // an empty-canvas flash; nothing survives, so the reconcile below closes
     // every chip. When enabled, the survivors are the persisted tabs whose
-    // file still exists. A tab the user is re-opening on the CLI this launch is
-    // KEPT here (with its persisted per-tab session) — the CLI open focuses it
-    // rather than opening a duplicate.
-    final surviving = <WorkspaceTab>[];
-    final dropped = <String>[];
-    if (settings.restoreTabsOnLaunch) {
-      for (final t in workspace.tabs) {
-        final path = t.filePath;
-        if (path == null) continue;
-        if (File(path).existsSync()) {
-          surviving.add(t);
-        } else {
-          dropped.add(path);
-        }
-      }
-    }
+    // file still exists, plus remote tabs when this build's remote backend can
+    // reconnect them (as placeholders: nothing connects at startup). A tab the
+    // user is re-opening on the CLI this launch is KEPT here (with its
+    // persisted per-tab session) — the CLI open focuses it rather than opening
+    // a duplicate.
+    final (:surviving, :dropped) = selectSurvivingTabs(
+      workspace.tabs,
+      restoreEnabled: settings.restoreTabsOnLaunch,
+      remoteAvailable:
+          ref.read(remoteWaveformHandlerProvider) != null &&
+          ref.read(remoteWaveformAvailableProvider),
+      fileExists: (path) => File(path).existsSync(),
+    );
 
     // Phone single-tab fallback (ARCHITECTURE.md §3.1.4).
     //
@@ -1320,8 +1318,10 @@ class _WaveCruxAppState extends ConsumerState<WaveCruxApp>
       // Installed AFTER the synchronous create + focus block above so the
       // transient per-tab activations emitted while creating the tabs don't
       // trigger eager loads.
+      // A remote tab has no local path and is not here: it stays a
+      // placeholder until the user reconnects it.
       final restoredPaths = <TabId, String>{
-        for (final t in plan.tabsToOpen) t.id: t.filePath!,
+        for (final t in plan.tabsToOpen) t.id: ?t.filePath,
       };
       final activeTabPerPane = <TabId>{resolvedActive};
       for (final pane in workspace.panes) {

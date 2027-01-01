@@ -8,7 +8,7 @@ import 'package:wavecrux/l10n/generated/l10n.dart';
 
 void main() {
   group('ShortcutAction', () {
-    test('enum contains all 127 expected actions', () {
+    test('enum contains all 128 expected actions', () {
       const expected = {
         ShortcutAction.openFile,
         ShortcutAction.closeFile,
@@ -135,6 +135,7 @@ void main() {
         ShortcutAction.newWorkspace,
         ShortcutAction.saveWorkspaceAs,
         ShortcutAction.openWorkspace,
+        ShortcutAction.openRemoteWaveform,
         ShortcutAction.clearRecentFiles,
         ShortcutAction.exportTabAsSession,
         // Pane management commands.

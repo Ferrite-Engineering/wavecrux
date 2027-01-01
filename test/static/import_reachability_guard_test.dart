@@ -77,6 +77,11 @@ const _exemptions = <_Exemption>[
     'the edition badge renders nothing at open core; the Pro overlay mounts '
         'it in the shared chrome',
   ),
+  _Exemption.proOverlay(
+    'lib/features/viewer/providers/remote_tab_rebind.dart',
+    "binds a remote tab's waveform again keeping its view; only the desktop "
+        'remote backend, which is not in the open core, reconnects a tab',
+  ),
 
   // ── Tooling and test data ─────────────────────────────────────────────────
   _Exemption(

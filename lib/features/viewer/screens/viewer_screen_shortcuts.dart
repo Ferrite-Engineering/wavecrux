@@ -510,6 +510,11 @@ extension _ViewerScreenShortcuts on _ViewerScreenState {
         unawaited(runSaveWorkspaceAsCommand(context: context, ref: ref));
       case ShortcutAction.openWorkspace:
         unawaited(runOpenWorkspaceCommand(context: context, ref: ref));
+      case ShortcutAction.openRemoteWaveform:
+        // The Pro handler runs its own licence gate; a build without one
+        // never reaches here (the paid-tier check above names the tier).
+        final handler = ref.read(remoteWaveformHandlerProvider);
+        if (handler != null) unawaited(handler.open(context));
       case ShortcutAction.exportTabAsSession:
         unawaited(runExportTabCommand(context: context, ref: ref));
       // ── tab management ────────────────────────────────────────────────────────

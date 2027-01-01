@@ -142,6 +142,19 @@ class SessionNotifier extends _$SessionNotifier {
   /// list.
   Future<void> restoreFromState(SessionState session) => _restore(session);
 
+  /// Restores [session] with its waveform opened by [openSource] rather than
+  /// from `session.sourceFilePath`.
+  ///
+  /// The remote tab path: a remote waveform has no local path, so the
+  /// caller, which already holds a connected source, binds it in
+  /// [openSource] and the rest of the restore (signals, cursors, markers,
+  /// zoom, decoders) runs as for every other route. Like [restoreFromState]
+  /// it leaves [SessionNotifier.state] and the recent files alone.
+  Future<void> restoreWithSource(
+    SessionState session,
+    Future<void> Function() openSource,
+  ) => _restore(session, openSource: openSource);
+
   /// Restores [session] with its waveform coming from [waveformBytes] rather
   /// than from a path.
   ///

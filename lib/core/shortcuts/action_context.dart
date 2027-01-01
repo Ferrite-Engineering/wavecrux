@@ -49,6 +49,7 @@ class ActionContext {
     this.isWeb = false,
     this.splitPaneAllowed = true,
     this.collaborationAvailable = true,
+    this.remoteWaveformAvailable = true,
   });
 
   /// Whether the active tab has a waveform file loaded.
@@ -189,6 +190,12 @@ class ActionContext {
   /// Defaults to true so every existing [ActionContext] literal is unchanged.
   final bool collaborationAvailable;
 
+  /// Whether Open Remote Waveform is offered (`remoteWaveformAvailableProvider`):
+  /// false on the web and on mobile hosts, where the remote backend cannot
+  /// run its transport. Defaults to true so every existing [ActionContext]
+  /// literal is unchanged.
+  final bool remoteWaveformAvailable;
+
   /// Whether this is the browser build.
   ///
   /// Hides the actions whose result is a file on disk the browser cannot give
@@ -234,7 +241,8 @@ class ActionContext {
       other.tierGatedActionsAvailable == tierGatedActionsAvailable &&
       other.isWeb == isWeb &&
       other.splitPaneAllowed == splitPaneAllowed &&
-      other.collaborationAvailable == collaborationAvailable;
+      other.collaborationAvailable == collaborationAvailable &&
+      other.remoteWaveformAvailable == remoteWaveformAvailable;
 
   @override
   int get hashCode => Object.hash(
@@ -267,6 +275,7 @@ class ActionContext {
         splitPaneAllowed,
         signalsDisplayed,
         collaborationAvailable,
+        remoteWaveformAvailable,
       ),
     ),
   );

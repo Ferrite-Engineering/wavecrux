@@ -504,6 +504,16 @@ ActionDescriptor descriptorFor(ShortcutAction action) => switch (action) {
     isVisible: _aiAvailable,
   ),
 
+  // ── Open Remote Waveform (Pro tier, desktop only) ────────────────────
+  // requiredTier: pro → the PRO badge, and the open core names the tier when
+  // it is fired. Hidden on the web and mobile hosts, where the remote backend
+  // cannot start its transport.
+  ShortcutAction.openRemoteWaveform => const ActionDescriptor(
+    surfaces: _menuOverflowPalette,
+    requiredTier: LicenseTier.pro,
+    isVisible: _remoteWaveformAvailable,
+  ),
+
   // ── PCAP→VCD conversion (Enterprise tier) ───────────────────────────
   ShortcutAction.convertPcapToVcd => const ActionDescriptor(
     surfaces: _menuOverflowPalette,
@@ -697,6 +707,8 @@ bool _desktopOnly(ActionContext c) => c.deviceClass == DeviceClass.desktop;
 bool _desktopApp(ActionContext c) => _desktopOnly(c) && !c.isWeb;
 bool _notWeb(ActionContext c) => !c.isWeb;
 bool _collaborationJoinable(ActionContext c) => c.collaborationAvailable;
+
+bool _remoteWaveformAvailable(ActionContext c) => c.remoteWaveformAvailable;
 bool _splitPaneAllowed(ActionContext c) =>
     _tabletOrDesktop(c) && c.splitPaneAllowed;
 bool _aiAvailable(ActionContext c) => c.aiAvailable;

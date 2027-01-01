@@ -482,6 +482,65 @@ void main() {
       });
     });
 
+    group('Open Remote Waveform (Pro, desktop only)', () {
+      test('carries the Pro badge and is never on the toolbar', () {
+        final d = descriptorFor(ShortcutAction.openRemoteWaveform);
+        expect(d.requiredTier, LicenseTier.pro);
+        expect(d.surfaces, isNot(contains(ActionSurface.toolbar)));
+        expect(ShortcutAction.openRemoteWaveform.category, ActionCategory.file);
+      });
+
+      test('is listed where the remote backend can run, hidden elsewhere', () {
+        const desktop = ActionContext(
+          fileLoaded: false,
+          deviceClass: DeviceClass.desktop,
+        );
+        const webOrMobile = ActionContext(
+          fileLoaded: false,
+          deviceClass: DeviceClass.desktop,
+          remoteWaveformAvailable: false,
+        );
+        for (final surface in [
+          ActionSurface.menu,
+          ActionSurface.overflow,
+          ActionSurface.palette,
+        ]) {
+          expect(
+            isActionVisibleIn(
+              ShortcutAction.openRemoteWaveform,
+              surface,
+              desktop,
+            ),
+            isTrue,
+            reason: '$surface',
+          );
+          expect(
+            isActionVisibleIn(
+              ShortcutAction.openRemoteWaveform,
+              surface,
+              webOrMobile,
+            ),
+            isFalse,
+            reason: '$surface',
+          );
+        }
+      });
+
+      test('needs no loaded file', () {
+        expect(
+          descriptorFor(
+            ShortcutAction.openRemoteWaveform,
+          ).isEnabled(
+            const ActionContext(
+              fileLoaded: false,
+              deviceClass: DeviceClass.desktop,
+            ),
+          ),
+          isTrue,
+        );
+      });
+    });
+
     group('collaboration gating (hosting is Enterprise, joining is free)', () {
       test('share/join require not being in a session', () {
         for (final a in [

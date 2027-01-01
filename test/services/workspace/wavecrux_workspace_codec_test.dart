@@ -6,12 +6,66 @@ import 'dart:io';
 
 import 'package:crux_workspace/crux_workspace.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:wavecrux/domain/models/remote_waveform_location.dart';
 import 'package:wavecrux/domain/models/wavecrux_tab_payload.dart';
 import 'package:wavecrux/services/workspace/wavecrux_workspace_codec.dart';
 
 void main() {
   group('WaveCruxWorkspaceCodec', () {
     const codec = WaveCruxWorkspaceCodec();
+
+    group('remote tabs', () {
+      const location = RemoteWaveformLocation(
+        host: 'build-box',
+        path: '/scratch/run7/top.fst',
+      );
+
+      test('a remote tab stores {host, path} and no filePath', () {
+        const payload = WaveCruxTabPayload(remote: location);
+        expect(codec.payloadToJson(payload), {
+          'remote': {'host': 'build-box', 'path': '/scratch/run7/top.fst'},
+        });
+      });
+
+      test('the location round-trips through JSON text', () {
+        const payload = WaveCruxTabPayload(remote: location, isDetached: true);
+        final decoded = codec.payloadFromJson(
+          (jsonDecode(jsonEncode(codec.payloadToJson(payload))) as Map)
+              .cast<String, Object?>(),
+        );
+        expect(decoded, payload);
+        expect(decoded.filePath, isNull);
+      });
+
+      test('a malformed remote entry reads as no location', () {
+        for (final bad in <Object?>[
+          'build-box:/x.fst',
+          <String, Object?>{'host': 'build-box'},
+          <String, Object?>{'host': '', 'path': '/x.fst'},
+          <String, Object?>{'host': 'build-box', 'path': 7},
+        ]) {
+          expect(
+            codec.payloadFromJson({'remote': bad}).remote,
+            isNull,
+            reason: '$bad',
+          );
+        }
+      });
+
+      test('the display name is the remote file basename', () {
+        expect(
+          codec.displayNameFor(const WaveCruxTabPayload(remote: location)),
+          'top.fst',
+        );
+      });
+
+      test('an older document without the key still reads', () {
+        expect(
+          codec.payloadFromJson({'filePath': '/tmp/a.vcd'}).remote,
+          isNull,
+        );
+      });
+    });
 
     test('payloadToJson omits null fields', () {
       const payload = WaveCruxTabPayload();

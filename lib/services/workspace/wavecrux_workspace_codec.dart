@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import 'package:crux_workspace/crux_workspace.dart';
+import 'package:wavecrux/domain/models/remote_waveform_location.dart';
 import 'package:wavecrux/domain/models/wavecrux_tab_payload.dart';
 
 /// WaveCrux-specific [WorkspaceCodec] for [WaveCruxTabPayload].
@@ -9,7 +10,9 @@ import 'package:wavecrux/domain/models/wavecrux_tab_payload.dart';
 /// Serializes [WaveCruxTabPayload]'s `filePath` and `sessionExportPath`
 /// directly as top-level keys in the per-tab JSON map. The framework keys
 /// (`id`, `displayName`, `paneId`) are emitted by the package, so this
-/// codec only handles the payload portion.
+/// codec only handles the payload portion. A remote tab stores its
+/// location under `remote` as `{host, path}` and has no `filePath`, so an
+/// older build reads it as an empty tab.
 ///
 /// **Graceful handling of corrupt / legacy documents.** Both [payloadToJson]
 /// and [payloadFromJson] accept any JSON-natural input without raising.
@@ -41,6 +44,7 @@ class WaveCruxWorkspaceCodec extends WorkspaceCodec<WaveCruxTabPayload> {
     if (payload.sessionExportPath != null)
       'sessionExportPath': payload.sessionExportPath,
     if (payload.isDetached) 'isDetached': true,
+    if (payload.remote case final remote?) 'remote': remote.toJson(),
   };
 
   @override
@@ -54,12 +58,13 @@ class WaveCruxWorkspaceCodec extends WorkspaceCodec<WaveCruxTabPayload> {
       sessionFilePath: sessionFilePath is String ? sessionFilePath : null,
       sessionExportPath: sessionExportPath is String ? sessionExportPath : null,
       isDetached: isDetached is bool && isDetached,
+      remote: RemoteWaveformLocation.tryFromJson(json['remote']),
     );
   }
 
   @override
   String displayNameFor(WaveCruxTabPayload payload) {
-    final path = payload.filePath;
+    final path = payload.filePath ?? payload.remote?.path;
     if (path == null || path.isEmpty) return 'Untitled';
     final separatorIndex = path.lastIndexOf(RegExp(r'[/\\]'));
     return separatorIndex == -1 ? path : path.substring(separatorIndex + 1);

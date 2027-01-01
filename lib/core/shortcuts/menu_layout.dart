@@ -76,6 +76,7 @@ const CruxMenuLayout<ShortcutAction> kMenuLayout = {
     ],
     [
       ShortcutAction.openFile,
+      ShortcutAction.openRemoteWaveform,
       ShortcutAction.openWorkspace,
       ShortcutAction.importGtkwSession,
       ShortcutAction.clearRecentFiles,

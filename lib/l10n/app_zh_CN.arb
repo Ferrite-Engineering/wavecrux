@@ -7689,5 +7689,9 @@
         "type": "String"
       }
     }
+  },
+  "shortcutActionOpenRemoteWaveform": "打开远程波形…",
+  "@shortcutActionOpenRemoteWaveform": {
+    "description": "Menu and command palette label for opening a waveform that lives on another host through the remote backend (Pro tier, desktop only). The ellipsis says a dialog follows."
   }
 }

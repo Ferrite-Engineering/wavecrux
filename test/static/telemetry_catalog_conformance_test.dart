@@ -120,6 +120,7 @@ const Set<String> _proOnlyEvents = <String>{
   'collab.session_joined',
   'ethernet.pcap_exported',
   'ethernet.vcd_synthesized',
+  'remote_backend.opened',
 };
 
 /// Catalog entries recorded by a shared package rather than by a call site in

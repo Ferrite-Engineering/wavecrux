@@ -59,9 +59,13 @@ class BackendClient {
   Object? _ended;
   BackendHello? _hello;
   int _bytesReceived = 0;
+  int _bytesSent = 0;
 
   /// Frame bytes received so far.
   int get bytesReceived => _bytesReceived;
+
+  /// Frame bytes sent so far.
+  int get bytesSent => _bytesSent;
 
   /// The server's `hello`, once [connect] has completed.
   BackendHello? get hello => _hello;
@@ -130,7 +134,9 @@ class BackendClient {
 
   void _sendRaw(Map<String, Object?> header) {
     try {
-      transport.send(BackendFrame(header).encodePayload());
+      final payload = BackendFrame(header).encodePayload();
+      transport.send(payload);
+      _bytesSent += payload.length + 4;
     } on Object catch (e) {
       _fail(e);
     }

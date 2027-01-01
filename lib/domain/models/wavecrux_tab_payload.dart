@@ -3,6 +3,8 @@
 
 import 'package:meta/meta.dart';
 
+import 'package:wavecrux/domain/models/remote_waveform_location.dart';
+
 /// Per-tab payload type carried by `WorkspaceTab<WaveCruxTabPayload>`.
 ///
 /// Captures the slice of per-tab state that lives directly in the persisted
@@ -22,6 +24,7 @@ class WaveCruxTabPayload {
     this.sessionFilePath,
     this.sessionExportPath,
     this.isDetached = false,
+    this.remote,
   });
 
   /// Absolute path of the waveform file backing the tab. `null` for tabs
@@ -46,6 +49,12 @@ class WaveCruxTabPayload {
   /// `false` for in-place tabs.
   final bool isDetached;
 
+  /// The remote host and path backing the tab, for a tab opened through a
+  /// remote backend. [filePath] is `null` for such a tab, so a build that
+  /// does not know this field restores it as an empty tab rather than
+  /// trying to open a local file. `null` for every local tab.
+  final RemoteWaveformLocation? remote;
+
   /// Returns a copy with the supplied fields replaced.
   ///
   /// Note: nullable fields cannot be cleared via `copyWith` — callers that
@@ -56,11 +65,13 @@ class WaveCruxTabPayload {
     String? sessionFilePath,
     String? sessionExportPath,
     bool? isDetached,
+    RemoteWaveformLocation? remote,
   }) => WaveCruxTabPayload(
     filePath: filePath ?? this.filePath,
     sessionFilePath: sessionFilePath ?? this.sessionFilePath,
     sessionExportPath: sessionExportPath ?? this.sessionExportPath,
     isDetached: isDetached ?? this.isDetached,
+    remote: remote ?? this.remote,
   );
 
   @override
@@ -71,15 +82,22 @@ class WaveCruxTabPayload {
           filePath == other.filePath &&
           sessionFilePath == other.sessionFilePath &&
           sessionExportPath == other.sessionExportPath &&
-          isDetached == other.isDetached;
+          isDetached == other.isDetached &&
+          remote == other.remote;
 
   @override
-  int get hashCode =>
-      Object.hash(filePath, sessionFilePath, sessionExportPath, isDetached);
+  int get hashCode => Object.hash(
+    filePath,
+    sessionFilePath,
+    sessionExportPath,
+    isDetached,
+    remote,
+  );
 
   @override
   String toString() =>
       'WaveCruxTabPayload(filePath: $filePath, '
       'sessionFilePath: $sessionFilePath, '
-      'sessionExportPath: $sessionExportPath, isDetached: $isDetached)';
+      'sessionExportPath: $sessionExportPath, isDetached: $isDetached, '
+      'remote: $remote)';
 }

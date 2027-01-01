@@ -527,6 +527,30 @@ void main() {
       expect(set.bytes, 160);
     });
 
+    test('the client counts the frame bytes it sends and receives', () async {
+      final pair = InMemoryPair();
+      final server = BackendServer(
+        transport: pair.server,
+        openFile: (_) async => DataSourceFileReader(_fake(), format: 'TEST'),
+        compression: const [RawDeflate()],
+      );
+      unawaited(server.serve());
+      final sent = <int>[];
+      final client = BackendClient(
+        pair.client,
+        compression: const [RawDeflate()],
+      );
+      addTearDown(client.close);
+      expect(client.bytesSent, 0);
+      expect(client.bytesReceived, 0);
+      await client.connect();
+      sent.add(client.bytesSent);
+      expect(client.bytesSent, greaterThan(4));
+      expect(client.bytesReceived, greaterThan(4));
+      await client.request(BackendOp.open, {'path': '/x'});
+      expect(client.bytesSent, greaterThan(sent.last));
+    });
+
     test('every op the server lists is served, search included', () async {
       final remote = await _connect();
       final client = remote.client;

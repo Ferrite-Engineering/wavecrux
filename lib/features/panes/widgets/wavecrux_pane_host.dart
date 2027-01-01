@@ -105,8 +105,11 @@ class WaveCruxPaneHost extends ConsumerWidget {
       // drop slot, matching the pre-consolidation tab strip.
       useDragHandle: false,
       // Hover/long-press tooltip surfaces the full file path (the chip label
-      // itself is the truncated display name).
-      tabTooltipBuilder: (tab) => tab.payload.filePath ?? tab.displayName,
+      // itself is the truncated display name); a remote tab shows host:path.
+      tabTooltipBuilder: (tab) =>
+          tab.payload.filePath ??
+          tab.payload.remote?.display ??
+          tab.displayName,
       // Two waveform files with the same name in different folders get a
       // muted folder suffix on their chips; the tab bar only calls this for
       // tabs whose labels collide. Placeholder/streaming tabs have no path
@@ -195,14 +198,21 @@ class WaveCruxPaneHost extends ConsumerWidget {
   }
 
   /// Duplicates [tab]: a placeholder tab clones to a fresh placeholder; a
-  /// file-backed tab re-opens the same file in a new tab and replays the
-  /// source tab's session snapshot (signals, cursors, markers, zoom, panels).
+  /// remote tab clones to a new remote placeholder on the same host and path
+  /// (it connects when the user reconnects it, never here); a file-backed
+  /// tab re-opens the same file in a new tab and replays the source tab's
+  /// session snapshot (signals, cursors, markers, zoom, panels).
   Future<void> _duplicateTab(
     WidgetRef ref,
     crux.WorkspaceTab<WaveCruxTabPayload> tab,
   ) async {
     final notifier = ref.wavecruxWorkspace;
     final filePath = tab.payload.filePath;
+    final remote = tab.payload.remote;
+    if (filePath == null && remote != null) {
+      await notifier.openRemote(remote, paneId: tab.paneId);
+      return;
+    }
     if (filePath == null) {
       await notifier.newTab(displayName: tab.displayName, paneId: tab.paneId);
       return;
