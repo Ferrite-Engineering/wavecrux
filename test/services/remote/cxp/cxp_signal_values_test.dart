@@ -584,6 +584,51 @@ void main() {
     });
   });
 
+  test('reopened_scope.vcd: one wire declared twice under one path reads, '
+      'whole and by select', () async {
+    final wave = await openWithWellen(
+      p.absolute('test', 'fixtures', 'cxp_signal_values', 'reopened_scope.vcd'),
+    );
+    addTearDown(wave.close);
+    // Hand-derived (PROVENANCE.md): a is 1 at #0, 0 at #10; v [3:0] is 1010
+    // at #0 (hex a; [3] 1, [0] 0, [2:1] 01) and 0110 at #10 (hex 6; [3] 0,
+    // [0] 0, [2:1] 11 = hex 3); [4] is outside [3:0].
+    for (final (at, a, v, v3, v0, v21)
+        in <
+          (
+            String,
+            String,
+            String,
+            String,
+            String,
+            String,
+          )
+        >[
+          ('0ns', '1', 'a', '1', '0', '1'),
+          ('10ns', '0', '6', '0', '0', '3'),
+        ]) {
+      final r = await readCxpSignalValues(
+        request: _request(at, <String>[
+          'top.a',
+          'top.v',
+          'top.v[3]',
+          'top.v[0]',
+          'top.v[2:1]',
+          'top.v[4]',
+        ], root: 'tb'),
+        source: wave.source,
+      );
+      expect(_rows(r), <(String, String, String?, String?, int?)>[
+        ('top.a', 'known', a, 'hex', 1),
+        ('top.v', 'known', v, 'hex', 4),
+        ('top.v[3]', 'known', v3, 'hex', 1),
+        ('top.v[0]', 'known', v0, 'hex', 1),
+        ('top.v[2:1]', 'known', v21, 'hex', 2),
+        ('top.v[4]', 'unknown_path', null, null, null),
+      ], reason: at);
+    }
+  });
+
   test('a select two wires could answer and one spanning two wires state '
       'no value; an index no wire declares is unknown_path', () async {
     final dir = await Directory.systemTemp.createTemp('wavecrux_cxp_sel_');

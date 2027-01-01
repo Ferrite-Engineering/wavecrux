@@ -1,7 +1,8 @@
 # Fixture: CXP signal values
 
-`values.vcd`, `bit_declared.vcd` and `declared_ranges.vcd`, for WaveCrux's
-answer to a CXP `request_signal_values`
+`values.vcd`, `bit_declared.vcd`, `declared_ranges.vcd` and
+`reopened_scope.vcd`, for WaveCrux's answer to a CXP
+`request_signal_values`
 (`test/services/remote/cxp/cxp_signal_values_test.dart`) and for the
 command line's refusal of a path more than one signal holds
 (`test/headless/ambiguous_signal_path_test.dart`).
@@ -9,9 +10,9 @@ command line's refusal of a path more than one signal holds
 ## Where it came from
 
 - **Written by:** hand, `values.vcd` and `bit_declared.vcd` on 2026-12-30
-  and `declared_ranges.vcd` with its `declared_ranges.expected.json` on
-  2026-12-31, for these tests. No simulator wrote them; every line is in
-  the files as shown.
+  and `declared_ranges.vcd` with its `declared_ranges.expected.json` and
+  `reopened_scope.vcd` on 2026-12-31, for these tests. No simulator wrote
+  them; every line is in the files as shown.
 - **License:** Apache-2.0, as the rest of this repository.
 
 ## The trace
@@ -91,3 +92,18 @@ requests name, so the FFI reader and the WebAssembly reader
   `011` (hex `3`), `[11:8]` `x011` (hex `x`, state `x`). `asc` is
   `b01z00001`: `[2]` `z`, `[0:3]` `01z0` (hex `x`, state `x`), `[7]` `1`.
   `plain` is `b1001`: `[3]` `1`, `[0]` `1`, `[2:1]` `00` (hex `0`).
+
+## `reopened_scope.vcd`
+
+The scope `tb` is opened twice, and each opening declares the same two
+wires with the same identifier codes: a 1-bit `a` (code `!`) and a 4-bit
+`v [3:0]` (code `"`), as a dump whose `$dumpvars` calls overlap writes
+them. The reader (wellen) merges the two openings into one `tb` holding two
+variables for each wire, with one signal reference between them. They are
+one wire, so `tb.a` and `tb.v` each name it and are read, never refused as
+ambiguous:
+
+- `#0`: `a` is `1`; `v` is `b1010` (hex `a`): `[3]` `1`, `[0]` `0`,
+  `[2:1]` `01` (hex `1`); `[4]` is outside `[3:0]`: `unknown_path`.
+- `#10`: `a` is `0`; `v` is `b0110` (hex `6`). The last time stamp is
+  `#20`, where nothing changes.

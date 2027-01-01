@@ -19,6 +19,7 @@ import 'package:wavecrux/domain/enums/var_type.dart';
 import 'package:wavecrux/domain/interfaces/waveform_data_source.dart';
 import 'package:wavecrux/domain/models/scope.dart';
 import 'package:wavecrux/domain/models/signal_change.dart';
+import 'package:wavecrux/domain/models/var_index_range.dart';
 import 'package:wavecrux/domain/models/variable.dart';
 import 'package:wavecrux/services/signal_query/signal_search_service.dart';
 
@@ -29,7 +30,9 @@ import 'package:wavecrux/services/signal_query/signal_search_service.dart';
 /// though: wellen takes the index off a bit declared on its own, so a
 /// gate-level dump's `q [3]` and `q [1]` are both `top.q`. Such a path is in
 /// [ambiguous], not [byPath], and names no variable: reading one of its
-/// holders for it would state another wire's value as its own.
+/// holders for it would state another wire's value as its own. Repeats of
+/// one wire under one path (a scope opened twice) are one holder
+/// ([distinctHolders]).
 @immutable
 class WaveSignalIndex {
   /// Indexes every variable under [rootScopes].
@@ -53,7 +56,8 @@ class WaveSignalIndex {
     collect(rootScopes);
     final byPath = <String, Variable>{};
     final ambiguous = <String, List<Variable>>{};
-    for (final MapEntry(key: path, value: list) in holders.entries) {
+    for (final MapEntry(key: path, value: all) in holders.entries) {
+      final list = distinctHolders(all);
       if (list.length == 1) {
         byPath[path] = list.single;
       } else {
@@ -105,6 +109,23 @@ class WaveSignalIndex {
     return 'name one of them by its signal reference, such as '
         '`${holders.first.signalRef}`';
   }
+}
+
+/// The [holders] of one full path with each repeat of a wire dropped, the
+/// first kept, in order.
+///
+/// A dump that opens a scope twice and declares the same identifier code in
+/// both (overlapping `$dumpvars`) gives the reader two variables for one
+/// wire: same signal reference, same declared range, same width. They are
+/// one holder, so the path names that wire. Holders that differ in any of
+/// the three are different wires, or a declaration that cannot be trusted,
+/// and stay apart.
+List<Variable> distinctHolders(Iterable<Variable> holders) {
+  final seen = <(String, VarIndexRange?, int?)>{};
+  return <Variable>[
+    for (final v in holders)
+      if (seen.add((v.signalRef, v.indexRange, v.bitWidth))) v,
+  ];
 }
 
 /// The variable [signal] names in either map, the path-keyed one first.

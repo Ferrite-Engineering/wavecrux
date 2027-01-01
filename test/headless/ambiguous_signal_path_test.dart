@@ -17,6 +17,10 @@ import 'dart:convert';
 import 'package:crux_mcp/crux_mcp.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
+import 'package:wavecrux/domain/enums/var_direction.dart';
+import 'package:wavecrux/domain/enums/var_type.dart';
+import 'package:wavecrux/domain/models/var_index_range.dart';
+import 'package:wavecrux/domain/models/variable.dart';
 import 'package:wavecrux/headless/wave_file_cache.dart';
 import 'package:wavecrux/headless/wavecrux_cli.dart';
 import 'package:wavecrux/services/wave_session/wave_queries.dart';
@@ -75,6 +79,7 @@ Future<(String, List<String>)> _tool(
 }
 
 void main() {
+  _distinctHoldersTests();
   if (!requireWellenFfiLibrary('ambiguous signal paths')) return;
 
   test('the index records the path two variables hold, and only that '
@@ -287,6 +292,162 @@ void main() {
           (t) => (t['time'], t['value']),
         ),
         <Object?>[(0, '10'), (10, '01')],
+      );
+    });
+  });
+
+  // `reopened_scope.vcd` opens `tb` twice and declares `a` (code `!`) and
+  // `v [3:0]` (code `"`) in both: one wire each, read, never ambiguous.
+  // Values from its PROVENANCE.md: a is 1 at #0 and 0 at #10; v is 1010 at
+  // #0 and 0110 at #10.
+  group('reopened_scope.vcd: one wire declared twice under one path', () {
+    final reopened = p.join(_dir, 'reopened_scope.vcd');
+
+    test('the reader gives two variables with one signal reference, and '
+        'the index names the wire', () async {
+      final wave = await openWithWellen(reopened);
+      addTearDown(wave.close);
+      final index = WaveSignalIndex(wave.source.rootScopes);
+      final a = <Variable>[
+        for (final scope in wave.source.rootScopes)
+          for (final v in scope.variables)
+            if (v.fullPath == 'tb.a') v,
+      ];
+      // The premise: without the merge this path would have two holders.
+      expect(a, hasLength(2));
+      expect(a.map((v) => v.signalRef).toSet(), hasLength(1));
+      expect(index.ambiguous, isEmpty);
+      expect(index.resolve('tb.a')?.signalRef, a.first.signalRef);
+      expect(index.resolve('tb.v')?.bitWidth, 4);
+    });
+
+    test('values reads each path, in --json and text', () async {
+      for (final (at, a, v) in <(String, String, String)>[
+        ('0', '1', '1010'),
+        ('10', '0', '0110'),
+      ]) {
+        final (out, code) = await _cli(<String>[
+          'values',
+          reopened,
+          '--signal',
+          'tb.a',
+          '--signal',
+          'tb.v',
+          '--at',
+          at,
+          '--json',
+        ]);
+        expect(code, 0, reason: out);
+        final doc = jsonDecode(out) as Map<String, Object?>;
+        expect(doc['outcome'], 'completed', reason: at);
+        expect(doc['diagnostics'], isEmpty, reason: at);
+        final signals =
+            ((doc['body']! as Map<String, Object?>)['signals']!
+                    as List<Object?>)
+                .cast<Map<String, Object?>>();
+        expect(
+          signals.map(
+            (s) => (s['path'], (s['values']! as List<Object?>).single),
+          ),
+          <Object?>[('tb.a', a), ('tb.v', v)],
+          reason: at,
+        );
+      }
+      final (out, err, code) = await _cliWithErr(<String>[
+        'values',
+        reopened,
+        '--signal',
+        'tb.a',
+        '--at',
+        '0',
+      ]);
+      expect(code, 0, reason: err);
+      expect(err, isNot(contains('ambiguous')));
+      expect(out, contains('tb.a'));
+    });
+
+    test('transitions reads the path, and the MCP tools write the same '
+        'bytes', () async {
+      final (text, argv) = await _tool('transitions', <String, Object?>{
+        'file': 'reopened_scope.vcd',
+        'signals': <String>['tb.a'],
+        'from': 0,
+        'to': 20,
+      });
+      final (out, _) = await _cli(argv);
+      expect(text, out);
+      final doc = jsonDecode(out) as Map<String, Object?>;
+      expect(doc['outcome'], 'completed');
+      final s =
+          ((doc['body']! as Map<String, Object?>)['signals']! as List<Object?>)
+                  .single!
+              as Map<String, Object?>;
+      expect(s['signal'], 'tb.a');
+      expect(
+        (s['transitions']! as List<Object?>).cast<Map<String, Object?>>().map(
+          (t) => (t['time'], t['value']),
+        ),
+        <Object?>[(0, '1'), (10, '0')],
+      );
+      final (valuesText, valuesArgv) = await _tool('values', <String, Object?>{
+        'file': 'reopened_scope.vcd',
+        'signals': <String>['tb.a'],
+        'at': 0,
+      });
+      final (valuesOut, _) = await _cli(valuesArgv);
+      expect(valuesText, valuesOut);
+      expect(valuesText, isNot(contains('ambiguous')));
+    });
+  });
+}
+
+/// A 1-bit wire `tb.q` with [signalRef], [range] and [width].
+Variable _wire(String signalRef, {VarIndexRange? range, int width = 1}) =>
+    Variable(
+      name: 'q',
+      varType: VarType.wire,
+      direction: VarDirection.unknown,
+      signalRef: signalRef,
+      scopePath: 'tb',
+      bitWidth: width,
+      indexRange: range,
+    );
+
+void _distinctHoldersTests() {
+  group('distinctHolders', () {
+    test('repeats of one wire are one holder, the first kept', () {
+      final first = _wire('s1', range: const VarIndexRange(3, 3));
+      final repeat = _wire('s1', range: const VarIndexRange(3, 3));
+      final other = _wire('s2', range: const VarIndexRange(1, 1));
+      expect(
+        distinctHolders(<Variable>[first, other, repeat]),
+        orderedEquals(<Variable>[first, other]),
+      );
+      expect(
+        identical(distinctHolders(<Variable>[first, repeat]).single, first),
+        isTrue,
+      );
+    });
+
+    test('one signal reference with another range or width stays two '
+        'holders', () {
+      expect(
+        distinctHolders(<Variable>[
+          _wire('s1', range: const VarIndexRange(3, 3)),
+          _wire('s1', range: const VarIndexRange(1, 1)),
+        ]),
+        hasLength(2),
+      );
+      expect(
+        distinctHolders(<Variable>[_wire('s1'), _wire('s1', width: 2)]),
+        hasLength(2),
+      );
+      expect(
+        distinctHolders(<Variable>[
+          _wire('s1'),
+          _wire('s1', range: const VarIndexRange(0, 0)),
+        ]),
+        hasLength(2),
       );
     });
   });

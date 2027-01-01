@@ -146,15 +146,20 @@ CxpTime cxpTimeOfTick(int tick, Timescale? timescale) {
 /// Every signal of a trace by full path, built once per open file.
 class _TraceNames {
   _TraceNames(List<Variable> variables) {
+    final all = <String, List<Variable>>{};
     for (final v in variables) {
-      holders.putIfAbsent(v.fullPath, () => <Variable>[]).add(v);
+      all.putIfAbsent(v.fullPath, () => <Variable>[]).add(v);
+    }
+    for (final MapEntry(key: path, value: list) in all.entries) {
+      holders[path] = distinctHolders(list);
     }
   }
 
   /// The variables holding each full path, in hierarchy order. A trace
   /// declared bit by bit (`$var wire 1 # q [3] $end`, a gate-level
   /// netlist's `\q_reg[3]`) gives every bit the name `q`, so one path can
-  /// have several holders, told apart only by their declared index.
+  /// have several holders, told apart only by their declared index. Repeats
+  /// of one wire (a scope opened twice) are one holder ([distinctHolders]).
   final Map<String, List<Variable>> holders = <String, List<Variable>>{};
 }
 
