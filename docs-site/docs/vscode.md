@@ -11,6 +11,10 @@ It installs from the [Visual Studio Marketplace](https://marketplace.visualstudi
 - **Signal values in your source.** Run **EDACrux: Toggle RTL Value Annotation** with a Verilog or VHDL file open, and the value of each signal at the waveform cursor appears inline in your source. It is off until you turn it on (`edacrux.rtlAnnotation.enabled`), and it only annotates names the design's stems index resolves exactly.
 - **From a signal to its declaration.** With `edacrux.crossProbe.followWaveformSelection` on (it is off by default), selecting a signal in a waveform tab reveals its RTL declaration in the editor.
 
+## Large dumps over Remote SSH { #remote-ssh }
+
+From 2.1, the extension reads a VCD, FST or GHW file on the machine that holds it. In a Remote SSH window on a Linux x86-64 host with glibc 2.28 or newer (RHEL, Rocky or AlmaLinux 8 onwards), VS Code installs the Linux build of the extension, which carries a reader that runs on that host. Only what the viewer draws crosses the connection, so the 256 MiB limit on files sent to the viewer does not apply. The same goes for WSL, dev containers and VS Code on a Linux desktop. On any other host, and for LXT and LXT2 files, the extension sends the file's bytes, up to 256 MiB.
+
 ## Working with the desktop apps { #desktop }
 
 Your VS Code window joins the suite's cross-probe network as **one** peer, however many of the EDACrux extensions you install:
