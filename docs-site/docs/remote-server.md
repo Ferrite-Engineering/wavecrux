@@ -7,7 +7,7 @@
 | `wavecrux-server-<version>-1.x86_64.rpm` | RHEL, Rocky Linux and AlmaLinux 8 and 9 (and other RPM distributions), installed by an administrator. |
 | `wavecrux-server-<version>-linux-x64.tar.gz` | Any Linux x86-64 with glibc 2.28 or later, unpacked by an administrator or into your own home directory. |
 
-Both hold the same server: a headless program that reads VCD, FST and GHW files and answers the desktop app over the `ssh` session the app opens. It listens on no port, writes no file, sends no telemetry and checks no licence (the Pro check happens in the desktop app). It runs as the user who logged in, so it reads exactly the files that login can read.
+Both hold the same server: a headless program that reads VCD, FST and GHW files and answers the desktop app over the `ssh` session the app opens. It listens on no port, writes no file, sends no telemetry and checks no license (the Pro check happens in the desktop app). It runs as the user who logged in, so it reads exactly the files that login can read.
 
 Install the same version of the server as the desktop app that uses it. A server of a different protocol version is refused with a message that says so.
 

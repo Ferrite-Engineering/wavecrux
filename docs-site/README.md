@@ -50,7 +50,7 @@ CI builds every pull request that touches `docs-site/` and, on merge to
 - **UI labels** are written exactly as the app shows them (bold), taken from
   the English ARB file and the widgets, and keyboard shortcuts use
   `++cmd+shift+p++ / ++ctrl+shift+p++`, macOS first.
-- **Behaviour that does not work yet** is marked with a
+- **Behavior that does not work yet** is marked with a
   `!!! warning "Known issue"` box rather than described as working.
-- **Behaviour changes update these pages in the same pull request** as the
+- **Behavior changes update these pages in the same pull request** as the
   code change, the same way they update the verification guide.

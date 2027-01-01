@@ -30,7 +30,7 @@ All of these live under `products.wavecrux`. Each takes either a bare value (a *
 
     `wcpServer` and `cxpServer` were listed as **Reserved: nothing reads it**. They are **enforced**, and have been since the read landed: `org_server_policy.dart:50-66`, consumed by the two servers themselves (`remote_control_notifier.dart:917`, `cxp_server_provider.dart:393`) and by the two Settings switches that render them (`settings_screen.dart:627`, `:760`). An administrator who read this page concluded a working security control was inert. It is not.
 
-    `defaultColorScheme` was listed as Reserved and is **out of the schema**: no WaveCrux release ever registered it; it was superseded by `suite.theme` before one could. `crux-policy lint` now reports it as *"unknown to this version of the CLI … check the spelling"*, so a file carrying it fails your own linter. **Delete it.** `suite.theme` is itself unhonoured (see [the policy file reference](https://edacrux.app/policy-reference#suite-keys)) and `themePacks` above is the shipped mechanism.
+    `defaultColorScheme` was listed as Reserved and is **out of the schema**: no WaveCrux release ever registered it; it was superseded by `suite.theme` before one could. `crux-policy lint` now reports it as *"unknown to this version of the CLI … check the spelling"*, so a file carrying it fails your own linter. **Delete it.** `suite.theme` is itself unhonored (see [the policy file reference](https://edacrux.app/policy-reference#suite-keys)) and `themePacks` above is the shipped mechanism.
 
 ## The two listening servers { #servers }
 

@@ -36,7 +36,7 @@ The command is the only text the host's shell sees. File paths never appear on a
 
 A remote tab works like a local one: add and arrange signals, zoom, pan, measure with cursors, search for values and edges, annotate. The server sends each lane as a summary of what every pixel column shows, at the zoom level you are looking at, so what crosses the network to draw a lane depends on the width of the view, not on how many changes the signal holds. While a part of the view is still arriving, its columns show as busy and the value column shows an ellipsis until the exact value is there.
 
-Protocol decoders, waveform diff, X-trace and the AI assistant run on your machine against the remote file: WaveCrux loads the signals each one needs in full, and keeps them in memory only. A signal with more changes than WaveCrux will load whole is not analysed in part; the decoder, the diff or the trace says so instead.
+Protocol decoders, waveform diff, X-trace and the AI assistant run on your machine against the remote file: WaveCrux loads the signals each one needs in full, and keeps them in memory only. A signal with more changes than WaveCrux will load whole is not analyzed in part; the decoder, the diff or the trace says so instead.
 
 Nothing from a remote file is written to your disk. Closing the tab releases its memory.
 
@@ -82,5 +82,5 @@ The server reads VCD, FST and GHW files. LXT, LXT2 and FSDB, which WaveCrux conv
 
 - Nothing listens on a port, on either machine. The connection is your `ssh` session, with your authentication and host keys.
 - A host name that starts with `-` or contains spaces or control characters is refused before anything runs, wherever it came from (typed, recent, or a restored session), so a host can never become an `ssh` option.
-- The server reads only what your login on the host can read, and writes nothing. It sends no telemetry and checks no licence; the Pro check happens in the desktop app.
+- The server reads only what your login on the host can read, and writes nothing. It sends no telemetry and checks no license; the Pro check happens in the desktop app.
 - Remote tabs keep every byte they receive in memory. `wavecrux://` links open local files only.
