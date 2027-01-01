@@ -182,15 +182,41 @@ class SessionNotifier extends _$SessionNotifier {
   /// on disk. A second reload would take its snapshot after the first one's
   /// open had already cleared the signal rows and cursors, and restore that
   /// empty view over the first one's.
+  ///
+  /// A joined call can also mean the file changed again while the running
+  /// reload was reading it: the file watcher keeps watching through a reload,
+  /// so a change that lands during the parse raises a new Auto reload or a
+  /// new click on the banner's Reload, and that call joins. The running
+  /// reload read the older bytes. So when a reload that was joined ends and
+  /// the file on disk no longer matches what its open read
+  /// ([WaveformSourceNotifier.isSourceFileReplacedOnDisk], whose stat is taken
+  /// as the open starts), it reloads once more before every caller gets its
+  /// answer. Two calls for the same change still reload once: after that
+  /// reload the file matches what it read.
   Future<void> reloadCurrentFile() {
     final running = _reloading;
-    if (running != null) return running;
+    if (running != null) {
+      _reloadJoined = true;
+      return running;
+    }
     late final Future<void> reload;
     reload = () async {
       try {
         await _reloadCurrentFile();
+        while (_reloadJoined) {
+          _reloadJoined = false;
+          if (!ref
+              .read(waveformSourceProvider.notifier)
+              .isSourceFileReplacedOnDisk()) {
+            break;
+          }
+          await _reloadCurrentFile();
+        }
       } finally {
-        if (identical(_reloading, reload)) _reloading = null;
+        if (identical(_reloading, reload)) {
+          _reloading = null;
+          _reloadJoined = false;
+        }
       }
     }();
     _reloading = reload;
@@ -199,6 +225,10 @@ class SessionNotifier extends _$SessionNotifier {
 
   /// The reload [reloadCurrentFile] has running, if any.
   Future<void>? _reloading;
+
+  /// Whether a call joined [_reloading] since it started or last re-read the
+  /// file.
+  bool _reloadJoined = false;
 
   Future<void> _reloadCurrentFile() async {
     final snapshot = _snapshot();

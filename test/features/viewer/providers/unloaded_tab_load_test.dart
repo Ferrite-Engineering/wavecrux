@@ -4,6 +4,7 @@
 @TestOn('vm')
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -38,12 +39,14 @@ class _SidecarWorkspaceService extends InMemoryWorkspaceService {
 }
 
 /// Records the opens; [fail] makes them fail the way a bad file does (the
-/// error lands in state, `openFile` does not throw).
+/// error lands in state, `openFile` does not throw). With [hold], an open
+/// stays loading until it completes.
 class _RecordingSource extends WaveformSourceNotifier {
-  _RecordingSource(this.opened, {this.fail = false});
+  _RecordingSource(this.opened, {this.fail = false, this.hold});
 
   final List<String> opened;
   final bool fail;
+  final Future<void>? hold;
 
   @override
   AsyncValue<WaveformDataSource?> build() =>
@@ -52,6 +55,11 @@ class _RecordingSource extends WaveformSourceNotifier {
   @override
   Future<void> openFile(String path, {bool preserveDecoders = false}) async {
     opened.add(path);
+    final hold = this.hold;
+    if (hold != null) {
+      state = const AsyncLoading<WaveformDataSource?>();
+      await hold;
+    }
     state = fail
         ? AsyncError<WaveformDataSource?>(
             Exception('not a waveform'),
@@ -113,6 +121,7 @@ void main() {
   ProviderContainer tabWith(
     Future<String?> Function() sidecar, {
     bool failOpen = false,
+    Future<void>? holdOpen,
   }) {
     final tab = ProviderContainer(
       overrides: [
@@ -121,7 +130,7 @@ void main() {
           _SidecarWorkspaceService(sidecar),
         ),
         waveformSourceProvider.overrideWith(
-          () => _RecordingSource(opened, fail: failOpen),
+          () => _RecordingSource(opened, fail: failOpen, hold: holdOpen),
         ),
         sessionProvider.overrideWith(() => _RecordingSession(restored)),
         orgSessionTemplateProvider.overrideWithValue(house),
@@ -179,6 +188,50 @@ void main() {
     expect(templated(tab), isFalse);
   });
 
+  group("startDeferredTabLoad, the deferred-load listener's decision", () {
+    test('a tab neither loaded nor loading is loaded through '
+        'loadUnloadedTab', () async {
+      final tab = tabWith(() async => null);
+      final load = startDeferredTabLoad(tab, '/work/dump.vcd');
+      expect(load, isNotNull);
+      expect(await load, UnloadedTabLoad.newSession);
+      expect(opened, ['/work/dump.vcd']);
+      expect(templated(tab), isTrue);
+    });
+
+    test('a loaded tab is left alone', () async {
+      final tab = tabWith(() async => null);
+      await tab.read(waveformSourceProvider.notifier).openFile('/work/a.vcd');
+      opened.clear();
+      expect(startDeferredTabLoad(tab, '/work/dump.vcd'), isNull);
+      expect(opened, isEmpty);
+      expect(templated(tab), isFalse);
+    });
+
+    test('a tab that is loading is left to its own load', () async {
+      final hold = Completer<void>();
+      final tab = tabWith(() async => null, holdOpen: hold.future);
+      final own = tab
+          .read(waveformSourceProvider.notifier)
+          .openFile('/work/a.vcd');
+      expect(tab.read(waveformSourceProvider).isLoading, isTrue);
+      expect(startDeferredTabLoad(tab, '/work/dump.vcd'), isNull);
+      hold.complete();
+      await own;
+      expect(opened, ['/work/a.vcd']);
+    });
+
+    test('a tab that failed to load is loaded again', () async {
+      final tab = tabWith(() async => null, failOpen: true);
+      await tab.read(waveformSourceProvider.notifier).openFile('/work/a.vcd');
+      opened.clear();
+      final load = startDeferredTabLoad(tab, '/work/dump.vcd');
+      expect(load, isNotNull);
+      await load;
+      expect(opened, ['/work/dump.vcd']);
+    });
+  });
+
   group('both loaders of a never-loaded tab go through it', () {
     // The deferred-load listener lives in `_WaveCruxAppState`, which no test
     // can pump without the whole application, and `_refreshFocusedExistingTab`
@@ -195,12 +248,34 @@ void main() {
     }
 
     test("app.dart's deferred-load listener", () {
+      // startDeferredTabLoad holds the listener's decision (loaded or loading:
+      // nothing; otherwise loadUnloadedTab), and the never-loaded tab harness
+      // calls it too, so the link and cross-probe "loads once" tests run the
+      // listener's real decision. This keeps the listener on it: a listener
+      // that checked and loaded on its own again would leave those tests
+      // green while the race came back.
+      final listener = body('lib/app.dart', 'void _ensureTabLoaded(');
       expect(
-        body('lib/app.dart', 'void _ensureTabLoaded('),
-        contains('await loadUnloadedTab(container, filePath);'),
+        listener,
+        contains('final load = startDeferredTabLoad(container, path);'),
         reason:
             'a tab restored at launch without a sidecar must be offered the '
-            'template, and one with a sidecar must restore it',
+            'template, and one with a sidecar must restore it, through the '
+            'same decision the harness runs',
+      );
+      expect(listener, isNot(contains('loadUnloadedTab(')));
+      expect(listener, isNot(contains('.openFile(')));
+      expect(listener, isNot(contains('loadFromPath(')));
+    });
+
+    test('the never-loaded tab harness stands in for the listener with its '
+        'decision', () {
+      expect(
+        body(
+          'test/helpers/never_loaded_tab_harness.dart',
+          'void listenAsDeferredLoad(',
+        ),
+        contains('startDeferredTabLoad(tab(next), path)'),
       );
     });
 

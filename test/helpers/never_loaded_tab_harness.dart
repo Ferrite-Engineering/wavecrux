@@ -242,22 +242,17 @@ class NeverLoadedTabHarness {
   }
 
   /// Does what `app.dart`'s deferred-load listener does for the tabs restored
-  /// at launch, [restored]: when one becomes active and its source is neither
-  /// loaded nor loading, it starts [loadUnloadedTab] on it and does not wait.
-  /// Install it after the tabs exist, as the app does.
+  /// at launch, [restored]: when one becomes active, it hands the tab to
+  /// [startDeferredTabLoad], the listener's own decision (load it through
+  /// [loadUnloadedTab] when its source is neither loaded nor loading), and
+  /// does not wait. Install it after the tabs exist, as the app does.
   void listenAsDeferredLoad(Map<TabId, String> restored) {
     final sub = root.listen<TabId>(activeTabIdProvider, (_, next) {
       final path = restored[next];
       if (path == null) return;
-      final container = tab(next);
-      final source = container.read(waveformSourceProvider);
-      if (source.isLoading || source.value != null) return;
-      unawaited(
-        loadUnloadedTab(
-          container,
-          path,
-        ).then<void>((_) {}, onError: (Object _) {}),
-      );
+      final load = startDeferredTabLoad(tab(next), path);
+      if (load == null) return;
+      unawaited(load.then<void>((_) {}, onError: (Object _) {}));
     });
     addTearDown(sub.close);
   }

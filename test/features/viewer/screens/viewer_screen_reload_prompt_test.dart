@@ -300,7 +300,9 @@ void main() {
       // A change in a background tab waits for the tab to come to the front.
       // In Auto mode it is then reloaded, as a change in the front tab is. An
       // open path that focuses the same tab and reloads it too joins this
-      // reload (SessionNotifier.reloadCurrentFile; see session_providers_test).
+      // reload (SessionNotifier.reloadCurrentFile). This test counts the
+      // screen's calls only; viewer_screen_background_reload_dedupe_test
+      // drives the real session and source through the dedupe open path.
       _mode = AutoReloadMode.auto;
       await tester.pumpWidget(_app());
       await tester.pumpAndSettle();

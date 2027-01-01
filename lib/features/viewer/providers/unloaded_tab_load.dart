@@ -106,6 +106,26 @@ Future<UnloadedTabLoad> loadUnloadedTab(ProviderContainer tab, String path) {
   return load;
 }
 
+/// The deferred-load listener's decision, for a restored tab that has just
+/// become active: when [tab]'s waveform is neither loaded nor loading, starts
+/// [loadUnloadedTab] on it from [path] and returns that load; otherwise starts
+/// nothing and returns null.
+///
+/// `app.dart`'s `_ensureTabLoaded` calls this rather than checking and loading
+/// on its own, and so does the test harness that stands in for the listener,
+/// so the tests that prove a link or a cross-probe loads such a tab once meet
+/// the listener's real decision, not a copy of it.
+Future<UnloadedTabLoad>? startDeferredTabLoad(
+  ProviderContainer tab,
+  String path,
+) {
+  final source = tab.read(waveformSourceProvider);
+  // Already loaded or loading: a tab opened through the normal open flow
+  // loads itself, and a link's or a cross-probe's load is its own.
+  if (source.isLoading || source.value != null) return null;
+  return loadUnloadedTab(tab, path);
+}
+
 Future<UnloadedTabLoad> _load(ProviderContainer tab, String path) async {
   try {
     final sidecar = await tab

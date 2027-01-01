@@ -82,7 +82,6 @@ import 'package:wavecrux/features/update/providers/observed_server_time_provider
 import 'package:wavecrux/features/update/wavecrux_update_overrides.dart';
 import 'package:wavecrux/features/viewer/providers/session_providers.dart';
 import 'package:wavecrux/features/viewer/providers/unloaded_tab_load.dart';
-import 'package:wavecrux/features/viewer/providers/waveform_source_provider.dart';
 import 'package:wavecrux/features/workspace/commands/open_workspace_command.dart';
 import 'package:wavecrux/features/workspace/providers/other_tabs_from_last_session_provider.dart';
 import 'package:wavecrux/features/workspace/providers/recent_lists.dart';
@@ -1525,18 +1524,18 @@ class _WaveCruxAppState extends ConsumerState<WaveCruxApp>
     }
     if (path == null) return;
     final container = ref.read(tabContainerManagerProvider).containerFor(tabId);
-    final source = container.read(waveformSourceProvider);
-    // Already loaded or loading — nothing to defer-load (covers tabs opened
-    // through the normal open flow, which loads itself).
-    if (source.isLoading || source.value != null) return;
+    // Already loaded or loading: nothing to defer-load (covers tabs opened
+    // through the normal open flow, which loads itself). Otherwise its sidecar
+    // when it has one, else a new session offered the organization's session
+    // template. The decision is startDeferredTabLoad's, shared with the tests
+    // that prove a link or a cross-probe loads such a tab once.
+    final load = startDeferredTabLoad(container, path);
+    if (load == null) return;
     _deferredInFlight.add(tabId);
-    final filePath = path;
     unawaited(
       () async {
         try {
-          // Its sidecar when it has one, otherwise a new session offered the
-          // organization's session template.
-          await loadUnloadedTab(container, filePath);
+          await load;
         } on Object {
           // Non-fatal — the tab survives in the list as an unloaded entry so
           // the user can see the failure (empty canvas) rather than losing the
