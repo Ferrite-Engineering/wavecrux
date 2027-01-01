@@ -7625,11 +7625,11 @@ The Recent Files list holds files the user **intentionally opened**: waveform da
 
 | Test | Automation Assessment |
 |---|---|
-| `WindowBounds` JSON round-trip, sanitize/clamp (off-screen, degenerate, maximized) | **AUTOMATED — UNIT** (`test/domain/models/window_bounds_test.dart`) |
+| `WindowBounds` JSON round-trip, sanitize/clamp (off-screen, degenerate, maximized), `fittedToDisplays` multi-display fit | **AUTOMATED — UNIT** (shared with every product: `crux_window_chrome`'s `window_bounds_test.dart` in crux-shared) |
 | Workspace `extras` read/write helpers + side-effect-free `peekPersistedWindowBounds` (temp-dir); platform gating of `initDesktopWindowChrome`; persister debounce and close-time write | **AUTOMATED — UNIT** (shared with every product: `crux_window_chrome`'s `window_bounds_store_test.dart`, `window_chrome_bootstrap_test.dart`, `window_geometry_persister_test.dart` in crux-shared) |
 | `setWindowBounds` records into extras, persists to disk, preserves tabs/panes; the launch-time peek reads back what a save wrote | **AUTOMATED — UNIT** (`test/features/workspace/providers/workspace_provider_test.dart`) |
 | A resize (and add-tab / split-pane) keeps every live per-tab and per-pane `ProviderContainer` identical, while `reset()` / `replaceFromNamed` still evict them | **AUTOMATED — UNIT** (`test/features/workspace/providers/window_bounds_scope_preservation_test.dart`) |
-| `readCurrentWindowBounds` fails soft (no live window channel → null); geometry persister mounts/disposes the window listener cleanly | **AUTOMATED — WIDGET** (`test/features/window_chrome/window_chrome_test.dart`) |
+| `readCurrentWindowBounds` fails soft (no native window library → null); geometry persister mounts/disposes the window listener cleanly | **AUTOMATED — WIDGET** (shared: `crux_window_chrome`'s `window_chrome_test.dart` in crux-shared) |
 | Live persist on resize/move + survive a hard kill; end-to-end restore-before-show with no flash; real multi-monitor off-screen recovery; maximized round-trip on the actual OS | **MANUAL** (needs a real `window_manager` window; the resize→save→reload loop and cross-OS / cross-monitor UX feel can't run headless) |
 
 ### 22.9.3b Closing a tab while work is still in flight

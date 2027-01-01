@@ -199,7 +199,8 @@ List<_Claim> _documentedPaths() {
 /// so a real regression ships through a release gate that reads green on paper.
 ///
 /// The check below is deliberately scoped to `[Coverage: AUTOMATED]` lines
-/// only — the strongest, most load-bearing claim. The other tags (`UNIT`,
+/// and the guide's bold `**AUTOMATED — …**` table cells only — the
+/// strongest, most load-bearing claim. The other tags (`UNIT`,
 /// `WIDGET`, `STATIC`, `HYBRID`, `INTEGRATION_TEST`) are left out on purpose:
 /// their rows lean on "same file" back-references, upstream `crux_workspace` /
 /// `crux_keybindings` paths (which carry no local prefix), and `— pending`
@@ -212,8 +213,14 @@ const _verificationGuides = [
   'verification/VERIFICATION_CHECKLIST.md',
 ];
 
-/// Marks a `[Coverage: AUTOMATED]` (or `AUTOMATED + …`) annotation.
-final _automatedCoverageRe = RegExp(r'\[Coverage:\s*AUTOMATED\b');
+/// Marks a `[Coverage: AUTOMATED]` (or `AUTOMATED + …`) annotation, or the
+/// guide's table form of the same claim, a bold `**AUTOMATED — UNIT**` (or
+/// `— WIDGET`, …) cell: both say a named test guards the check, so a `test/`
+/// path on either must resolve (the window-geometry rows of §22.9.3a named
+/// two local tests that had moved to crux-shared, and nothing caught it).
+final _automatedCoverageRe = RegExp(
+  r'\[Coverage:\s*AUTOMATED\b|\*\*AUTOMATED\b',
+);
 
 /// Words that, appearing just before a path token, mark it as a not-yet-landed
 /// future test rather than a current coverage claim (`… covered by manual
