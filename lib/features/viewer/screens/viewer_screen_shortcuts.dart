@@ -145,9 +145,9 @@ extension _ViewerScreenShortcuts on _ViewerScreenState {
       case ShortcutAction.jumpToEnd:
         nav.jumpToEnd();
       case ShortcutAction.nextTransition:
-        _navigateTransition(forward: true);
+        unawaited(_navigateTransition(forward: true));
       case ShortcutAction.prevTransition:
-        _navigateTransition(forward: false);
+        unawaited(_navigateTransition(forward: false));
       case ShortcutAction.setMarker:
         ref.read(markerChordCoordinatorProvider).arm(MarkerChordMode.set);
       case ShortcutAction.jumpToMarker:

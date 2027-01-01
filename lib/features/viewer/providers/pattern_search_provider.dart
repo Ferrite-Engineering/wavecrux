@@ -4,6 +4,7 @@
 import 'package:crux_telemetry/crux_telemetry.dart';
 import 'package:meta/meta.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
+import 'package:wavecrux/domain/interfaces/waveform_data_source.dart';
 import 'package:wavecrux/domain/models/pattern_expression.dart';
 import 'package:wavecrux/domain/models/pattern_match.dart';
 import 'package:wavecrux/domain/models/pattern_search_result.dart';
@@ -161,19 +162,27 @@ class PatternSearchNotifier extends _$PatternSearchNotifier {
       final variablesMap = ref.read(signalVariablesMapProvider);
       final resolved = _resolveSignalRefs(expression, variablesMap);
 
-      for (final path in resolved.signalPaths) {
-        if (!source.isSignalLoaded(path)) {
-          await source.loadSignal(path);
-        }
+      // One batch, held while the search reads it: a remote source loads the
+      // set together under its analysis budget, and a signal too large to
+      // load whole (RemoteSignalTooLargeException, or the set over the
+      // budget, RemoteAnalysisBudgetException) fails the search into the
+      // error state below instead of searching part of it.
+      final refs = resolved.signalPaths.toList();
+      source.holdSignals(refs);
+      final PatternSearchResult result;
+      try {
+        await source.loadSignals(refs);
+
+        // The signal loads above are async and can span a tab close.
+        // Riverpod 3 disposes the notifier eagerly, so writing `state`
+        // afterwards throws `UnmountedRefException`. Bail out instead — the
+        // result is for a tab that no longer exists.
+        if (!ref.mounted) return;
+
+        result = _service.search(resolved, source, startTime, endTime);
+      } finally {
+        source.releaseSignals(refs);
       }
-
-      // The signal loads above are async and can span a tab close. Riverpod 3
-      // disposes the notifier eagerly, so writing `state` afterwards throws
-      // `UnmountedRefException`. Bail out instead — the result is for a tab
-      // that no longer exists.
-      if (!ref.mounted) return;
-
-      final result = _service.search(resolved, source, startTime, endTime);
 
       state = PatternSearchState(result: result);
 

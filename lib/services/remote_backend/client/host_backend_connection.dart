@@ -3,6 +3,7 @@
 
 import 'package:wavecrux/services/host_bridge/host_bridge_transport.dart';
 import 'package:wavecrux/services/remote_backend/client/backend_client.dart';
+import 'package:wavecrux/services/remote_backend/client/display_tiles.dart';
 import 'package:wavecrux/services/remote_backend/client/remote_waveform_data_source.dart';
 import 'package:wavecrux/services/remote_backend/transport/post_message_transport.dart';
 
@@ -26,6 +27,7 @@ Future<RemoteWaveformDataSource> openHostBackendWaveform(
     final source = RemoteWaveformDataSource(
       client,
       analysisBudgetBytes: RemoteWaveformDataSource.kWebviewAnalysisBudgetBytes,
+      tileBudgetBytes: TileCache.kWebviewBudgetBytes,
       ownsClient: true,
     );
     await source.openFile(path);

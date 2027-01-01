@@ -7,6 +7,7 @@ import 'package:meta/meta.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:wavecrux/domain/enums/display_format.dart';
 import 'package:wavecrux/domain/interfaces/translator.dart';
+import 'package:wavecrux/domain/interfaces/waveform_data_source.dart';
 import 'package:wavecrux/domain/models/bitfield_translator_config.dart';
 import 'package:wavecrux/domain/models/signal_group.dart';
 import 'package:wavecrux/domain/models/translated_field.dart';
@@ -16,6 +17,7 @@ import 'package:wavecrux/features/viewer/providers/process_filter_provider.dart'
 import 'package:wavecrux/features/viewer/providers/translate_filter_provider.dart';
 import 'package:wavecrux/features/viewer/providers/waveform_source_provider.dart';
 import 'package:wavecrux/plugins/translator_registry.dart';
+import 'package:wavecrux/services/waveform/display_changes.dart';
 
 part 'value_column_provider.g.dart';
 
@@ -99,12 +101,47 @@ class SignalValue {
       'isFiltered: $isFiltered, isProcessFiltered: $isProcessFiltered)';
 }
 
+/// What the value column shows while a lane's value is on its way from a
+/// remote source.
+const String kPendingSignalValueText = '\u2026';
+
+/// The value column's entry for a value still on its way.
+const SignalValue kPendingSignalValue = SignalValue(
+  formatted: kPendingSignalValueText,
+  rawValue: '',
+);
+
+/// [source]'s raw value of [signalRef] at [time] for the value column, and
+/// whether it is still on its way. A loaded signal answers from memory; a
+/// [DisplayWindowSource] (the remote backend) answers for every lane it
+/// draws, from its tiles or by asking, and [ref] recomputes when a pending
+/// value arrives. Any other source has no value for an unloaded signal.
+({String? value, bool pending}) _valueForDisplay(
+  Ref ref,
+  WaveformDataSource source,
+  String signalRef,
+  int time,
+) {
+  if (source.isSignalLoaded(signalRef)) {
+    return (value: source.valueAt(signalRef, time), pending: false);
+  }
+  if (source is! DisplayWindowSource) return (value: null, pending: false);
+  final display = source as DisplayWindowSource;
+  final v = display.displayValueAt(signalRef, time);
+  if (v.pending) {
+    final sub = display.displayUpdates.listen((_) => ref.invalidateSelf());
+    ref.onDispose(() => unawaited(sub.cancel()));
+  }
+  return (value: v.value, pending: v.pending);
+}
+
 /// Derived provider returning the formatted value for every loaded signal
 /// at the primary cursor time (or the waveform start when no cursor is set).
 ///
 /// Keys are [SignalEntry.signalRef] strings. Non-signal entries and unloaded
-/// signals are omitted. Recomputes on cursor move, signal list change, or
-/// waveform source change.
+/// signals are omitted, except on a [DisplayWindowSource], which has a value
+/// for every lane it draws ([kPendingSignalValue] while one is on its way).
+/// Recomputes on cursor move, signal list change, or waveform source change.
 ///
 /// **Process filter integration:** for signals with an assigned process filter,
 /// this provider reads the *cached* translated label from
@@ -146,8 +183,16 @@ Map<String, SignalValue> signalValuesAtCursor(Ref ref) {
       switch (entry.kind) {
         case SignalEntryKind.signal:
           final signalRef = entry.signalRef!;
-          if (!source.isSignalLoaded(signalRef)) break;
-          final rawValue = source.valueAt(signalRef, time);
+          final (value: rawValue, :pending) = _valueForDisplay(
+            ref,
+            source,
+            signalRef,
+            time,
+          );
+          if (pending) {
+            result[signalRef] = kPendingSignalValue;
+            break;
+          }
           if (rawValue == null) break;
           final variable = variablesMap[signalRef];
           final bitWidth = variable?.bitWidth ?? 1;
@@ -214,7 +259,8 @@ Map<String, SignalValue> signalValuesAtCursor(Ref ref) {
 ///
 /// Returns the formatted [SignalValue] for [signalRef] at the primary cursor
 /// time, or null when the signal is not loaded / source is missing / value
-/// lookup returns null.
+/// lookup returns null. A [DisplayWindowSource] has a value for every lane
+/// it draws, [kPendingSignalValue] while it is on its way.
 ///
 /// This family provider is the cursor-scrub hot path: it lets row widgets
 /// in [SignalListPanel] and [ValueColumnPanel] subscribe to *their own*
@@ -253,10 +299,15 @@ SignalValue? signalValueAtCursor(
 
   final source = sourceAsync.value;
   if (source == null) return null;
-  if (!source.isSignalLoaded(signalRef)) return null;
 
   final time = cursorState.primaryCursorTime ?? source.startTime;
-  final rawValue = source.valueAt(signalRef, time);
+  final (value: rawValue, :pending) = _valueForDisplay(
+    ref,
+    source,
+    signalRef,
+    time,
+  );
+  if (pending) return kPendingSignalValue;
   if (rawValue == null) return null;
 
   final variable = variablesMap[signalRef];

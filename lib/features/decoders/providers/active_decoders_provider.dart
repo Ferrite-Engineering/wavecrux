@@ -10,6 +10,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:wavecrux/core/license/tier_unlocked_provider.dart';
 import 'package:wavecrux/core/policy/wavecrux_policy_keys.dart';
 import 'package:wavecrux/domain/interfaces/protocol_decoder.dart';
+import 'package:wavecrux/domain/interfaces/waveform_data_source.dart';
 import 'package:wavecrux/domain/models/active_decoder.dart';
 import 'package:wavecrux/domain/models/decoded_transaction.dart';
 import 'package:wavecrux/domain/models/decoder_config.dart';
@@ -680,23 +681,38 @@ class ActiveDecodersNotifier extends _$ActiveDecodersNotifier {
 
     // ── helpers ──────────────────────────────────────────────────────────────
 
+    // The third field is true when a bound signal of a remote waveform is too
+    // large to load whole: the decoder must not run on part of it.
     Future<
       (
         String? Function(String, int),
         List<(int, String)> Function(String, int, int),
+        bool,
       )
     >
     buildCallbacks(Map<String, String> bindings) async {
-      for (final signalRef in bindings.values) {
-        if (signalRef.isNotEmpty && !source.isSignalLoaded(signalRef)) {
-          try {
-            await source.loadSignal(signalRef);
-          } on Exception catch (e) {
-            // Signal load failures are non-fatal; the decoder will see nulls
-            // for this binding and should handle them gracefully — but record
-            // why, so "decoder shows nothing" reports carry the root cause.
-            _log.warning('Decoder signal "$signalRef" failed to load: $e');
-          }
+      var tooLarge = false;
+      final refs = [
+        for (final signalRef in bindings.values)
+          if (signalRef.isNotEmpty && !source.isSignalLoaded(signalRef))
+            signalRef,
+      ];
+      if (refs.isNotEmpty) {
+        try {
+          // Together, so a remote source answers the whole set in one batch
+          // and checks it against its analysis budget at once.
+          await source.loadSignals(refs);
+        } on RemoteSignalTooLargeException catch (e) {
+          tooLarge = true;
+          _log.warning('Decoder signal too large to load: $e');
+        } on RemoteAnalysisBudgetException catch (e) {
+          tooLarge = true;
+          _log.warning('Decoder signals over the analysis budget: $e');
+        } on Exception catch (e) {
+          // Signal load failures are non-fatal; the decoder will see nulls
+          // for this binding and should handle them gracefully — but record
+          // why, so "decoder shows nothing" reports carry the root cause.
+          _log.warning('Decoder signals $refs failed to load: $e');
         }
       }
       String? query(String logicalName, int time) {
@@ -714,7 +730,7 @@ class ActiveDecodersNotifier extends _$ActiveDecodersNotifier {
             .toList();
       }
 
-      return (query, changesQuery);
+      return (query, changesQuery, tooLarge);
     }
 
     // ── the run, in plan order ───────────────────────────────────────────────
@@ -768,10 +784,19 @@ class ActiveDecodersNotifier extends _$ActiveDecodersNotifier {
         continue;
       }
 
-      final (query, changesQuery) = await buildCallbacks(
+      final (query, changesQuery, tooLarge) = await buildCallbacks(
         active.config.signalBindings,
       );
       if (gen != _decodeGeneration) return;
+      if (tooLarge) {
+        results[active.id] = active.copyWith(
+          transactions: const [],
+          inputStatus: DecoderInputStatus.tooLarge,
+          inputStatusInput: null,
+        );
+        health[active.id] = DecoderInputStatus.tooLarge;
+        continue;
+      }
       final decoder = factory(active.config);
       final wanted = requested[active.id] ?? const <String>{};
       var output = const DecoderOutput(transactions: []);

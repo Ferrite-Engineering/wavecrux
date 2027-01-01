@@ -38,6 +38,7 @@ class XTracePanel extends ConsumerWidget {
         message: switch (failure) {
           XTraceFailure.notXAtTime => l10n.xTraceErrorNotX,
           XTraceFailure.signalNotFound => l10n.xTraceErrorSignalNotFound,
+          XTraceFailure.tooLarge => l10n.xTraceErrorTooLarge,
         },
       );
     }

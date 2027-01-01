@@ -6,6 +6,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:wavecrux/domain/interfaces/waveform_data_source.dart';
 import 'package:wavecrux/domain/models/diff_result.dart';
 import 'package:wavecrux/domain/models/signal_change.dart';
+import 'package:wavecrux/domain/models/signal_match.dart';
 import 'package:wavecrux/domain/models/time_range.dart';
 import 'package:wavecrux/features/cursors/providers/cursor_providers.dart';
 import 'package:wavecrux/features/signal_tree/providers/signal_tree_providers.dart';
@@ -239,41 +240,56 @@ class DiffNotifier extends _$DiffNotifier {
         newSource.rootScopes,
       );
 
-      // Load matched signals in both sources using their opaque signalRefs
-      // (not fullPaths), since backends index by idcode / u32 handle.
+      // Load and diff one pair at a time, using the opaque signalRefs (not
+      // fullPaths), since backends index by idcode / u32 handle. Each pair is
+      // held while it is diffed: a remote source keeps only what its
+      // analysis budget allows, and a later load must not evict a signal the
+      // diff still reads. A signal too large to load whole fails the diff
+      // (RemoteSignalTooLargeException, RemoteAnalysisBudgetException) into
+      // the error state below rather than diffing part of it.
+      //
+      // XOR traces are keyed by signalRefA (the opaque VCD idcode / wellen
+      // handle): the canvas looks them up by signalRef, not by pathA.
+      final startTime = firstSource.startTime;
+      final endTime = firstSource.endTime;
+      final diffed = <SignalMatch>[];
+      final xorTraces = <String, List<SignalChange>>{};
       for (final match in matches) {
-        if (!firstSource.isSignalLoaded(match.signalRefA)) {
-          await firstSource.loadSignal(match.signalRefA);
-        }
-        if (!newSource.isSignalLoaded(match.signalRefB)) {
-          await newSource.loadSignal(match.signalRefB);
+        final a = [match.signalRefA];
+        final b = [match.signalRefB];
+        firstSource.holdSignals(a);
+        newSource.holdSignals(b);
+        try {
+          await firstSource.loadSignals(a);
+          await newSource.loadSignals(b);
+          if (!ref.mounted) return;
+          final d = service.computeDiff(
+            match,
+            firstSource,
+            newSource,
+            startTime,
+            endTime,
+          );
+          diffed.add(d);
+          if (d.isDifferent) {
+            xorTraces[d.signalRefA] = service.computeXorTrace(
+              d,
+              firstSource,
+              newSource,
+              startTime,
+              endTime,
+            );
+          }
+        } finally {
+          firstSource.releaseSignals(a);
+          newSource.releaseSignals(b);
         }
       }
-
-      // Compute full diff (re-runs matching and divergence detection).
-      final diffResult = service.computeFullDiff(
+      final diffResult = service.resultOf(
         firstSource.rootScopes,
         newSource.rootScopes,
-        firstSource,
-        newSource,
-        firstSource.startTime,
-        firstSource.endTime,
+        diffed,
       );
-
-      // Compute XOR traces for all differing signals.
-      // Key by signalRefA (the opaque VCD idcode / wellen handle) — the canvas
-      // looks up XOR traces by signalRef, not by the full hierarchical pathA.
-      final xorTraces = <String, List<SignalChange>>{};
-      for (final match in diffResult.matchedSignals) {
-        if (!match.isDifferent) continue;
-        xorTraces[match.signalRefA] = service.computeXorTrace(
-          match,
-          firstSource,
-          newSource,
-          firstSource.startTime,
-          firstSource.endTime,
-        );
-      }
 
       // Signal loading + diff computation above are slow; re-check before
       // publishing a result for a tab that may no longer exist.

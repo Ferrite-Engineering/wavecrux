@@ -12,6 +12,7 @@ import 'package:wavecrux/domain/models/signal_filter.dart';
 import 'package:wavecrux/domain/models/timescale.dart';
 import 'package:wavecrux/domain/models/variable.dart';
 import 'package:wavecrux/services/remote_backend/client/backend_client.dart';
+import 'package:wavecrux/services/remote_backend/client/display_tiles.dart';
 import 'package:wavecrux/services/remote_backend/protocol/bodies.dart';
 import 'package:wavecrux/services/remote_backend/protocol/messages.dart';
 import 'package:wavecrux/services/waveform/compact_changes.dart';
@@ -20,7 +21,7 @@ import 'package:wavecrux/services/waveform/display_changes.dart';
 /// A [WaveformDataSource] over a remote backend: the dump stays on the
 /// server; the client holds the hierarchy, the signals an analysis loaded
 /// whole (analysis residency, capped per signal and in total) and, for the
-/// display, tiles (a later build draws from them).
+/// display, tiles in a bounded cache ([DisplayWindowSource]).
 ///
 /// [isSignalLoaded] means analysis residency: every existing analysis keeps
 /// working after [loadSignal], and the synchronous queries keep their
@@ -29,19 +30,24 @@ import 'package:wavecrux/services/waveform/display_changes.dart';
 /// [RemoteSignalTooLargeException]; a load whose signals do not fit the
 /// analysis budget together completes with [RemoteAnalysisBudgetException].
 /// A load that completes normally leaves every signal it asked for loaded.
-/// Nothing received is written to disk.
+/// The display draws from tiles without loading a signal whole. Nothing
+/// received is written to disk.
 class RemoteWaveformDataSource
     implements
         WaveformDataSource,
         BatchSignalSource,
+        HoldableSignalSource,
         CompactChangesSource,
-        RemoteQuerySource {
+        RemoteQuerySource,
+        DisplayWindowSource {
   RemoteWaveformDataSource(
     this.client, {
     this.signalCap = kDefaultSignalCap,
     int analysisBudgetBytes = kDefaultAnalysisBudgetBytes,
+    int tileBudgetBytes = TileCache.kDesktopBudgetBytes,
     this.ownsClient = false,
-  }) : analysis = AnalysisSet(analysisBudgetBytes);
+  }) : analysis = AnalysisSet(analysisBudgetBytes),
+       tileCache = TileCache(tileBudgetBytes);
 
   /// The most changes one signal may have to be loaded whole.
   static const int kDefaultSignalCap = 16 * 1024 * 1024;
@@ -62,6 +68,21 @@ class RemoteWaveformDataSource
 
   /// The signals loaded whole.
   final AnalysisSet analysis;
+
+  /// The display's tiles.
+  final TileCache tileCache;
+
+  /// Values asked of the server for display, kept for a while.
+  static const int _kValueCacheEntries = 4096;
+
+  int _displayLevel = 0;
+  final Map<TileKey, _TileFetch> _inflight = {};
+  final Set<_TileFetch> _fetches = {};
+  final StreamController<void> _updates = StreamController<void>.broadcast();
+  bool _updateScheduled = false;
+  final LinkedHashMap<(String, int), String?> _values = LinkedHashMap();
+  final Map<int, Set<String>> _valueQueue = {};
+  final Set<(String, int)> _valuesInFlight = {};
 
   int? _file;
   List<Scope> _roots = const [];
@@ -109,6 +130,7 @@ class RemoteWaveformDataSource
   @override
   void close() {
     _closeFile();
+    if (!_updates.isClosed) unawaited(_updates.close());
     if (ownsClient && !client.isClosed) unawaited(client.close());
   }
 
@@ -116,6 +138,13 @@ class RemoteWaveformDataSource
     final file = _file;
     _file = null;
     analysis.clear();
+    for (final f in _fetches.toList()) {
+      f.cancel();
+    }
+    tileCache.clear();
+    _values.clear();
+    _valueQueue.clear();
+    _valuesInFlight.clear();
     _roots = const [];
     _vars = const [];
     if (file != null && !client.isClosed) {
@@ -214,6 +243,14 @@ class RemoteWaveformDataSource
   bool isSignalLoaded(String signalRef) => analysis.contains(signalRef);
 
   @override
+  void holdSignals(Iterable<String> signalRefs) =>
+      signalRefs.forEach(analysis.hold);
+
+  @override
+  void releaseSignals(Iterable<String> signalRefs) =>
+      signalRefs.forEach(analysis.release);
+
+  @override
   Future<void> unloadSignal(String signalRef) async =>
       analysis.remove(signalRef);
 
@@ -265,6 +302,8 @@ class RemoteWaveformDataSource
           ? nextTransition(signalRef, time)
           : prevTransition(signalRef, time);
     }
+    final fromTiles = tileTransitionAt(signalRef, time, next: next);
+    if (fromTiles.known) return fromTiles.value;
     final reply = await client.request(BackendOp.transition, {
       'file': _fileId,
       'ref': signalRef,
@@ -367,6 +406,235 @@ class RemoteWaveformDataSource
     return n;
   }
 
+  // ── display ───────────────────────────────────────────────────────────────
+
+  /// The tile level of the last window [ensureDisplay] fetched for.
+  int get displayLevel => _displayLevel;
+
+  @override
+  Stream<void> get displayUpdates => _updates.stream;
+
+  /// The last tile index holding a tick of the file at [level].
+  int _lastTile(int level) => tileSpan(level, 0, _end).$2;
+
+  /// The tiles [window] needs at its level, clamped to the file.
+  (int level, int first, int last) _span(DisplayWindow window) {
+    final level = tileLevelFor(window.ticksPerPixel);
+    final lastTile = _lastTile(level);
+    var (first, last) = tileSpan(level, window.start, window.end);
+    if (last > lastTile) last = lastTile;
+    if (first > last) first = last;
+    return (level, first, last);
+  }
+
+  @override
+  Future<void> ensureDisplay(
+    List<String> signalRefs,
+    DisplayWindow window,
+  ) async {
+    if (_file == null) return;
+    final (level, first, last) = _span(window);
+    _displayLevel = level;
+    final refs = signalRefs.toSet();
+    final needed = <TileKey>{
+      for (final r in refs)
+        for (var i = first; i <= last; i++) TileKey(r, level, i),
+    };
+    tileCache.pin(needed);
+    // A view change stops the fetches the new view does not need.
+    for (final f in _fetches.toList()) {
+      if (!f.keys.any(needed.contains)) f.cancel();
+    }
+    final waits = <Future<void>>{};
+    final groups = <String, (List<int>, List<String>)>{};
+    for (final r in refs) {
+      if (analysis.contains(r)) continue;
+      final missing = <int>[];
+      for (var i = first; i <= last; i++) {
+        final key = TileKey(r, level, i);
+        if (tileCache.contains(key)) continue;
+        final f = _inflight[key];
+        if (f != null) {
+          waits.add(f.done.future);
+        } else {
+          missing.add(i);
+        }
+      }
+      if (missing.isEmpty) continue;
+      (groups[missing.join(',')] ??= (missing, <String>[])).$2.add(r);
+    }
+    // One `range` per set of refs missing the same tiles (usually one).
+    for (final (indexes, groupRefs) in groups.values) {
+      waits.add(_fetchTiles(groupRefs, level, indexes));
+    }
+    await Future.wait(waits);
+  }
+
+  Future<void> _fetchTiles(List<String> refs, int level, List<int> indexes) {
+    final fetch = _TileFetch({
+      for (final r in refs)
+        for (final i in indexes) TileKey(r, level, i),
+    }, this);
+    for (final k in fetch.keys) {
+      _inflight[k] = fetch;
+    }
+    _fetches.add(fetch);
+    fetch.sub = tiles(refs, level, indexes).listen(
+      (entry) {
+        final (k, tile) = entry;
+        if (k >= refs.length) return;
+        final key = TileKey(refs[k], level, tile.index);
+        if (identical(_inflight[key], fetch)) _inflight.remove(key);
+        tileCache.put(key, tile);
+        _scheduleUpdate();
+      },
+      // A failed `range` leaves its lanes blank; the next view change asks
+      // again.
+      onError: (Object _) => fetch.finish(),
+      onDone: fetch.finish,
+      cancelOnError: true,
+    );
+    return fetch.done.future;
+  }
+
+  void _scheduleUpdate() {
+    if (_updateScheduled) return;
+    _updateScheduled = true;
+    scheduleMicrotask(() {
+      _updateScheduled = false;
+      if (!_updates.isClosed) _updates.add(null);
+    });
+  }
+
+  TileBody? _tile(String signalRef, int level, int index) =>
+      tileCache.get(TileKey(signalRef, level, index));
+
+  @override
+  bool isDisplayReady(String signalRef, DisplayWindow window) {
+    if (analysis.contains(signalRef)) return true;
+    final (level, first, last) = _span(window);
+    for (var i = first; i <= last; i++) {
+      if (!tileCache.contains(TileKey(signalRef, level, i))) return false;
+    }
+    return true;
+  }
+
+  @override
+  DisplayChanges? displayChanges(
+    String signalRef,
+    int start,
+    int end, {
+    required double ticksPerColumn,
+    double columnOrigin = 0,
+  }) {
+    final whole = analysis.get(signalRef);
+    if (whole != null) {
+      return decimateCompact(
+        whole,
+        whole.lowerBoundGE(start),
+        whole.lowerBoundGE(end),
+        ticksPerColumn: ticksPerColumn,
+        columnOrigin: columnOrigin,
+      );
+    }
+    final level = tileLevelFor(ticksPerColumn);
+    final last = end > _end + 1 ? _end + 1 : end;
+    return reduceTiles(
+      tileAt: (i) => _tile(signalRef, level, i),
+      level: level,
+      start: start,
+      end: last,
+      ticksPerColumn: ticksPerColumn,
+      columnOrigin: columnOrigin,
+    )?.changes;
+  }
+
+  @override
+  DisplayValue displayValueAt(String signalRef, int time) {
+    if (analysis.contains(signalRef)) {
+      return DisplayValue(valueAt(signalRef, time));
+    }
+    final level = _displayLevel;
+    final fromTiles = tileValueAt(
+      tileAt: (i) => _tile(signalRef, level, i),
+      level: level,
+      time: time,
+    );
+    if (fromTiles.known) return DisplayValue(fromTiles.value);
+    final key = (signalRef, time);
+    if (_values.containsKey(key)) {
+      final v = _values.remove(key);
+      _values[key] = v;
+      return DisplayValue(v);
+    }
+    _queueValue(signalRef, time);
+    return const DisplayValue.pending();
+  }
+
+  /// The change after (or before) [time] when the display's tiles know it.
+  TileAnswer<SignalChange> tileTransitionAt(
+    String signalRef,
+    int time, {
+    required bool next,
+  }) {
+    if (_file == null) return const TileAnswer.unknown();
+    final level = _displayLevel;
+    return tileTransition(
+      tileAt: (i) => _tile(signalRef, level, i),
+      level: level,
+      time: time,
+      next: next,
+      lastTile: _lastTile(level),
+    );
+  }
+
+  void _queueValue(String signalRef, int time) {
+    final key = (signalRef, time);
+    if (_file == null || _valuesInFlight.contains(key)) return;
+    _valuesInFlight.add(key);
+    final first = _valueQueue.isEmpty;
+    (_valueQueue[time] ??= <String>{}).add(signalRef);
+    if (first) scheduleMicrotask(_flushValues);
+  }
+
+  /// One `values_at` per time asked since the last flush.
+  void _flushValues() {
+    final queued = Map.of(_valueQueue);
+    _valueQueue.clear();
+    final file = _file;
+    if (file == null) return;
+    for (final MapEntry(key: time, value: refSet) in queued.entries) {
+      final refs = refSet.toList();
+      client
+          .request(BackendOp.valuesAt, {
+            'file': file,
+            'refs': refs,
+            'time': time,
+          })
+          .then(
+            (reply) {
+              if (_file != file) return;
+              final values = (reply.header['values'] as List?) ?? const [];
+              for (var i = 0; i < refs.length; i++) {
+                final key = (refs[i], time);
+                _valuesInFlight.remove(key);
+                _values[key] = i < values.length ? values[i] as String? : null;
+              }
+              while (_values.length > _kValueCacheEntries) {
+                _values.remove(_values.keys.first);
+              }
+              _scheduleUpdate();
+            },
+            onError: (Object _) {
+              for (final r in refs) {
+                _valuesInFlight.remove((r, time));
+              }
+            },
+          )
+          .ignore();
+    }
+  }
+
   @override
   int get startTime => _start;
 
@@ -381,6 +649,30 @@ class RemoteWaveformDataSource
 
   @override
   String? get version => _version;
+}
+
+/// One `range` request in flight for the display.
+class _TileFetch {
+  _TileFetch(this.keys, this.owner);
+
+  final Set<TileKey> keys;
+  final RemoteWaveformDataSource owner;
+  final Completer<void> done = Completer<void>();
+  StreamSubscription<(int, TileBody)>? sub;
+
+  /// Stops the request (the client sends `cancel`).
+  void cancel() {
+    unawaited(sub?.cancel());
+    finish();
+  }
+
+  void finish() {
+    for (final k in keys) {
+      if (identical(owner._inflight[k], this)) owner._inflight.remove(k);
+    }
+    owner._fetches.remove(this);
+    if (!done.isCompleted) done.complete();
+  }
 }
 
 List<Variable> _flatten(List<Scope> scopes) {

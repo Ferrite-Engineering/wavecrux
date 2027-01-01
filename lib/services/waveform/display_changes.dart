@@ -27,6 +27,7 @@
 import 'dart:collection';
 import 'dart:typed_data';
 
+import 'package:meta/meta.dart';
 import 'package:wavecrux/domain/interfaces/waveform_data_source.dart';
 import 'package:wavecrux/domain/models/signal_change.dart';
 import 'package:wavecrux/services/waveform/compact_changes.dart';
@@ -43,6 +44,77 @@ abstract interface class CompactChangesSource {
   /// The packed change store for [signalRef], or null when the signal is not
   /// loaded.
   CompactChanges? compactChangesFor(String signalRef);
+}
+
+/// The time range and pixel grid a set of lanes is drawn over: ticks
+/// `[start, end]`, [ticksPerPixel] ticks per pixel column, columns laid from
+/// [origin] (the viewport's pan offset).
+typedef DisplayWindow = ({
+  int start,
+  int end,
+  double ticksPerPixel,
+  double origin,
+});
+
+/// A lane's value for display: a value (null when the signal has none yet),
+/// or [pending] while the source asks for it.
+@immutable
+final class DisplayValue {
+  const DisplayValue(this.value) : pending = false;
+
+  const DisplayValue.pending() : value = null, pending = true;
+
+  final String? value;
+  final bool pending;
+
+  @override
+  bool operator ==(Object other) =>
+      other is DisplayValue && other.value == value && other.pending == pending;
+
+  @override
+  int get hashCode => Object.hash(value, pending);
+
+  @override
+  String toString() =>
+      pending ? 'DisplayValue.pending' : 'DisplayValue($value)';
+}
+
+/// A [WaveformDataSource] that draws lanes without loading their signals
+/// whole (the remote backend): it fetches what a window shows, reduced to
+/// the window's pixel columns, and answers values for display from that,
+/// asking for the rest. Its synchronous analysis queries still answer only
+/// for signals loaded whole.
+///
+/// Optional, picked up with `is` like [CompactChangesSource], so no other
+/// source or test fake changes. It sits here rather than beside
+/// [WaveformDataSource] because it returns [DisplayChanges].
+abstract interface class DisplayWindowSource {
+  /// Fetches what [displayChanges] needs to draw [signalRefs] over [window];
+  /// completes when it has arrived or failed. Fetches for an earlier window
+  /// that this one no longer needs stop.
+  Future<void> ensureDisplay(List<String> signalRefs, DisplayWindow window);
+
+  /// Whether [displayChanges] can draw [signalRef] over [window] now.
+  bool isDisplayReady(String signalRef, DisplayWindow window);
+
+  /// The changes of [signalRef] in `[start, end)` that a lane drawing
+  /// [ticksPerColumn] ticks per pixel column from [columnOrigin] shows, or
+  /// null while what it needs has not arrived. Never cleaner than the local
+  /// path: a column the source cannot draw exactly draws busy.
+  DisplayChanges? displayChanges(
+    String signalRef,
+    int start,
+    int end, {
+    required double ticksPerColumn,
+    double columnOrigin = 0,
+  });
+
+  /// The value of [signalRef] at [time], or [DisplayValue.pending] while the
+  /// source asks for it ([displayUpdates] fires when it arrives).
+  DisplayValue displayValueAt(String signalRef, int time);
+
+  /// Fires when display data arrives.
+  Stream<void> get displayUpdates;
 }
 
 /// Column-bounded range queries over any [WaveformDataSource].

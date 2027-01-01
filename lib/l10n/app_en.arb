@@ -2523,6 +2523,10 @@
   "@decoderInputStatusIncompatible": {
     "description": "Status line on a decoder row whose input decoder (after a plugin update) no longer declares an output the input can read."
   },
+  "decoderInputStatusTooLarge": "A bound signal is too large to load from the remote waveform",
+  "@decoderInputStatusTooLarge": {
+    "description": "Status line on a decoder row, on a remote waveform, whose bound signal has more changes than an analysis may load whole: the decoder does not run on part of it."
+  },
   "decoderInputStatusOnInput": "{input}: {status}",
   "@decoderInputStatusOnInput": {
     "description": "Status line on a decoder row with several inputs: input is the input's name, status one of the decoderInputStatus sentences.",
@@ -3001,6 +3005,10 @@
   "xTraceErrorSignalNotFound": "This signal is not in the loaded design, so its X origin cannot be traced.",
   "@xTraceErrorSignalNotFound": {
     "description": "Shown in the X-Trace panel when a trace was asked for on a signal that is not in the loaded design hierarchy"
+  },
+  "xTraceErrorTooLarge": "This signal has too many changes on the remote waveform to trace its X origin.",
+  "@xTraceErrorTooLarge": {
+    "description": "Shown in the X-Trace panel on a remote waveform when the signal has more changes up to the traced time than an analysis may load"
   },
   "shortcutActionAnalyzeSwitchingActivity": "Analyze Switching Activity",
   "@shortcutActionAnalyzeSwitchingActivity": {

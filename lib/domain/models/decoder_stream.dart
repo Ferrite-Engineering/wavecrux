@@ -316,10 +316,15 @@ enum DecoderInputStatus {
   cycle,
 
   /// A bound input's producer no longer declares a matching output.
-  incompatible;
+  incompatible,
+
+  /// A bound signal of a remote waveform is too large to load whole (more
+  /// changes than the analysis cap, or more bytes than the analysis
+  /// budget): the decoder does not run on part of it.
+  tooLarge;
 
   /// The status as WCP spells it (snake_case).
-  String get wireName => name;
+  String get wireName => this == tooLarge ? 'too_large' : name;
 }
 
 /// The input name of a legacy in-process `StackedDecoder`: it reads the

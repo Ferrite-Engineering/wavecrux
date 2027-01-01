@@ -740,4 +740,48 @@ void main() {
       expect(result.unmatchedB, ['top.aaa', 'top.zzz']);
     });
   });
+
+  // ── resultOf ────────────────────────────────────────────────────────────────
+
+  group('resultOf', () {
+    test('diffing pair by pair reports what computeFullDiff reports', () {
+      final dsA = _MockDataSource();
+      final dsB = _MockDataSource();
+
+      // Exact and leaf matches, and unmatched paths on both sides.
+      final ha = [
+        _scope('dut_a', [
+          _var('dut_a', 'clk'),
+          _var('dut_a', 'data'),
+          _var('dut_a', 'zz'),
+          _var('dut_a', 'aa'),
+        ]),
+      ];
+      final hb = [
+        _scope('dut_b', [
+          _var('dut_b', 'clk'),
+          _var('dut_b', 'data'),
+          _var('dut_b', 'yy'),
+          _var('dut_b', 'bb'),
+        ]),
+      ];
+      _stubSignal(dsA, 'ref:clk', '0', [_ch(5, '1')]);
+      _stubSignal(dsB, 'ref:clk', '0', [_ch(5, '1')]);
+      _stubSignal(dsA, 'ref:data', '0', [_ch(3, '1')]);
+      _stubSignal(dsB, 'ref:data', '0', [_ch(7, '1')]);
+
+      final full = _svc.computeFullDiff(ha, hb, dsA, dsB, 0, 20);
+      final diffed = [
+        for (final m in _svc.matchSignals(ha, hb))
+          _svc.computeDiff(m, dsA, dsB, 0, 20),
+      ];
+      final byPair = _svc.resultOf(ha, hb, diffed);
+
+      expect(byPair.matchedSignals, full.matchedSignals);
+      expect(byPair.unmatchedA, full.unmatchedA);
+      expect(byPair.unmatchedB, full.unmatchedB);
+      expect(byPair.unmatchedA, ['dut_a.aa', 'dut_a.zz']);
+      expect(byPair.summary.differentCount, 1);
+    });
+  });
 }

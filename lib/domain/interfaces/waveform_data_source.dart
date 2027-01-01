@@ -182,6 +182,39 @@ extension WaveformDataSourceCancelLoads on WaveformDataSource {
   }
 }
 
+/// A [WaveformDataSource] that may drop a loaded signal to make room for
+/// another (the remote backend's analysis budget). An analysis that reads
+/// signals across several loads holds them while it runs, so a later load
+/// never evicts one it still reads, and releases them after.
+///
+/// Callers use the [WaveformDataSourceHolds] extension, a no-op for a source
+/// that keeps every loaded signal.
+abstract interface class HoldableSignalSource {
+  /// Keeps each of [signalRefs] loaded (once loaded) until a matching
+  /// [releaseSignals]. Holds count: two holds need two releases.
+  void holdSignals(Iterable<String> signalRefs);
+
+  /// Undoes one [holdSignals] of each of [signalRefs].
+  void releaseSignals(Iterable<String> signalRefs);
+}
+
+/// Holding signals through any [WaveformDataSource].
+extension WaveformDataSourceHolds on WaveformDataSource {
+  /// See [HoldableSignalSource.holdSignals]; a no-op for any other source.
+  void holdSignals(Iterable<String> signalRefs) {
+    if (this case final HoldableSignalSource holdable) {
+      holdable.holdSignals(signalRefs);
+    }
+  }
+
+  /// See [HoldableSignalSource.releaseSignals]; a no-op for any other source.
+  void releaseSignals(Iterable<String> signalRefs) {
+    if (this case final HoldableSignalSource holdable) {
+      holdable.releaseSignals(signalRefs);
+    }
+  }
+}
+
 /// A [WaveformDataSource] whose data lives elsewhere (the remote backend):
 /// the synchronous queries answer only for signals loaded whole (analysis
 /// residency), and these asynchronous queries reach the rest without loading

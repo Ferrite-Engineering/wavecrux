@@ -3,6 +3,8 @@
 
 import 'package:meta/meta.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
+import 'package:wavecrux/domain/interfaces/waveform_data_source.dart';
+import 'package:wavecrux/domain/models/variable.dart';
 import 'package:wavecrux/features/cursors/providers/cursor_providers.dart';
 import 'package:wavecrux/features/signal_tree/providers/signal_tree_providers.dart';
 import 'package:wavecrux/features/viewer/providers/navigation_provider.dart';
@@ -24,6 +26,10 @@ enum XTraceFailure {
 
   /// The signal is not in the loaded design hierarchy.
   signalNotFound,
+
+  /// On a remote waveform, the signal has more changes up to the requested
+  /// time than an analysis may load: the trace does not run on part of it.
+  tooLarge,
 }
 
 // ── XTraceState ───────────────────────────────────────────────────────────────
@@ -122,8 +128,28 @@ class XTraceNotifier extends _$XTraceNotifier {
       return;
     }
 
-    // Ensure signal data is loaded.
-    if (!source.isSignalLoaded(signalRef)) {
+    // Ensure signal data is loaded. A remote source answers from an exact
+    // window up to [time] of the signal and its scope siblings instead of
+    // loading them whole: the trace reads only that history.
+    var query = source;
+    if (source.isSignalLoaded(signalRef)) {
+      // Loaded already: trace the loaded data.
+    } else if (source case final RemoteQuerySource remote) {
+      try {
+        query = await _remoteWindow(
+          remote,
+          variable,
+          variablesMap,
+          source.startTime,
+          time,
+        );
+      } on RemoteSignalTooLargeException {
+        if (ref.mounted) {
+          state = const XTraceState(error: XTraceFailure.tooLarge);
+        }
+        return;
+      }
+    } else {
       await source.loadSignal(signalRef);
     }
 
@@ -133,7 +159,7 @@ class XTraceNotifier extends _$XTraceNotifier {
     if (!ref.mounted) return;
 
     // Quick check: is the signal actually X at the requested time?
-    final valueAtTime = source.valueAt(signalRef, time);
+    final valueAtTime = query.valueAt(signalRef, time);
     if (valueAtTime == null || !valueAtTime.toLowerCase().contains('x')) {
       state = const XTraceState(error: XTraceFailure.notXAtTime);
       return;
@@ -142,7 +168,7 @@ class XTraceNotifier extends _$XTraceNotifier {
     const service = XTraceService();
     final hierarchy = source.rootScopes;
 
-    final chain = service.buildCausalChain(variable, time, hierarchy, source);
+    final chain = service.buildCausalChain(variable, time, hierarchy, query);
 
     // Collect all involved signal paths for canvas markers.
     final involved = <String>{
@@ -158,6 +184,31 @@ class XTraceNotifier extends _$XTraceNotifier {
     // Move primary cursor to X-origin time.
     ref.read(cursorStateProvider.notifier).placePrimary(chain.xStartTime);
     ref.read(navigationProvider.notifier).jumpToTime(chain.xStartTime);
+  }
+
+  /// An exact window `[start, time]` of [variable] and its scope siblings
+  /// (the signals [XTraceService.buildCausalChain] reads). When a sibling is
+  /// too large, the window holds [variable] alone and the chain has no
+  /// children; when [variable] itself is, this throws
+  /// [RemoteSignalTooLargeException].
+  static Future<WaveformDataSource> _remoteWindow(
+    RemoteQuerySource remote,
+    Variable variable,
+    Map<String, Variable> variables,
+    int start,
+    int time,
+  ) async {
+    final refs = <String>{
+      variable.signalRef,
+      for (final v in variables.values)
+        if (v.scopePath == variable.scopePath) v.signalRef,
+    }.toList();
+    try {
+      return await remote.exactWindow(refs, start, time);
+    } on RemoteSignalTooLargeException catch (e) {
+      if (e.signalRef == variable.signalRef || refs.length == 1) rethrow;
+      return await remote.exactWindow([variable.signalRef], start, time);
+    }
   }
 
   /// Runs [traceX] and brings its result in front of the user: selects the

@@ -278,6 +278,26 @@ class _WaveformCanvasState extends ConsumerState<WaveformCanvas> {
   int? _cacheEnd;
   double? _cacheTicksPerPixel;
 
+  // ── display from tiles ──────────────────────────────────────────────────────
+  //
+  // A [DisplayWindowSource] (the remote backend) draws lanes from tiles it
+  // fetches per view instead of loading signals whole. Its tiles and values
+  // arrive after the refresh asked for them; each arrival rebuilds the caches
+  // of the refresh that asked, so lanes fill in as the parts land.
+
+  StreamSubscription<void>? _displaySub;
+  DisplayWindowSource? _displaySubSource;
+
+  /// What the current refresh rebuilds when display data arrives.
+  ({
+    int gen,
+    WaveformDataSource source,
+    List<String> refs,
+    DisplayWindow window,
+    Map<String, AnalogValueExtractor> magnitudes,
+  })?
+  _displayRebuild;
+
   // ── X-origin signal refs (memoized) ────────────────────────────────────────
   //
   // Resolving the X-trace's involved signal paths back to signalRefs scans the
@@ -428,6 +448,7 @@ class _WaveformCanvasState extends ConsumerState<WaveformCanvas> {
     _transactionHoverTimer?.cancel();
     _transactionHover.dispose();
     _slowLoadTimer?.cancel();
+    unawaited(_displaySub?.cancel());
     _scrollLoadSettle.dispose();
     _verticalScroll.removeListener(_onScroll);
     _ownedScroll?.dispose();
@@ -571,7 +592,40 @@ class _WaveformCanvasState extends ConsumerState<WaveformCanvas> {
         ..add(r);
     }
 
-    final toLoad = visibleRefs.where((r) => !source.isSignalLoaded(r)).toList();
+    // A source that draws from tiles fetches every visible digital lane in
+    // one request per view. An analog lane still loads whole: its columns
+    // need their min and max, which tiles do not carry.
+    final display = source is DisplayWindowSource
+        ? source as DisplayWindowSource
+        : null;
+    _watchDisplayUpdates(display);
+    final displayRefs = display == null
+        ? const <String>[]
+        : [
+            for (final r in visibleRefs)
+              if (!magnitudes.containsKey(r)) r,
+          ];
+    final loadRefs = display == null
+        ? visibleRefs
+        : [
+            for (final r in visibleRefs)
+              if (magnitudes.containsKey(r)) r,
+          ];
+    final toShow = [
+      for (final r in displayRefs)
+        if (!display!.isDisplayReady(r, window)) r,
+    ];
+    final toLoad = loadRefs.where((r) => !source.isSignalLoaded(r)).toList();
+    final pendingCount = toLoad.length + toShow.length;
+    _displayRebuild = display == null
+        ? null
+        : (
+            gen: gen,
+            source: source,
+            refs: visibleRefs,
+            window: window,
+            magnitudes: magnitudes,
+          );
 
     final progress = ref.read(signalLoadProgressProvider.notifier);
     // Shown at once for a big batch, or when "Add All in Scope" is holding its
@@ -580,11 +634,11 @@ class _WaveformCanvasState extends ConsumerState<WaveformCanvas> {
     // has run past _kProgressDelay.
     final handOff = _isAddingHold(ref.read(signalLoadProgressProvider));
     var showProgress =
-        toLoad.isNotEmpty && (toLoad.length >= _kProgressThreshold || handOff);
-    if (toLoad.isNotEmpty && _slowLoadOverdue) showProgress = true;
+        pendingCount > 0 && (pendingCount >= _kProgressThreshold || handOff);
+    if (pendingCount > 0 && _slowLoadOverdue) showProgress = true;
     var loadedCount = 0;
-    if (showProgress) progress.begin(toLoad.length);
-    if (showProgress || toLoad.isEmpty) {
+    if (showProgress) progress.begin(pendingCount);
+    if (showProgress || pendingCount == 0) {
       _cancelSlowLoadTimer();
     } else {
       _showSlowLoad = () {
@@ -599,7 +653,7 @@ class _WaveformCanvasState extends ConsumerState<WaveformCanvas> {
         }
         showProgress = true;
         progress
-          ..begin(toLoad.length)
+          ..begin(pendingCount)
           ..setLoaded(loadedCount);
         return true;
       };
@@ -645,7 +699,18 @@ class _WaveformCanvasState extends ConsumerState<WaveformCanvas> {
       }
     }
 
+    // The tiles of every visible digital lane, in one request per view; the
+    // caches rebuild as each part lands (_onDisplayUpdate).
+    Future<void> showDisplay() async {
+      if (display == null || displayRefs.isEmpty) return;
+      await display.ensureDisplay(displayRefs, window);
+      if (!_isCurrent(gen) || toShow.isEmpty) return;
+      loadedCount += toShow.length;
+      if (showProgress) progress.setLoaded(loadedCount);
+    }
+
     await Future.wait(<Future<void>>[
+      showDisplay(),
       for (var w = 0; w < _kLoadConcurrency; w++) worker(),
     ]);
 
@@ -671,7 +736,8 @@ class _WaveformCanvasState extends ConsumerState<WaveformCanvas> {
     // Final paint with everything that loaded, then trim the loaded set back
     // toward budget by unloading the least-recently-visible off-screen signals.
     _rebuildVisibleCaches(gen, source, visibleRefs, window, magnitudes);
-    _evictBeyondBudget(source, visibleRefs.toSet());
+    // A tile source bounds its own memory (its tile cache and analysis set).
+    if (display == null) _evictBeyondBudget(source, visibleRefs.toSet());
 
     // The view may have moved while the loads ran. A pan that looked covered
     // against the previous caches may be outside the band just built.
@@ -794,7 +860,33 @@ class _WaveformCanvasState extends ConsumerState<WaveformCanvas> {
     if (!_isCurrent(gen)) return;
     final newChanges = <String, List<SignalChange>>{};
     final newInitial = <String, String?>{};
+    final display = source is DisplayWindowSource
+        ? source as DisplayWindowSource
+        : null;
     for (final r in refs) {
+      if (display != null && !magnitudes.containsKey(r)) {
+        final changes = display.displayChanges(
+          r,
+          window.start,
+          window.end + 1,
+          ticksPerColumn: window.ticksPerPixel,
+          columnOrigin: window.origin,
+        );
+        if (changes == null) {
+          // Its tiles are still on the way: keep what the lane showed.
+          final old = _changesCache[r];
+          if (old != null) {
+            newChanges[r] = old;
+            newInitial[r] = _initialValueCache[r];
+          }
+          continue;
+        }
+        newChanges[r] = changes;
+        // Pending draws nothing before the first change until the value
+        // arrives (_onDisplayUpdate rebuilds then).
+        newInitial[r] = display.displayValueAt(r, window.start).value;
+        continue;
+      }
       if (!source.isSignalLoaded(r)) continue;
       // Extend end by 1 tick so a transition exactly at the range's end is
       // included (TimeMapper.fitAll rounding can land visibleEnd one tick
@@ -820,6 +912,24 @@ class _WaveformCanvasState extends ConsumerState<WaveformCanvas> {
       _cacheEnd = window.end;
       _cacheTicksPerPixel = window.ticksPerPixel;
     });
+  }
+
+  /// Follows [display]'s arrivals (tiles, values) while it is the source.
+  void _watchDisplayUpdates(DisplayWindowSource? display) {
+    if (identical(display, _displaySubSource)) return;
+    unawaited(_displaySub?.cancel());
+    _displaySub = null;
+    _displaySubSource = display;
+    if (display != null) {
+      _displaySub = display.displayUpdates.listen((_) => _onDisplayUpdate());
+    }
+  }
+
+  /// Display data arrived: the current refresh's lanes redraw with it.
+  void _onDisplayUpdate() {
+    final r = _displayRebuild;
+    if (!mounted || r == null || !_isCurrent(r.gen)) return;
+    _rebuildVisibleCaches(r.gen, r.source, r.refs, r.window, r.magnitudes);
   }
 
   /// Unloads the least-recently-visible off-screen signals once the loaded set

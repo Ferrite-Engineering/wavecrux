@@ -2352,6 +2352,7 @@
   "decoderInputStatusFailed": "其输入解码器因错误停止，因此未解码任何内容",
   "decoderInputStatusCycle": "其输入形成循环",
   "decoderInputStatusIncompatible": "其输入解码器不再生成匹配的数据流",
+  "decoderInputStatusTooLarge": "绑定的信号过大，无法从远程波形加载",
   "decoderInputStatusOnInput": "{input}：{status}",
   "decoderConfigAddButton": "添加解码器",
   "@decoderConfigAddButton": {
@@ -2819,6 +2820,10 @@
   "xTraceErrorSignalNotFound": "该信号不在已加载的设计中，因此无法追溯其 X 来源。",
   "@xTraceErrorSignalNotFound": {
     "description": "Shown in the X-Trace panel when a trace was asked for on a signal that is not in the loaded design hierarchy"
+  },
+  "xTraceErrorTooLarge": "该信号在远程波形上的变化过多，无法追溯其 X 来源。",
+  "@xTraceErrorTooLarge": {
+    "description": "Shown in the X-Trace panel on a remote waveform when the signal has more changes up to the traced time than an analysis may load"
   },
   "shortcutActionAnalyzeSwitchingActivity": "分析切换活动",
   "@shortcutActionAnalyzeSwitchingActivity": {

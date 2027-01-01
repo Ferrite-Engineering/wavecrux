@@ -854,6 +854,72 @@ void main() {
       expect(_labels(c, base), ['base:y']);
     });
   });
+
+  group('a remote signal too large to load whole', () {
+    for (final (name, error) in <(String, Exception)>[
+      (
+        'over the analysis cap',
+        const RemoteSignalTooLargeException(
+          signalRef: 'top.gated',
+          changes: 9,
+          cap: 4,
+        ),
+      ),
+      (
+        'over the analysis budget',
+        const RemoteAnalysisBudgetException(
+          signalRefs: ['top.gated'],
+          bytes: 9,
+          budgetBytes: 4,
+        ),
+      ),
+    ]) {
+      test('$name: the decoder does not run, says why, and its reader '
+          'inherits the status', () async {
+        final c = _container(source: _FailingSource(error));
+        final n = c.read(activeDecodersProvider.notifier);
+        final base = n.addDecoder('chain_base', _gatedBase('x'));
+        final mid = n.addDecoder(
+          'chain_mid',
+          DecoderConfig(
+            signalBindings: const {},
+            inputs: {kParentInputName: _ref('chain_base', 1)},
+          ),
+        );
+
+        await n.decodeAll();
+
+        expect(_byId(c, base).transactions, isEmpty);
+        expect(_byId(c, base).inputStatus, DecoderInputStatus.tooLarge);
+        expect(_byId(c, mid).transactions, isEmpty);
+        expect(_byId(c, mid).inputStatus, DecoderInputStatus.tooLarge);
+        expect(DecoderInputStatus.tooLarge.wireName, 'too_large');
+      });
+    }
+
+    test('any other load failure still decodes on nulls', () async {
+      final c = _container(source: _FailingSource(Exception('io')));
+      final n = c.read(activeDecodersProvider.notifier);
+      final base = n.addDecoder('chain_base', _gatedBase('x'));
+
+      await n.decodeAll();
+
+      expect(_labels(c, base), ['base:x']);
+    });
+  });
+}
+
+/// A source whose every signal load fails with [error].
+class _FailingSource extends FakeWaveformDataSource {
+  _FailingSource(this.error);
+
+  final Exception error;
+
+  @override
+  bool isSignalLoaded(String signalRef) => false;
+
+  @override
+  Future<void> loadSignal(String signalRef) async => throw error;
 }
 
 /// Two SPI stub instances: #1 on bus a, #2 on bus b.
