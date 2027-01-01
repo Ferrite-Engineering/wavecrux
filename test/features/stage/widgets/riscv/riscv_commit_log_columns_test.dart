@@ -23,8 +23,12 @@ Finder _header(RiscvCommitColumn column) =>
     find.byKey(cruxTableHeaderKey(kRiscvCommitTableId, column));
 
 /// The "#" cells on screen, top to bottom.
-List<String> _orders(WidgetTester tester) {
-  final left = tester.getRect(_header(RiscvCommitColumn.order)).left;
+List<String> _orders(WidgetTester tester) =>
+    _cells(tester, RiscvCommitColumn.order);
+
+/// The cells of [column] on screen, top to bottom.
+List<String> _cells(WidgetTester tester, RiscvCommitColumn column) {
+  final left = tester.getRect(_header(column)).left;
   final cells = find.descendant(
     of: find.byType(ListView),
     matching: find.byType(CruxTableCell),
@@ -80,6 +84,30 @@ void main() {
     await tester.tap(_header(RiscvCommitColumn.pc));
     await tester.pump();
     expect(_orders(tester), opened);
+  });
+
+  testWidgets('instruction and effect sort by the text in the cell', (
+    tester,
+  ) async {
+    await pumpRiscvCommit(
+      tester,
+      fixture: fixture,
+      instance: riscvCommitInstance(fixture),
+    );
+    for (final column in [
+      RiscvCommitColumn.instruction,
+      RiscvCommitColumn.effect,
+    ]) {
+      final expected = _cells(tester, column)..sort();
+
+      await tester.tap(_header(column));
+      await tester.pump();
+      expect(_cells(tester, column), expected);
+
+      await tester.tap(_header(column));
+      await tester.pump();
+      expect(_cells(tester, column), expected.reversed.toList());
+    }
   });
 
   testWidgets('a landing puts a sorted log back in retirement order', (

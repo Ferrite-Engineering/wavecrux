@@ -354,28 +354,31 @@ class _RiscvCommitLogViewState extends ConsumerState<RiscvCommitLogView> {
 
   /// The indices of [RiscvCommitViewData.retiredSoFar] in display order.
   ///
-  /// "#" is retirement order itself, so it needs no reported `rvfi_order`.
-  /// The other columns compare what the cell shows; ties keep retirement
-  /// order, and a retirement with no PC sorts after every PC.
+  /// "#" is retirement order itself, so it needs no reported `rvfi_order`, and
+  /// ascending (how the log opens) is the list as it stands. The other columns
+  /// compare what the cell shows, except that a retirement with no PC compares
+  /// as larger than every PC. Ties keep retirement order.
   List<int> _displayOrder(L10N l10n) {
     final data = widget.data;
     final rows = data.retiredSoFar;
-    int compare(int a, int b) => switch (_sortColumn) {
-      RiscvCommitColumn.order => a.compareTo(b),
-      RiscvCommitColumn.pc => (rows[a].pc ?? double.infinity).compareTo(
-        rows[b].pc ?? double.infinity,
-      ),
-      RiscvCommitColumn.instruction => (rows[a].disassembly ?? '').compareTo(
-        rows[b].disassembly ?? '',
-      ),
-      RiscvCommitColumn.effect => _effectText(
-        l10n,
-        rows[a],
-        data,
-      ).compareTo(_effectText(l10n, rows[b], data)),
-    };
-    return [for (var i = 0; i < rows.length; i++) i]..sort((a, b) {
-      final result = compare(a, b);
+    final indices = [for (var i = 0; i < rows.length; i++) i];
+    if (_sortColumn == RiscvCommitColumn.order) {
+      return _ascending ? indices : indices.reversed.toList();
+    }
+    // One key per row, built before sorting: the log rebuilds on every cursor
+    // move, and formatting inside the comparator would repeat that work for
+    // every comparison.
+    final keys = <Comparable<Object>>[
+      for (final retire in rows)
+        switch (_sortColumn) {
+          RiscvCommitColumn.order => 0,
+          RiscvCommitColumn.pc => retire.pc ?? double.infinity,
+          RiscvCommitColumn.instruction => _instructionText(l10n, retire),
+          RiscvCommitColumn.effect => _effectText(l10n, retire, data),
+        },
+    ];
+    return indices..sort((a, b) {
+      final result = Comparable.compare(keys[a], keys[b]);
       if (result == 0) return a.compareTo(b);
       return _ascending ? result : -result;
     });
@@ -483,7 +486,7 @@ class _CommitRow extends StatelessWidget {
 
     final order = retire.order?.toString() ?? '—';
     final pc = retire.pc == null ? '—' : riscvHexWord(retire.pc!);
-    final instruction = retire.disassembly ?? l10n.riscvCommitNoDisassembly;
+    final instruction = _instructionText(l10n, retire);
     final effect = _effectText(l10n, retire, data);
     final words = SpeakableGlyphWords.of(l10n);
     // The row's one announcement; the violations below add their own text to
@@ -592,6 +595,9 @@ class _CommitRow extends StatelessWidget {
     );
   }
 }
+
+String _instructionText(L10N l10n, RiscvRetiredInstruction r) =>
+    r.disassembly ?? l10n.riscvCommitNoDisassembly;
 
 /// `t0 = 0x0000_0005   [0x0000_1000] ← 0x0000_000c` — the real architectural
 /// effect, from the values the core reported, not from inference.

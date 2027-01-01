@@ -1,9 +1,8 @@
 // Copyright 2026 Ferrite Engineering LLC
 // SPDX-License-Identifier: Apache-2.0
 
-// The column-layout guards every table on the shared model carries (UI
-// consistency charter, tables), written once for the tables whose columns are
-// an enum with app-wide widths.
+// The column-layout guards every table on the shared table model carries,
+// written once for the tables whose columns are an enum with app-wide widths.
 
 import 'dart:convert';
 
