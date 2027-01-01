@@ -136,6 +136,21 @@ Widget _wrap({
   );
 }
 
+/// Pumps until [ready]. The wait is on the event, not a number of frames or a
+/// delay: the real file write takes as long as a loaded machine makes it. The
+/// bound only ends a wait that never would, and the expectations after it say
+/// what was missing.
+Future<void> _until(WidgetTester tester, bool Function() ready) async {
+  final deadline = DateTime.now().add(const Duration(minutes: 2));
+  while (!ready() && DateTime.now().isBefore(deadline)) {
+    // Real time for the file system, a frame for the fake zone's work.
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 5)),
+    );
+    await tester.pump(const Duration(milliseconds: 20));
+  }
+}
+
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
@@ -326,22 +341,12 @@ void main() {
         );
         await tester.ensureVisible(openFinder);
         await tester.pump();
-        // Use runAsync so the real file-system write inside the dialog's
-        // callback runs to completion before we assert on the side-effects.
-        await tester.runAsync(() async {
-          await tester.tap(openFinder);
-          // Pump repeatedly with real Future.delayed gaps so the real-Zone
-          // file-write microtask actually resumes the await continuation.
-          // Plain `tester.pump` under runAsync isn't enough on its own to
-          // tick real microtasks reliably.
-          for (var i = 0; i < 30; i++) {
-            await tester.pump(const Duration(milliseconds: 20));
-            await Future<void>.delayed(Duration.zero);
-          }
-        });
-        // After runAsync the async chain has completed and Navigator.pop
-        // has fired. Tick the dialog's exit animation outside runAsync.
-        await tester.pump(const Duration(milliseconds: 300));
+        // Tap under runAsync so the real file-system write inside the dialog's
+        // callback can complete, then wait for the file load it dispatches.
+        await tester.runAsync(() => tester.tap(openFinder));
+        await _until(tester, () => source.lastOpenedPath != null);
+        // The dialog has popped by now; run its exit animation.
+        await tester.pumpAndSettle();
 
         // File was written.
         expect(File(destPath).existsSync(), isTrue);
@@ -412,16 +417,10 @@ void main() {
         );
         await tester.ensureVisible(revealFinder);
         await tester.pump();
-        await tester.runAsync(() async {
-          await tester.tap(revealFinder);
-          // Pump repeatedly so the real-Zone file-write microtask resumes,
-          // then the launcher fires, then Navigator.pop runs its animation.
-          for (var i = 0; i < 30; i++) {
-            await tester.pump(const Duration(milliseconds: 20));
-            await Future<void>.delayed(Duration.zero);
-          }
-        });
-        await tester.pump(const Duration(milliseconds: 300));
+        await tester.runAsync(() => tester.tap(revealFinder));
+        await _until(tester, () => revealedPath != null);
+        // The dialog pops once the launcher returns; run its exit animation.
+        await tester.pumpAndSettle();
 
         expect(File(destPath).existsSync(), isTrue);
         expect(revealedPath, destPath);

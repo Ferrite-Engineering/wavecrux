@@ -6,8 +6,8 @@ library;
 
 // LOCALE_SWEEP_EXEMPT: routing harness for files a later launch hands to the
 // running instance on Windows and Linux. Real FFI parses under `runAsync`,
-// bounded polls on tab and load state; it reads provider state, never
-// rendered strings.
+// waits on tab and load state; it reads provider state, never rendered
+// strings.
 
 import 'dart:async';
 import 'dart:convert';
@@ -102,17 +102,15 @@ void main() {
     'organization template, the first one active, both in Recent Files',
     variant: linux,
     (tester) async {
-      await tester.runAsync(() async {
-        final h = await _Harness.pump(tester, template: template);
+      await _live(tester, template: template, (h) async {
         h.handOver([vcdA, vcdB]);
-        await _pumpUntil(
-          tester,
+        await h.until(
           () =>
               h.tabs.length == 2 &&
               h.tabs.every((t) => h.loadedIn(t.id) && h.seeded(t.id)),
           reason: 'both files should open, load and take the template',
         );
-        await _settle(tester);
+        await h.settle();
         expect(h.tabs.map((t) => t.filePath), [vcdA, vcdB]);
         expect(
           h.activeTabId,
@@ -132,29 +130,25 @@ void main() {
     'a file that is already open is focused, not opened a second time',
     variant: linux,
     (tester) async {
-      await tester.runAsync(() async {
-        final h = await _Harness.pump(tester, template: template);
+      await _live(tester, template: template, (h) async {
         h.handOver([vcdA]);
-        await _pumpUntil(
-          tester,
+        await h.until(
           () => h.tabs.length == 1 && h.loadedIn(h.activeTabId),
           reason: 'the first hand-over should open the file',
         );
         h.handOver([vcdB]);
-        await _pumpUntil(
-          tester,
+        await h.until(
           () => h.tabs.length == 2 && h.loadedIn(h.activeTabId),
           reason: 'the second file should open in a tab of its own',
         );
         final first = h.tabs.first.id;
 
         h.handOver([vcdA]);
-        await _pumpUntil(
-          tester,
+        await h.until(
           () => h.activeTabId == first,
           reason: 'the tab that has the file should come to the front',
         );
-        await _settle(tester);
+        await h.settle();
         expect(h.tabs, hasLength(2), reason: 'no second tab for the same file');
       });
     },
@@ -164,33 +158,31 @@ void main() {
     'a session handed over opens as that session, never the template',
     variant: linux,
     (tester) async {
-      await tester.runAsync(() async {
-        final session = p.join(scratch.path, 'mine.wavecrux');
-        File(session).writeAsStringSync(
-          jsonEncode(<String, Object?>{
-            'version': 1,
-            'sourceFilePath': vcdA,
-            'signals': <Object?>[
-              <String, Object?>{
-                'kind': 'signal',
-                'ref': 'stale',
-                'path': 'top.rst',
-                'name': 'rst',
-              },
-            ],
-          }),
-        );
-        final h = await _Harness.pump(tester, template: template);
+      final session = p.join(scratch.path, 'mine.wavecrux');
+      File(session).writeAsStringSync(
+        jsonEncode(<String, Object?>{
+          'version': 1,
+          'sourceFilePath': vcdA,
+          'signals': <Object?>[
+            <String, Object?>{
+              'kind': 'signal',
+              'ref': 'stale',
+              'path': 'top.rst',
+              'name': 'rst',
+            },
+          ],
+        }),
+      );
+      await _live(tester, template: template, (h) async {
         h.handOver([session]);
-        await _pumpUntil(
-          tester,
+        await h.until(
           () =>
               h.tabs.length == 1 &&
               h.loadedIn(h.activeTabId) &&
               h.session(h.activeTabId) != null,
           reason: 'the session should open in a tab',
         );
-        await _settle(tester);
+        await h.settle();
         expect(h.rows(h.activeTabId), ['top.rst']);
         expect(h.panels(h.activeTabId).valueColumnVisible, isTrue);
       });
@@ -202,20 +194,18 @@ void main() {
     'shows, and the next file still opens',
     variant: linux,
     (tester) async {
-      await tester.runAsync(() async {
-        final broken = p.join(scratch.path, 'broken.vcd');
-        File(broken).writeAsStringSync('this is not a VCD\n');
-        final h = await _Harness.pump(tester, template: template);
+      final broken = p.join(scratch.path, 'broken.vcd');
+      File(broken).writeAsStringSync('this is not a VCD\n');
+      await _live(tester, template: template, (h) async {
         h.handOver([broken, vcdA]);
-        await _pumpUntil(
-          tester,
+        await h.until(
           () =>
               h.tabs.length == 2 &&
               h.source(h.tabs.first.id).hasError &&
               h.loadedIn(h.tabs.last.id),
           reason: 'the bad file shows its error and the good one opens',
         );
-        await _settle(tester);
+        await h.settle();
         expect(h.tabs.first.filePath, broken);
         expect(
           h.rows(h.tabs.first.id),
@@ -230,19 +220,13 @@ void main() {
     'files handed over while the startup restore runs wait for it',
     variant: linux,
     (tester) async {
-      await tester.runAsync(() async {
-        final h = await _Harness.pump(
-          tester,
-          template: template,
-          restored: false,
-        );
+      await _live(tester, template: template, restored: false, (h) async {
         h.handOver([vcdA]);
-        await _settle(tester);
+        await h.settle();
         expect(h.tabs, isEmpty, reason: 'nothing opens before the restore');
 
         h.container.read(startupReconcileProvider).complete();
-        await _pumpUntil(
-          tester,
+        await h.until(
           () => h.tabs.length == 1 && h.loadedIn(h.activeTabId),
           reason: 'the file opens once the restore has settled',
         );
@@ -253,32 +237,39 @@ void main() {
 
 // ── helpers ───────────────────────────────────────────────────────────────────
 
-/// Bounded condition-poll under `runAsync`: real async (FFI isolate parse)
-/// makes progress between pumps; returns the moment [ready] is true.
-Future<void> _pumpUntil(
+/// How long one test may wait on its conditions, all waits together. A loaded
+/// machine takes as long as it takes to parse and open, so this is a backstop
+/// far past any real open. It stays under the framework's ten minute test
+/// timeout, so a condition that never comes true fails inside the wait, with no
+/// pump left in flight.
+const Duration _waitBudget = Duration(minutes: 5);
+
+/// Runs [body] against the viewer under `runAsync`, where real async (the FFI
+/// isolate parse) makes progress between pumps.
+Future<void> _live(
   WidgetTester tester,
-  bool Function() ready, {
-  required String reason,
+  Future<void> Function(_Harness h) body, {
+  required String template,
+  bool restored = true,
 }) async {
-  for (var i = 0; i < 400; i++) {
-    if (ready()) {
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
-      return;
+  await tester.runAsync(() async {
+    final h = await _Harness.pump(
+      tester,
+      template: template,
+      restored: restored,
+    );
+    try {
+      await body(h);
+    } on _TestOver {
+      // The test ended while [body] was waiting; there is nothing to report.
+    } finally {
+      h.bodyDone.complete();
     }
-    await Future<void>.delayed(const Duration(milliseconds: 25));
-    await tester.pump();
-  }
-  fail('timed out: $reason');
+  });
 }
 
-/// Lets anything still running after an open finish before a test asserts.
-Future<void> _settle(WidgetTester tester) async {
-  for (var i = 0; i < 20; i++) {
-    await Future<void>.delayed(const Duration(milliseconds: 25));
-    await tester.pump();
-  }
-}
+/// Unwinds a body that is still waiting after its test has ended.
+class _TestOver implements Exception {}
 
 class _InMemoryWorkspaceService implements WorkspaceService {
   @override
@@ -311,7 +302,7 @@ class _InertSessionAutoSaveNotifier extends SessionAutoSaveNotifier {
 /// The viewer with a policy that names [template], attached to the files a
 /// later launch hands over, as `bootstrap` attaches the running instance.
 class _Harness {
-  _Harness._(String template, {required bool restored}) {
+  _Harness._(this._tester, String template, {required bool restored}) {
     tcm = TabContainerManager(
       extraTabOverrides: [
         sessionAutoSaveProvider.overrideWith(_InertSessionAutoSaveNotifier.new),
@@ -349,8 +340,13 @@ class _Harness {
   }) async {
     await tester.binding.setSurfaceSize(const Size(1400, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    final h = _Harness._(template, restored: restored);
+    final h = _Harness._(tester, template, restored: restored);
     addTearDown(h.dispose);
+    // Registered last, so it runs first: should the framework end the test
+    // (its own timeout) while the body still waits, the body stops pumping and
+    // returns before the next test starts. A pump left running there fails
+    // every later test with "Guarded function conflict".
+    addTearDown(h.stop);
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: h.container,
@@ -364,6 +360,50 @@ class _Harness {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     return h;
+  }
+
+  final WidgetTester _tester;
+  final DateTime _deadline = DateTime.now().add(_waitBudget);
+  bool _testOver = false;
+
+  /// Completes when the body [_live] runs has returned.
+  final Completer<void> bodyDone = Completer<void>();
+
+  Future<void> stop() async {
+    _testOver = true;
+    await bodyDone.future.timeout(
+      const Duration(seconds: 30),
+      onTimeout: () {},
+    );
+  }
+
+  /// Pumps until [ready], however long real work takes within [_waitBudget].
+  Future<void> until(bool Function() ready, {required String reason}) async {
+    while (!ready()) {
+      if (DateTime.now().isAfter(_deadline)) {
+        fail(
+          'timed out: $reason (tabs: '
+          '${[for (final t in tabs) '${t.filePath} loaded=${loadedIn(t.id)}']})',
+        );
+      }
+      await _tick();
+    }
+    await _tester.pump();
+    await _tester.pump(const Duration(milliseconds: 300));
+  }
+
+  /// Lets anything still running after an open finish before a test asserts.
+  Future<void> settle() async {
+    for (var i = 0; i < 20; i++) {
+      await _tick();
+    }
+  }
+
+  /// Yields to real async, then pumps, unless the test has ended meanwhile.
+  Future<void> _tick() async {
+    await Future<void>.delayed(const Duration(milliseconds: 25));
+    if (_testOver) throw _TestOver();
+    await _tester.pump();
   }
 
   final StreamController<SingleInstanceDelivery> _deliveries =
