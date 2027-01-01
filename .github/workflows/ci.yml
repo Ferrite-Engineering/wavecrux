@@ -520,6 +520,53 @@ jobs:
               sys.exit(f"::error::{ran} binary tests ran (floor {floor}), {skipped} skipped. An unset CRUX_MCP_SERVER_BIN declares no test at all.")
           PY
 
+      # crux_mcp's golden protocol transcripts (initialize, ping, protocol
+      # errors, line limit, tools) are server-agnostic and share the variable.
+      # They run in the package directory: the transcript path is relative.
+      - name: MCP protocol transcripts against the built binary
+        working-directory: crux-shared/packages/crux_mcp
+        env:
+          CRUX_MCP_SERVER_BIN: ${{ github.workspace }}/build/cli/bundle/bin/wavecrux
+        run: |
+          dart pub get
+          dart test test/conformance/reference_live_test.dart --file-reporter json:${{ github.workspace }}/build/cli-transcripts.json
+
+      # Five transcripts, none skipped; zero would mean the variable was lost.
+      - name: MCP transcripts ran
+        env:
+          TEST_REPORT: build/cli-transcripts.json
+          MIN_TESTS: '5'
+          MAX_SKIPPED: '0'
+        run: |
+          python3 - "$TEST_REPORT" <<'PY'
+          import json, os, sys
+          floor, ceiling = int(os.environ["MIN_TESTS"]), int(os.environ["MAX_SKIPPED"])
+          ran, skipped, done = 0, 0, None
+          try:
+              lines = open(sys.argv[1], encoding="utf-8").read().splitlines()
+          except OSError as err:
+              sys.exit(f"::error::no JSON test report at {sys.argv[1]} ({err})")
+          for line in lines:
+              if not line.startswith("{"):
+                  continue
+              e = json.loads(line)
+              kind = e.get("type")
+              if kind == "testDone" and not e["hidden"]:
+                  if e["skipped"]:
+                      skipped += 1
+                  else:
+                      ran += 1
+              elif kind == "done":
+                  done = e
+          print(f"{ran} tests ran (floor {floor}), {skipped} skipped (ceiling {ceiling})")
+          if done is None:
+              sys.exit("::error::the JSON report has no 'done' event; the run did not finish")
+          if ran < floor:
+              sys.exit(f"::error::{ran} transcripts ran, below the floor of {floor}. Either CRUX_MCP_SERVER_BIN was not set, or a transcript was removed.")
+          if skipped > ceiling:
+              sys.exit(f"::error::{skipped} transcripts skipped, above the ceiling of {ceiling}.")
+          PY
+
   # ─────────────────────────────────────────────────────────────────────────────
   # Rust quality gates — formatting, Clippy (deny warnings), unit tests.
   # Linux only; no need to triple-run pure Rust checks.

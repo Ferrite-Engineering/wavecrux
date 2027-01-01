@@ -7,7 +7,8 @@
 //
 // `CRUX_MCP_SERVER_BIN` names the binary `tool/build_cli.sh` built
 // (`<out>/bundle/bin/wavecrux`); the same variable points `crux_mcp`'s
-// conformance transcripts at it. Unset, which is every CI run of this suite,
+// conformance transcripts at it. The `cli-binary` CI job sets it, for this file
+// and for the transcripts. Unset, which is the `test` job's run of this suite,
 // no test is declared rather than a skipped one: CI holds a ceiling on skips.
 
 @TestOn('vm')
@@ -27,7 +28,7 @@ void main() {
   final binary = Platform.environment['CRUX_MCP_SERVER_BIN'];
   if (binary == null || binary.isEmpty) return;
 
-  test('the built binary serves the four tools over stdio', () async {
+  test('the built binary serves the five tools over stdio', () async {
     final client = await McpScriptedClient.start(binary, <String>[
       'mcp',
       '--root',
