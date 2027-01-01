@@ -74,6 +74,9 @@ bool _isOneBit(Variable v) => (v.bitWidth ?? 1) == 1;
 ///   `led[3:0]` on a 16-LED board) and the rest stay unbound. Names match
 ///   as in the vector fan-out tier. A single one-bit signal named exactly
 ///   like the family (`led`) drives `led0` alone.
+/// - **Partial per-bit** — when only some members have their own 1-bit
+///   signal (`led0`..`led3` on a 16-LED board), those members take it and
+///   the rest go on to the tiers below.
 /// - **Exact / alias** — one signal matched directly or via the
 ///   alias table. Used for individual-bit signal layouts and for
 ///   non-family slots like `btnC`.
@@ -83,6 +86,10 @@ bool _isOneBit(Variable v) => (v.bitWidth ?? 1) == 1;
 ///
 /// A one-bit slot never takes a multi-bit signal without a bit index in
 /// the exact, alias or fuzzy tiers: the LED would show only bit 0 of it.
+/// A member of a family never takes, in those tiers, a signal named for
+/// another member of it (the family's name or an alias, an optional `_`,
+/// then another index, or the bracketed `led[1]`): `led4` is one edit from
+/// `led0`, and bound to it LED 4 would mirror LED 0.
 ///
 /// Pure Dart, no Flutter imports. The UI layer
 /// ([BoardAutoBindPreviewDialog]) sits on top of this.
@@ -212,17 +219,12 @@ class BoardAutoBindService implements StageAutoBindService {
       );
       if (perBitMatches.length == family.size) {
         for (final m in family.members) {
-          if (candidates.containsKey(m.slot.name)) {
-            consumedSlots.add(m.slot.name);
-            continue;
+          if (!candidates.containsKey(m.slot.name)) {
+            candidates[m.slot.name] = _perBitCandidate(
+              perBitMatches[m.index]!,
+              m.slot.name,
+            );
           }
-          final matched = perBitMatches[m.index]!;
-          candidates[m.slot.name] = BoardAutoBindCandidate(
-            confidence: BoardAutoBindConfidence.exactMatch,
-            matchReason:
-                "per-bit match: '${matched.name}' → slot '${m.slot.name}'",
-            binding: StageSignalBinding(signalRef: matched.signalRef),
-          );
           consumedSlots.add(m.slot.name);
         }
         continue;
@@ -271,6 +273,18 @@ class BoardAutoBindService implements StageAutoBindService {
           continue;
         }
       }
+
+      // Partial per-bit: the members that have their own one-bit signal
+      // take it. The rest fall through to the per-slot tier, where no
+      // member takes a signal named for another member, so they stay
+      // unbound rather than mirroring a neighbour (`led4` is one edit
+      // from `led0`).
+      for (final m in family.members) {
+        final matched = perBitMatches[m.index];
+        if (matched == null || candidates.containsKey(m.slot.name)) continue;
+        candidates[m.slot.name] = _perBitCandidate(matched, m.slot.name);
+        consumedSlots.add(m.slot.name);
+      }
       // Fall through to per-slot tier for individual fuzzy / alias /
       // no-match handling on the slots that the family-level tiers
       // could not resolve.
@@ -283,11 +297,20 @@ class BoardAutoBindService implements StageAutoBindService {
     ];
     for (final slot in slots) {
       if (candidates.containsKey(slot.name)) continue;
-      final match = _matchSingleSlot(
-        slot.name,
-        _isOneBitSlot(slot) ? oneBitVariables : variables,
-      );
-      candidates[slot.name] = match;
+      var pool = _isOneBitSlot(slot) ? oneBitVariables : variables;
+      // A family member never takes a signal named for another member of
+      // its family: `led1`, `led_1`, `led[1]` or `ld1` is LED 1's, never
+      // `led0`'s, however few edits apart the names are.
+      final parsed = StageSlotFamilyResolver.parseName(slot.name);
+      final family = parsed == null ? null : families[parsed.prefix];
+      if (parsed != null && family != null && family.size > 1) {
+        final names = _familyNames(family.prefix);
+        pool = [
+          for (final v in pool)
+            if (!_namesOtherMember(v.name, names, parsed.index)) v,
+        ];
+      }
+      candidates[slot.name] = _matchSingleSlot(slot.name, pool);
     }
 
     return BoardAutoBindResult(candidates: candidates);
@@ -302,6 +325,37 @@ class BoardAutoBindService implements StageAutoBindService {
         a.toLowerCase(),
     };
   }
+
+  /// What follows a family name in a member's signal name: an optional
+  /// `_` and an index (`led1`, `led_1`), or a bracketed index (`led[1]`).
+  static final RegExp _memberSuffix = RegExp(r'^(?:_?(\d+)|\[(\d+)\])$');
+
+  /// True when the signal name [leaf] reads as a member of the family
+  /// [names] (its prefix and aliases, lowercased) other than [index]: one
+  /// of the names followed by a different index (`led1`, `led_1`,
+  /// `led[1]`, `ld1` for index 0). The same index (`led_0`, `ld0`) is not
+  /// another member.
+  static bool _namesOtherMember(String leaf, Set<String> names, int index) {
+    final lower = leaf.toLowerCase();
+    for (final name in names) {
+      if (!lower.startsWith(name)) continue;
+      final m = _memberSuffix.firstMatch(lower.substring(name.length));
+      if (m == null) continue;
+      if (int.tryParse(m.group(1) ?? m.group(2)!) != index) return true;
+    }
+    return false;
+  }
+
+  /// The per-bit tier's candidate: [matched] is the one-bit signal named
+  /// for the family member [slotName].
+  static BoardAutoBindCandidate _perBitCandidate(
+    Variable matched,
+    String slotName,
+  ) => BoardAutoBindCandidate(
+    confidence: BoardAutoBindConfidence.exactMatch,
+    matchReason: "per-bit match: '${matched.name}' → slot '$slotName'",
+    binding: StageSignalBinding(signalRef: matched.signalRef),
+  );
 
   /// Returns a vector signal whose bitWidth [acceptsWidth] and whose leaf
   /// name matches [prefix] (case-insensitive, plus the known alias table):

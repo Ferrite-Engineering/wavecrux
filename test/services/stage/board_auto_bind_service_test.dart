@@ -361,6 +361,117 @@ void main() {
         expect(c.binding?.bitIndex, isNull);
       }
     });
+
+    // The rest of a partly covered family: the expected values are by
+    // hand. led4 is one edit from led0 (and led10 two from led[1], led4
+    // one from led14, two from ld0), so the fuzzy tier used to bind each
+    // uncovered LED to another LED's signal, and it mirrored that LED.
+
+    /// Asserts led0..led15 of [result]: each LED in [bound] takes the
+    /// signal at `top.<name>`, every other LED stays unbound.
+    void expectOnly(BoardAutoBindResult result, Map<int, String> bound) {
+      for (var i = 0; i < 16; i++) {
+        final c = result.candidates['led$i']!;
+        final name = bound[i];
+        if (name == null) {
+          expect(c.binding, isNull, reason: 'led$i took ${c.matchReason}');
+          expect(c.confidence, BoardAutoBindConfidence.noMatch);
+        } else {
+          expect(c.binding?.signalRef, 'top.$name', reason: 'led$i');
+          expect(c.binding?.bitIndex, isNull, reason: 'led$i');
+        }
+      }
+    }
+
+    test('Basys 3 with one-bit led0..led3: those four bind their own '
+        'signals, led4..led15 stay unbound', () {
+      final result = _service.computeBindings(
+        slots: const Basys3StageWidget().slots,
+        availableSignals: _signalsByPath([
+          for (var i = 0; i < 4; i++) _v('led$i'),
+        ]),
+      );
+      expectOnly(result, {for (var i = 0; i < 4; i++) i: 'led$i'});
+      for (var i = 0; i < 4; i++) {
+        expect(
+          result.candidates['led$i']!.confidence,
+          BoardAutoBindConfidence.exactMatch,
+        );
+      }
+    });
+
+    test('one-bit led_0..led_3 bind led0..led3 only', () {
+      final result = _service.computeBindings(
+        slots: const Basys3StageWidget().slots,
+        availableSignals: _signalsByPath([
+          for (var i = 0; i < 4; i++) _v('led_$i'),
+        ]),
+      );
+      expectOnly(result, {for (var i = 0; i < 4; i++) i: 'led_$i'});
+    });
+
+    test('one-bit led[0]..led[3] bind led0..led3 only', () {
+      final result = _service.computeBindings(
+        slots: const Basys3StageWidget().slots,
+        availableSignals: _signalsByPath([
+          for (var i = 0; i < 4; i++) _v('led[$i]'),
+        ]),
+      );
+      expectOnly(result, {for (var i = 0; i < 4; i++) i: 'led[$i]'});
+    });
+
+    test('one-bit sw[0]..sw[3] bind sw0..sw3 by the per-bit tier only', () {
+      // sw[0] is two edits from sw0, beyond the one a three-letter name
+      // tolerates: only the per-bit tier reads it as switch 0.
+      final result = _service.computeBindings(
+        slots: const Basys3StageWidget().slots,
+        availableSignals: _signalsByPath([
+          for (var i = 0; i < 4; i++) _v('sw[$i]'),
+        ]),
+      );
+      for (var i = 0; i < 16; i++) {
+        final c = result.candidates['sw$i']!;
+        if (i < 4) {
+          expect(c.confidence, BoardAutoBindConfidence.exactMatch);
+          expect(c.binding?.signalRef, 'top.sw[$i]', reason: 'sw$i');
+        } else {
+          expect(c.binding, isNull, reason: 'sw$i took ${c.matchReason}');
+        }
+      }
+    });
+
+    test('a lone one-bit led14 drives led14, not led4 or led1', () {
+      final result = _service.computeBindings(
+        slots: const Basys3StageWidget().slots,
+        availableSignals: _signalsByPath([_v('led14')]),
+      );
+      expectOnly(result, {14: 'led14'});
+    });
+
+    test('an alias with another index is another LED: ld0..ld3 bind '
+        'led0..led3 only', () {
+      final result = _service.computeBindings(
+        slots: const Basys3StageWidget().slots,
+        availableSignals: _signalsByPath([
+          for (var i = 0; i < 4; i++) _v('ld$i'),
+        ]),
+      );
+      expectOnly(result, {for (var i = 0; i < 4; i++) i: 'ld$i'});
+    });
+
+    test('a display family too: HEX1..HEX5 leave hex0 unbound', () {
+      // hex0 is one edit from HEX1, a different display.
+      final result = _service.computeBindings(
+        slots: const De10LiteStageWidget().slots,
+        availableSignals: _signalsByPath([
+          for (var i = 1; i < 6; i++) _v('HEX$i', bitWidth: 8),
+        ]),
+      );
+      expect(result.candidates['hex0']!.binding, isNull);
+      for (var i = 1; i < 6; i++) {
+        expect(result.candidates['hex$i']!.binding?.signalRef, 'top.HEX$i');
+      }
+    });
   });
 
   group('BoardAutoBindService — single-slot match', () {
