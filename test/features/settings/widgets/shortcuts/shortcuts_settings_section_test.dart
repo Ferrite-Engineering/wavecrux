@@ -4,6 +4,7 @@
 import 'dart:io';
 
 import 'package:crux_ide_layout/crux_ide_layout.dart' show CruxButton;
+import 'package:crux_ide_layout/crux_ide_layout_testing.dart';
 import 'package:crux_keybindings/crux_keybindings.dart';
 import 'package:crux_material/crux_material.dart';
 import 'package:flutter/services.dart';
@@ -15,8 +16,6 @@ import 'package:wavecrux/core/shortcuts/shortcut_bindings.dart';
 import 'package:wavecrux/core/shortcuts/shortcut_bindings_provider.dart';
 import 'package:wavecrux/features/settings/widgets/shortcuts/shortcuts_settings_section.dart';
 import 'package:wavecrux/l10n/generated/l10n.dart';
-
-import '../../../../helpers/crux_control_finders.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

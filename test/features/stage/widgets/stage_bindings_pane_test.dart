@@ -1,6 +1,7 @@
 // Copyright 2026 Ferrite Engineering LLC
 // SPDX-License-Identifier: Apache-2.0
 
+import 'package:crux_ide_layout/crux_ide_layout_testing.dart';
 import 'package:crux_material/crux_material.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -29,8 +30,6 @@ import 'package:wavecrux/features/stage/widgets/stage_bindings_pane.dart';
 import 'package:wavecrux/l10n/generated/l10n.dart';
 import 'package:wavecrux/plugins/stage_registry.dart';
 import 'package:wavecrux/services/riscv/rvfi_detection_service.dart';
-
-import '../../../helpers/crux_control_finders.dart';
 
 class _BoardLikeStub extends StageWidget {
   const _BoardLikeStub();

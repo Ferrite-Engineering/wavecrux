@@ -3,6 +3,7 @@
 
 import 'package:crux_ide_layout/crux_ide_layout.dart'
     show CruxButton, CruxButtonVariant, CruxPopUpButton, CruxSegmentedControl;
+import 'package:crux_ide_layout/crux_ide_layout_testing.dart';
 import 'package:crux_material/crux_material.dart';
 import 'package:crux_settings/crux_settings.dart';
 import 'package:crux_settings_ui/crux_settings_ui.dart';
@@ -23,7 +24,6 @@ import 'package:wavecrux/features/settings/widgets/color_theme_section.dart';
 import 'package:wavecrux/l10n/generated/l10n.dart';
 import 'package:wavecrux/services/settings/settings_service.dart';
 
-import '../../../helpers/crux_control_finders.dart';
 import '../../../helpers/cxp_test_overrides.dart';
 
 // ── Mock ─────────────────────────────────────────────────────────────────────

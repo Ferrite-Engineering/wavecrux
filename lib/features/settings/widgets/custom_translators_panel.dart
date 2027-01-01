@@ -100,10 +100,8 @@ class _TranslatorTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = L10N.of(context);
-    // Stays a Material ListTile: the settings screen is also the phone
-    // settings and CruxListRow has no touch-target size
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
+    return CruxListRow(
+      padding: EdgeInsets.zero,
       title: Text(def.name),
       subtitle: Text(l10n.customTranslatorFieldCount(def.config.fields.length)),
       trailing: Row(

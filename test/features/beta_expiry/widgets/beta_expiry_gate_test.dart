@@ -105,7 +105,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byType(TextButton));
+    await tester.tap(find.byKey(CruxBetaExpiryBanner.downloadButtonKey));
     await tester.pump();
 
     expect(launched, isNotNull);

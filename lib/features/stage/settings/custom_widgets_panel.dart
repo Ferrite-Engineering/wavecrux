@@ -346,11 +346,9 @@ class _LoadedBundleRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = L10N.of(context);
-    // Stays a Material ListTile: the settings screen is also the phone
-    // settings and CruxListRow has no touch-target size
-    return ListTile(
+    return CruxListRow(
       key: ValueKey('custom_widget_bundle_${entry.bundlePath}'),
-      contentPadding: EdgeInsets.zero,
+      padding: const EdgeInsets.symmetric(vertical: 4),
       leading: const Icon(Icons.extension_outlined),
       title: Row(
         mainAxisSize: MainAxisSize.min,
@@ -365,6 +363,7 @@ class _LoadedBundleRow extends StatelessWidget {
       ),
       subtitle: Text(
         entry.bundlePath,
+        softWrap: true,
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
       ),
@@ -390,11 +389,9 @@ class _ErrorRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = L10N.of(context);
     final theme = Theme.of(context);
-    // Stays a Material ListTile: the settings screen is also the phone
-    // settings and CruxListRow has no touch-target size
-    return ListTile(
+    return CruxListRow(
       key: ValueKey('custom_widget_error_${error.bundlePath}'),
-      contentPadding: EdgeInsets.zero,
+      padding: const EdgeInsets.symmetric(vertical: 4),
       leading: Icon(Icons.error_outline, color: theme.colorScheme.error),
       title: Text(
         error.bundlePath,
@@ -404,6 +401,8 @@ class _ErrorRow extends StatelessWidget {
       ),
       subtitle: Text(
         _localizedFailureMessage(l10n, error.kind),
+        softWrap: true,
+        maxLines: 3,
         style: theme.textTheme.bodySmall?.copyWith(
           color: theme.colorScheme.error,
         ),
@@ -429,11 +428,9 @@ class _WatchedDirectoryRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = L10N.of(context);
-    // Stays a Material ListTile: the settings screen is also the phone
-    // settings and CruxListRow has no touch-target size
-    return ListTile(
+    return CruxListRow(
       key: ValueKey('custom_widget_watched_$path'),
-      contentPadding: EdgeInsets.zero,
+      padding: const EdgeInsets.symmetric(vertical: 4),
       leading: const Icon(Icons.folder),
       title: Text(path, maxLines: 1, overflow: TextOverflow.ellipsis),
       trailing: CruxIconButton(

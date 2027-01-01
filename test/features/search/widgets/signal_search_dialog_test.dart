@@ -3,6 +3,7 @@
 
 import 'package:crux_ide_layout/crux_ide_layout.dart'
     show CruxButton, CruxCheckbox;
+import 'package:crux_ide_layout/crux_ide_layout_testing.dart';
 import 'package:crux_material/crux_material.dart';
 import 'package:crux_settings_ui/crux_settings_ui.dart' show CruxFormRow;
 import 'package:crux_workspace/crux_workspace.dart'
@@ -22,7 +23,6 @@ import 'package:wavecrux/features/signal_tree/providers/signal_tree_providers.da
 import 'package:wavecrux/features/tabs/providers/tab_providers.dart';
 import 'package:wavecrux/l10n/generated/l10n.dart';
 
-import '../../../helpers/crux_control_finders.dart';
 import '../../../helpers/product_telemetry_config.dart';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────

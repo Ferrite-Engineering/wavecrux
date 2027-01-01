@@ -19,6 +19,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:crux_ide_layout/crux_ide_layout_testing.dart';
 import 'package:crux_material/crux_material.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -33,7 +34,6 @@ import 'package:wavecrux/features/decoders/providers/active_decoders_provider.da
 import 'package:wavecrux/features/decoders/widgets/transaction_table_panel.dart';
 import 'package:wavecrux/l10n/generated/l10n.dart';
 import 'package:wavecrux/plugins/decoder_registry.dart';
-import '../../../helpers/crux_control_finders.dart';
 
 /// A save picker that answers only when the test says so.
 class _PendingSavePicker extends FilePickerPlatform {

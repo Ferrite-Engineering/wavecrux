@@ -21,6 +21,7 @@ import 'dart:ui' as ui;
 import 'package:crux_a11y/crux_a11y_testing.dart';
 import 'package:crux_eula/crux_eula.dart' show CruxEulaGate;
 import 'package:crux_ide_layout/crux_ide_layout.dart' show CruxButton;
+import 'package:crux_ide_layout/crux_ide_layout_testing.dart';
 import 'package:crux_material/crux_material.dart';
 import 'package:crux_telemetry/crux_telemetry.dart' show TelemetryConsentGate;
 import 'package:crux_workspace/crux_workspace.dart' show CruxGlowingAppIcon;
@@ -60,7 +61,6 @@ import 'package:wavecrux/services/decoders/apb_decoder.dart';
 import 'package:wavecrux/services/panes/pane_container_manager.dart';
 import 'package:wavecrux/services/tabs/tab_container_manager.dart';
 
-import '../helpers/crux_control_finders.dart';
 import '../helpers/cxp_test_overrides.dart';
 import '../helpers/fake_waveform_data_source.dart';
 import '../helpers/product_telemetry_config.dart';

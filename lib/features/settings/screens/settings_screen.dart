@@ -771,11 +771,14 @@ class _RemoteControlSectionState extends ConsumerState<_RemoteControlSection> {
           ),
         ),
         if (wcpAllowed.value) ...[
-          // Stays a Material ListTile: the settings screen is also the phone
-          // settings and CruxListRow has no touch-target size
-          ListTile(
+          CruxListRow(
+            padding: _kSettingsRowPadding,
             title: Text(l10n.settingsRemoteControlPortLabel),
-            subtitle: Text(l10n.settingsRemoteControlPortDescription),
+            subtitle: Text(
+              l10n.settingsRemoteControlPortDescription,
+              softWrap: true,
+              maxLines: 3,
+            ),
             trailing: SizedBox(
               width: 100,
               child: CruxTextField(
@@ -794,9 +797,8 @@ class _RemoteControlSectionState extends ConsumerState<_RemoteControlSection> {
               ),
             ),
           ),
-          // Stays a Material ListTile: the settings screen is also the phone
-          // settings and CruxListRow has no touch-target size
-          ListTile(
+          CruxListRow(
+            padding: _kSettingsRowPadding,
             title: Text(l10n.settingsRemoteControlStatus),
             trailing: Text(
               remoteState.isRunning
@@ -810,9 +812,9 @@ class _RemoteControlSectionState extends ConsumerState<_RemoteControlSection> {
             ),
           ),
           if (remoteState.isRunning)
-            // Stays a Material ListTile: the settings screen is also the phone
-            // settings and CruxListRow has no touch-target size
-            ListTile(
+            CruxListRow(
+              padding: _kSettingsRowPadding,
+              title: const SizedBox.shrink(),
               trailing: Text(
                 l10n.settingsRemoteControlClientsConnected(
                   remoteState.connectedClients,

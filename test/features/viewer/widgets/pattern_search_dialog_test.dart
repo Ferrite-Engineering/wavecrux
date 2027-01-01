@@ -3,6 +3,7 @@
 
 import 'package:crux_ide_layout/crux_ide_layout.dart'
     show CruxButton, CruxButtonVariant, CruxPopUpButton, CruxTextFormField;
+import 'package:crux_ide_layout/crux_ide_layout_testing.dart';
 import 'package:crux_material/crux_material.dart';
 import 'package:crux_settings_ui/crux_settings_ui.dart' show CruxFormRow;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -25,7 +26,6 @@ import 'package:wavecrux/features/viewer/providers/time_providers.dart';
 import 'package:wavecrux/features/viewer/providers/waveform_source_provider.dart';
 import 'package:wavecrux/features/viewer/widgets/pattern_search_dialog.dart';
 import 'package:wavecrux/l10n/generated/l10n.dart';
-import '../../../helpers/crux_control_finders.dart';
 
 // ── shared test app builders ──────────────────────────────────────────────────
 

@@ -109,29 +109,19 @@ class RecoveryBanner extends StatelessWidget {
                 label: l10n.recoveryBannerResetAction,
                 onPressed: onReset,
               ),
-              // No Tooltip here: this strip renders *above* the app's
-              // Navigator (it's a sibling of the routed content in
-              // `MaterialApp.builder`), so the Navigator's Overlay is not an
-              // ancestor and a Tooltip would throw "No Overlay widget found"
-              // the moment the recovery banner appears. The accessible name is
-              // preserved via Semantics; the close glyph is conventional and the
-              // strip's other actions carry visible text labels.
-              // Stays a Material IconButton on purpose: the owned
-              // CruxIconButton hosts a Tooltip, and this strip sits above the
-              // Navigator's Overlay on every layout.
-              Semantics(
-                label: l10n.recoveryBannerDismissLabel,
-                button: true,
-                child: IconButton(
-                  onPressed: onDismiss,
-                  iconSize: metrics.iconSize,
-                  color: scheme.onErrorContainer,
-                  constraints: BoxConstraints(
-                    minWidth: metrics.touchTarget,
-                    minHeight: metrics.touchTarget,
-                  ),
-                  icon: const Icon(Icons.close),
-                ),
+              // No tooltip: this strip renders *above* the app's Navigator
+              // (a sibling of the routed content in `MaterialApp.builder`), so
+              // there is no Overlay above it and a Tooltip would throw "No
+              // Overlay widget found" as the banner appears. The label stays
+              // the button's accessible name.
+              CruxIconButton(
+                showTooltip: false,
+                tooltip: l10n.recoveryBannerDismissLabel,
+                onPressed: onDismiss,
+                size: metrics.touchTarget,
+                iconSize: metrics.iconSize,
+                color: scheme.onErrorContainer,
+                icon: const Icon(Icons.close),
               ),
             ],
           ),

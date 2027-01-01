@@ -8,6 +8,7 @@
 import 'package:crux_dock/crux_dock.dart';
 import 'package:crux_ide_layout/crux_ide_layout.dart'
     show CruxButton, CruxButtonVariant, CruxPopUpButton;
+import 'package:crux_ide_layout/crux_ide_layout_testing.dart';
 import 'package:crux_material/crux_material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wavecrux/domain/models/active_decoder.dart';
@@ -20,7 +21,6 @@ import 'package:wavecrux/features/decoders/widgets/decoder_list_entry.dart';
 import 'package:wavecrux/features/viewer/providers/inspector_providers.dart';
 import 'package:wavecrux/l10n/generated/l10n.dart';
 
-import '../../../helpers/crux_control_finders.dart';
 import '../../../helpers/inspector_test_host.dart';
 
 const _fields = [StreamField(name: 'value', type: StreamFieldType.u64)];

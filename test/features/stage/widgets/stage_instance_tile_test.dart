@@ -3,6 +3,7 @@
 
 import 'dart:async';
 
+import 'package:crux_ide_layout/crux_ide_layout_testing.dart';
 import 'package:crux_material/crux_material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
@@ -20,8 +21,6 @@ import 'package:wavecrux/features/stage/providers/stage_workspace_provider.dart'
 import 'package:wavecrux/features/stage/widgets/stage_instance_tile.dart';
 import 'package:wavecrux/l10n/generated/l10n.dart';
 import 'package:wavecrux/plugins/stage_registry.dart';
-
-import '../../../helpers/crux_control_finders.dart';
 
 class _LedStub extends StageWidget {
   const _LedStub();

@@ -1,6 +1,7 @@
 // Copyright 2026 Ferrite Engineering LLC
 // SPDX-License-Identifier: Apache-2.0
 
+import 'package:crux_ide_layout/crux_ide_layout_testing.dart';
 import 'package:crux_material/crux_material.dart';
 import 'package:crux_telemetry/crux_telemetry.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,8 +9,6 @@ import 'package:wavecrux/core/mobile_metrics.dart';
 import 'package:wavecrux/core/telemetry/wavecrux_telemetry_strings.dart';
 import 'package:wavecrux/domain/enums/device_class.dart';
 import 'package:wavecrux/l10n/generated/l10n.dart';
-
-import '../../../helpers/crux_control_finders.dart';
 
 // The disclosure widget itself now lives in `crux_telemetry`, and its own
 // behaviour — the callbacks, the pre-armed toggle, the 44 dp floor, the
