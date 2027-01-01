@@ -16,6 +16,7 @@ library;
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:args/args.dart';
 import 'package:crux_mcp/crux_mcp.dart';
@@ -264,6 +265,24 @@ void main() {
           'top.u.b',
         ]);
       });
+    });
+
+    test('the published body schema gives the alias rule the answer keeps', () {
+      // The schema is the public spec of this body: its description must
+      // give the alias rule the answer follows (every name listed, total
+      // counts names, the budget counts signals read), not the rule before.
+      final schema =
+          jsonDecode(
+                File(
+                  p.join('spec', 'mcp', 'schemas', 'unknowns.body.schema.json'),
+                ).readAsStringSync(),
+              )
+              as Map<String, Object?>;
+      final description = schema['description']! as String;
+      expect(description, isNot(contains('listed once')));
+      expect(description, contains('is listed under each name'));
+      expect(description, contains('total counts names'));
+      expect(description, contains('the 50,000 budget counts signals read'));
     });
 
     test(
