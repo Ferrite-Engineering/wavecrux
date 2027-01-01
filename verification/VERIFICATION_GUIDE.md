@@ -3420,7 +3420,9 @@ register it.
      the same. With the window minimised or behind another, run the binary
      with no arguments: the running window comes to the front and nothing
      else starts. Run it with `--no-restore`: a second window starts, as
-     before. Use installed release builds: a debug or profile build hands
+     before. Quit WaveCrux, start it with `--no-restore`, then run the binary
+     with no arguments: the first window comes to the front and no second
+     window starts. Use installed release builds: a debug or profile build hands
      over links only.
    - These per-OS link checks are **MANUAL** and are Martin's, at a Windows
      machine and a Linux machine (the hand-off crosses real processes and the

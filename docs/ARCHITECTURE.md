@@ -155,7 +155,11 @@ absolute against the launch's working directory, are handed over as files; a
 launch with no arguments asks the running instance to come forward. Anything
 else (an option, two links, a file of another kind or one that is not there)
 hands nothing over and runs as its own instance, as every launch did before,
-so it can act on its options or report its files. A debug or profile build
+so it can act on its options or report its files. In a release build every
+launch that becomes the running instance accepts a later bare launch's
+request to come forward (`WaveCruxHandOver.acceptActivation`), whatever it was
+started with, so a first launch with `--no-restore` is still brought forward
+rather than leaving a second window. A debug or profile build
 (`flutter run`, an integration test) hands over links only, so it never
 vanishes into an installed WaveCrux that is running. A launch that handed
 something over exits; on Windows it first calls `AllowSetForegroundWindow`
