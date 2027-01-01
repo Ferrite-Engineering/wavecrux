@@ -26,6 +26,8 @@ import 'package:wavecrux/services/waveform/display_changes.dart';
 import 'package:wavecrux/services/waveform/window_data_source.dart';
 import 'package:wavecrux/services/waveform/window_read.dart';
 
+part 'backend_server_tiles.dart';
+
 /// Opens a file for the server (the server resolves `~`; reads run with the
 /// user's permissions).
 typedef BackendFileOpener = Future<BackendFileReader> Function(String path);
@@ -58,6 +60,7 @@ class BackendServer {
     this.lister,
     this.log,
     this.chunks = kChunkCount,
+    @visibleForTesting this.maxFrameBytes = kMaxFrameBytes,
     @visibleForTesting this.debugSkipSearchMerge = false,
   });
 
@@ -81,6 +84,10 @@ class BackendServer {
 
   /// Chunks of a wide pass; the tests lower it to cross chunk edges often.
   final int chunks;
+
+  /// The largest frame this server sends: [kMaxFrameBytes], which the tests
+  /// lower to cross it with small signals.
+  final int maxFrameBytes;
 
   /// The broken variant of a chunked search that keeps each chunk's matches
   /// as they are (a test proves the oracle catches it).
@@ -144,6 +151,14 @@ class BackendServer {
       _sendError(id, f.code, f.message, changes: f.changes);
     } on WaveformOpenException catch (e) {
       _sendError(id, BackendErrorCode.openFailed, e.reason);
+    } on BackendFrameTooLargeException catch (e) {
+      // The reply's content is larger than one frame: the request was well
+      // formed, so never `bad_request`.
+      _sendError(
+        id,
+        BackendErrorCode.tooLarge,
+        'The reply is too large for one frame: ${e.message}',
+      );
     } on BackendProtocolException catch (e) {
       _sendError(id, BackendErrorCode.badRequest, e.message);
     } on Object catch (e) {
@@ -154,7 +169,13 @@ class BackendServer {
     }
   }
 
-  void _send(int id, Map<String, Object?> fields, [Uint8List? body]) {
+  void _send(int id, Map<String, Object?> fields, [Uint8List? body]) =>
+      transport.send(_encodeReply(id, fields, body));
+
+  /// A reply's frame payload, its body compressed as `hello` agreed. Throws
+  /// [BackendFrameTooLargeException] when the frame, compressed, is over
+  /// [maxFrameBytes].
+  Uint8List _encodeReply(int id, Map<String, Object?> fields, Uint8List? body) {
     final header = <String, Object?>{'id': id, 'ok': true, ...fields};
     var b = body;
     final z = _z;
@@ -162,7 +183,86 @@ class BackendServer {
       b = z.compress(b);
       header['z'] = z.name;
     }
-    transport.send(BackendFrame(header, b).encodePayload());
+    return BackendFrame(header, b).encodePayload(limit: maxFrameBytes);
+  }
+
+  /// [_encodeReply], or null when the frame would be over the limit.
+  Uint8List? _tryEncodeReply(
+    int id,
+    Map<String, Object?> fields,
+    Uint8List body,
+  ) {
+    try {
+      return _encodeReply(id, fields, body);
+    } on BackendFrameTooLargeException {
+      return null;
+    }
+  }
+
+  /// The body bytes one reply part may carry before it is split: the frame
+  /// limit less room for the header and for deflate's worst-case growth
+  /// (about 5 bytes per 64 KiB it cannot compress).
+  int get _partBodyBudget => maxFrameBytes - 1024 - maxFrameBytes ~/ 1024;
+
+  /// Sends the §6.2 bodies of a `signal` or `window` reply, one per ref in
+  /// [reads]. The check is of the real frame, after compression. A ref whose
+  /// body alone cannot be framed goes back over the cap with the over-frame
+  /// flag (no changes), so the client says it is too large to load instead
+  /// of failing the request. When every body fits alone but not all of them
+  /// together, the request fails `too_large` and the client asks for fewer
+  /// refs at once. [fits] hears, before the reply goes or fails, the index
+  /// of each ref whose data fits a frame (what `signal` keeps resident for
+  /// the smaller requests that follow).
+  void _sendChanges(
+    int id,
+    List<String> refs,
+    List<WindowRead> reads, {
+    void Function(int index)? fits,
+  }) {
+    final fields = <String, Object?>{'refs': refs.length};
+    final bodies = [for (final r in reads) _changesBody(r)];
+    final whole = <int>{
+      for (var i = 0; i < reads.length; i++)
+        if (!reads[i].overCap) i,
+    };
+    final one = _tryEncodeReply(id, fields, packBodies(bodies));
+    if (one != null) {
+      whole.forEach(fits ?? (_) {});
+      transport.send(one);
+      return;
+    }
+    var marked = false;
+    for (final i in whole.toList()) {
+      // A body under half the frame fits alone whatever deflate does.
+      if (bodies[i].length <= _partBodyBudget ~/ 2) continue;
+      if (_tryEncodeReply(id, fields, packBodies([bodies[i]])) != null) {
+        continue;
+      }
+      bodies[i] = encodeChanges(
+        ChangesBody(
+          before: null,
+          changes: CompactChanges.empty,
+          total: reads[i].total,
+          overCap: true,
+          overFrame: true,
+        ),
+      );
+      whole.remove(i);
+      marked = true;
+    }
+    whole.forEach(fits ?? (_) {});
+    final trimmed = marked
+        ? _tryEncodeReply(id, fields, packBodies(bodies))
+        : null;
+    if (trimmed != null) {
+      transport.send(trimmed);
+      return;
+    }
+    throw _Fail(
+      BackendErrorCode.tooLarge,
+      'The data of ${refs.length} signals is too large for one frame '
+      'together; ask for fewer at once',
+    );
   }
 
   void _sendError(
@@ -209,9 +309,11 @@ class BackendServer {
           encodeHierarchy(_file(h).reader.rootScopes),
         );
       case BackendOp.signal:
-        return await _signal(h);
+        await _signal(id, h);
+        return null;
       case BackendOp.window:
-        return await _window(h);
+        await _window(id, h);
+        return null;
       case BackendOp.valuesAt:
         return await _valuesAt(h);
       case BackendOp.transition:
@@ -364,9 +466,7 @@ class BackendServer {
     return out.cast<WindowRead>();
   }
 
-  Future<(Map<String, Object?>, Uint8List?)> _signal(
-    Map<String, Object?> h,
-  ) async {
+  Future<void> _signal(int id, Map<String, Object?> h) async {
     final f = _file(h);
     final refs = _refs(h);
     final cap = _int(h, 'max_changes');
@@ -378,19 +478,15 @@ class BackendServer {
       cap,
       ReadPriority.bulk,
     );
-    for (var i = 0; i < refs.length; i++) {
-      final r = reads[i];
-      if (!r.overCap) _residency.put(f.id, refs[i], r.changes);
-    }
-    return (
-      <String, Object?>{'refs': refs.length},
-      packBodies([for (final r in reads) _changesBody(r)]),
+    _sendChanges(
+      id,
+      refs,
+      reads,
+      fits: (i) => _residency.put(f.id, refs[i], reads[i].changes),
     );
   }
 
-  Future<(Map<String, Object?>, Uint8List?)> _window(
-    Map<String, Object?> h,
-  ) async {
+  Future<void> _window(int id, Map<String, Object?> h) async {
     final f = _file(h);
     final refs = _refs(h);
     final start = _int(h, 'start');
@@ -406,10 +502,7 @@ class BackendServer {
       _int(h, 'max_changes'),
       ReadPriority.bulk,
     );
-    return (
-      <String, Object?>{'refs': refs.length},
-      packBodies([for (final r in reads) _changesBody(r)]),
-    );
+    _sendChanges(id, refs, reads);
   }
 
   Uint8List _changesBody(WindowRead r) => encodeChanges(
@@ -562,8 +655,13 @@ class BackendServer {
         {for (final t in tiles) t: _TileBuilder(t, tileTicks, tpc)},
     ];
     var part = 0;
+    // The finished tiles go out in parts, a new part before the bodies would
+    // pass the frame, so many refs or wide buses never make one reply over
+    // the limit.
+    final budget = _partBodyBudget;
     void sendFinished(int upTo, {required bool last}) {
-      final bodies = <Uint8List>[];
+      var bodies = <Uint8List>[];
+      var bytes = 0;
       for (var k = 0; k < refs.length; k++) {
         final done = [
           for (final b in builders[k].values)
@@ -574,7 +672,24 @@ class BackendServer {
           final w = ByteWriter()
             ..varint(k)
             ..bytes(encodeTile(b.build()));
-          bodies.add(w.take());
+          final entry = w.take();
+          // The entry and its length prefix in the packed list.
+          final cost = entry.length + 10;
+          if (cost > budget) {
+            throw _Fail(
+              BackendErrorCode.tooLarge,
+              'A tile of signal ${refs[k]} at level $level is '
+              '${entry.length} bytes, too large for one '
+              '$maxFrameBytes-byte frame',
+            );
+          }
+          if (bytes + cost > budget && bodies.isNotEmpty) {
+            _send(id, {'part': part++, 'more': true}, packBodies(bodies));
+            bodies = <Uint8List>[];
+            bytes = 0;
+          }
+          bodies.add(entry);
+          bytes += cost;
         }
       }
       _send(id, {'part': part++, 'more': !last}, packBodies(bodies));
@@ -696,6 +811,24 @@ class BackendServer {
       debugSkipMerge: debugSkipSearchMerge,
     );
     var part = 0;
+    final budget = _partBodyBudget;
+    // A batch whose matches (many refs, wide values) pass the frame goes in
+    // halves; a single match over it fails the search `too_large`.
+    void sendBatch(List<PatternMatch> batch, {required bool isLast}) {
+      final body = encodeMatches(batch, refs);
+      if (body.length > budget && batch.length > 1) {
+        final half = batch.length ~/ 2;
+        sendBatch(batch.sublist(0, half), isLast: false);
+        sendBatch(batch.sublist(half), isLast: isLast);
+        return;
+      }
+      _send(id, {
+        'part': part++,
+        'more': !isLast,
+        if (isLast) 'complete': !merger.overflowed,
+      }, body);
+    }
+
     void flush({required bool last}) {
       final closed = merger.takeClosed();
       final batches = <List<PatternMatch>>[
@@ -704,12 +837,7 @@ class BackendServer {
       ];
       if (last && batches.isEmpty) batches.add(const []);
       for (var i = 0; i < batches.length; i++) {
-        final isLast = last && i == batches.length - 1;
-        _send(id, {
-          'part': part++,
-          'more': !isLast,
-          if (isLast) 'complete': !merger.overflowed,
-        }, encodeMatches(batches[i], refs));
+        sendBatch(batches[i], isLast: last && i == batches.length - 1);
       }
     }
 
@@ -822,132 +950,7 @@ class BackendServer {
   }
 }
 
-/// Adds one chunk's exact data, `[a, b]` with the value before `a`, to the
-/// tiles it overlaps: each tile's entry value, its picks and its complete
-/// columns. With [magnitude] (an analog lane) each column also keeps its
-/// smallest and largest value by it.
-void _addChunk(
-  Map<int, _TileBuilder> tiles,
-  WindowRead r,
-  int a,
-  int b,
-  int tpc,
-  int tileTicks,
-  AnalogMagnitude? magnitude,
-) {
-  final c = r.changes;
-  for (final t in tiles.values) {
-    if (t.start >= a && t.start <= b) {
-      final i = c.lowerBoundGE(t.start);
-      t.entry = i > 0 ? c.valueAt(i - 1) : r.before;
-    }
-  }
-  if (c.isEmpty) return;
-  final picks = decimateCompact(
-    c,
-    0,
-    c.length,
-    ticksPerColumn: tpc.toDouble(),
-    magnitude: magnitude?.call,
-  );
-  // Complete columns: a column whose picks are all its changes.
-  var i = 0;
-  var p = 0;
-  while (i < c.length) {
-    final column = c.timeAt(i) ~/ tpc;
-    var j = i;
-    while (j < c.length && c.timeAt(j) ~/ tpc == column) {
-      j++;
-    }
-    var q = p;
-    while (q < picks.length && picks.timeAt(q) ~/ tpc == column) {
-      q++;
-    }
-    final tile = tiles[column * tpc ~/ tileTicks];
-    if (tile != null && q - p != j - i) tile.markIncomplete(column);
-    i = j;
-    p = q;
-  }
-  for (var k = 0; k < picks.length; k++) {
-    final time = picks.timeAt(k);
-    tiles[time ~/ tileTicks]?.add(time, picks.valueAt(k));
-  }
-}
-
 int _bytesOf(CompactChanges c) => c.memoryBytes;
-
-CompactChanges _concat(List<CompactChanges> parts) {
-  final n = parts.fold<int>(0, (s, c) => s + c.length);
-  if (n == 0) return CompactChanges.empty;
-  final times = Uint64List(n);
-  final offsets = Uint32List(n + 1);
-  final values = BytesBuilder(copy: false);
-  var at = 0;
-  var bytes = 0;
-  for (final c in parts) {
-    for (var i = 0; i < c.length; i++) {
-      times[at] = c.times[i];
-      offsets[at] = bytes + c.valueStart(i);
-      at++;
-    }
-    final len = c.valueByteLength;
-    values.add(Uint8List.sublistView(c.valueBuf, 0, len));
-    bytes += len;
-  }
-  offsets[n] = bytes;
-  final buf = values.takeBytes();
-  return compactFromOffsets(times, offsets, buf);
-}
-
-class _TileBuilder {
-  _TileBuilder(this.index, int tileTicks, this.tpc)
-    : start = index * tileTicks,
-      end = (index + 1) * tileTicks - 1;
-
-  final int index;
-  final int start;
-  final int end;
-  final int tpc;
-  String? entry;
-  bool sent = false;
-  final List<int> _times = [];
-  final List<String> _values = [];
-  final Uint8List _complete = Uint8List(kTileColumns ~/ 8)
-    ..fillRange(0, kTileColumns ~/ 8, 0xFF);
-
-  void add(int time, String value) {
-    _times.add(time);
-    _values.add(value);
-  }
-
-  void markIncomplete(int column) {
-    final c = column - start ~/ tpc;
-    _complete[c ~/ 8] &= ~(1 << (c % 8)) & 0xFF;
-  }
-
-  TileBody build() {
-    final n = _times.length;
-    final offsets = Uint32List(n + 1);
-    final values = BytesBuilder();
-    for (var i = 0; i < n; i++) {
-      offsets[i] = values.length;
-      values.add(_values[i].codeUnits);
-    }
-    offsets[n] = values.length;
-    return TileBody(
-      index: index,
-      entry: entry,
-      picks: n == 0
-          ? CompactChanges.empty
-          : CompactChanges(
-              times: List<int>.of(_times),
-              valueOffsets: offsets,
-              valueBuf: values.takeBytes(),
-            ),
-      complete: _complete,
-    );
-  }
-}
 
 class _OpenFile {
   _OpenFile(this.id, this.path, this.reader);

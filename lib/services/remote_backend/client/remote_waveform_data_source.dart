@@ -3,6 +3,7 @@
 
 import 'dart:async';
 import 'dart:collection';
+import 'dart:typed_data';
 
 import 'package:wavecrux/domain/enums/timescale_unit.dart';
 import 'package:wavecrux/domain/interfaces/waveform_data_source.dart';
@@ -241,12 +242,10 @@ class RemoteWaveformDataSource
   }
 
   Future<void> _fetchSignals(List<String> refs) async {
-    final reply = await client.request(BackendOp.signal, {
+    final bodies = await _changesBodies(BackendOp.signal, refs, {
       'file': _fileId,
-      'refs': refs,
       'max_changes': signalCap,
     });
-    final bodies = unpackBodies(reply.body);
     RemoteSignalTooLargeException? tooLarge;
     final fitting = <String, CompactChanges>{};
     for (var i = 0; i < refs.length; i++) {
@@ -256,15 +255,49 @@ class RemoteWaveformDataSource
           signalRef: refs[i],
           changes: b.changeCount,
           cap: signalCap,
+          overFrame: b.overFrame,
         );
         continue;
       }
       fitting[refs[i]] = b.changes;
     }
     // All of the batch or none of it: eviction never removes a signal this
-    // load just put (RemoteAnalysisBudgetException instead).
+    // load just put (RemoteAnalysisBudgetException instead). A batch the
+    // server answered in smaller requests is still put once, here.
     analysis.putAll(fitting);
     if (tooLarge != null) throw tooLarge;
+  }
+
+  /// The §6.2 bodies of [refs] from `signal` or `window` ([op], with
+  /// [fields]), one per ref in order. A server answers `too_large` when the
+  /// bodies fit one frame each but not together: the refs are asked for
+  /// again in halves. (A ref too large for a frame alone comes back over the
+  /// cap, flagged; a server that still answers `too_large` for one ref gets
+  /// [RemoteSignalTooLargeException].)
+  Future<List<Uint8List>> _changesBodies(
+    String op,
+    List<String> refs,
+    Map<String, Object?> fields,
+  ) async {
+    try {
+      final reply = await client.request(op, {...fields, 'refs': refs});
+      return unpackBodies(reply.body);
+    } on BackendRequestException catch (e) {
+      if (e.code != BackendErrorCode.tooLarge) rethrow;
+      if (refs.length == 1) {
+        throw RemoteSignalTooLargeException(
+          signalRef: refs.single,
+          changes: e.changes ?? 0,
+          cap: signalCap,
+          overFrame: e.changes == null,
+        );
+      }
+      final half = refs.length ~/ 2;
+      return [
+        ...await _changesBodies(op, refs.sublist(0, half), fields),
+        ...await _changesBodies(op, refs.sublist(half), fields),
+      ];
+    }
   }
 
   @override
@@ -372,14 +405,12 @@ class RemoteWaveformDataSource
     int start,
     int end,
   ) async {
-    final reply = await client.request(BackendOp.window, {
+    final bodies = await _changesBodies(BackendOp.window, signalRefs, {
       'file': _fileId,
-      'refs': signalRefs,
       'start': start,
       'end': end,
       'max_changes': signalCap,
     });
-    final bodies = unpackBodies(reply.body);
     // The window lives outside the analysis set, so it answers to the same
     // budget in total: the encoded bodies first (cheap, and in practice
     // smaller than what they decode to: packed times are 8 bytes a change),
@@ -406,6 +437,7 @@ class RemoteWaveformDataSource
           signalRef: signalRefs[i],
           changes: b.changeCount,
           cap: signalCap,
+          overFrame: b.overFrame,
         );
       }
       decoded += b.changes.memoryBytes;

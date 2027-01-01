@@ -252,7 +252,8 @@ class ChangesBody {
     required this.changes,
     this.total,
     this.overCap = false,
-  });
+    this.overFrame = false,
+  }) : assert(!overFrame || overCap, 'over the frame is over the cap');
 
   final String? before;
   final CompactChanges changes;
@@ -262,6 +263,11 @@ class ChangesBody {
   final int? total;
   final bool overCap;
 
+  /// Set with [overCap] when the changes are within the request's cap but
+  /// their data is larger than one frame (spec §2): the body carries only
+  /// the count, as past the cap.
+  final bool overFrame;
+
   int get changeCount => total ?? changes.length;
 }
 
@@ -270,7 +276,9 @@ class ChangesBody {
 Uint8List encodeChanges(ChangesBody b) {
   final c = b.changes;
   final w = ByteWriter()
-    ..varint((b.before != null ? 1 : 0) | (b.overCap ? 2 : 0));
+    ..varint(
+      (b.before != null ? 1 : 0) | (b.overCap ? 2 : 0) | (b.overFrame ? 4 : 0),
+    );
   if (b.before != null) w.block(latin1.encode(b.before!));
   w
     ..varint(b.changeCount)
@@ -314,6 +322,8 @@ ChangesBody decodeChanges(Uint8List body) {
     changes: compactFromOffsets(times, offsets, values),
     total: total,
     overCap: flags & 2 != 0,
+    // Bit 2 means something only with bit 1.
+    overFrame: flags & 6 == 6,
   );
 }
 

@@ -323,13 +323,15 @@ extension WaveformDataSourceNavigation on WaveformDataSource {
   }
 }
 
-/// A remote signal has more changes than an analysis may load whole: the
-/// analysis says so instead of running on part of the signal.
+/// A remote signal has more changes than an analysis may load whole, or
+/// more data than one reply of the remote backend carries ([overFrame]):
+/// the analysis says so instead of running on part of the signal.
 class RemoteSignalTooLargeException implements Exception {
   const RemoteSignalTooLargeException({
     required this.signalRef,
     required this.changes,
     required this.cap,
+    this.overFrame = false,
   });
 
   final String signalRef;
@@ -341,10 +343,17 @@ class RemoteSignalTooLargeException implements Exception {
   /// The most an analysis loads.
   final int cap;
 
+  /// The changes are within [cap], but their data is larger than one frame
+  /// of the remote backend's protocol (16 MiB): the reason is bytes, not
+  /// the change count.
+  final bool overFrame;
+
   @override
-  String toString() =>
-      'Signal $signalRef has $changes changes, over the $cap an analysis '
-      'loads';
+  String toString() => overFrame
+      ? 'Signal $signalRef has $changes changes, more data than one reply '
+            'of the remote backend carries'
+      : 'Signal $signalRef has $changes changes, over the $cap an analysis '
+            'loads';
 }
 
 /// Remote signals that do not fit the client's analysis budget together (or

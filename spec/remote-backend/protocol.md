@@ -43,7 +43,10 @@ N - 4 - H bytes  the body (binary, possibly empty)
 ```
 
 `N` must not exceed 16 MiB (16,777,216). Either end that receives an
-oversized or malformed frame closes the connection. The server writes only
+oversized or malformed frame closes the connection. A server never sends one:
+a reply whose content would not fit is split into parts where its operation
+allows (`range`, `search`), marks a ref over the cap (`signal`, `window`, §5),
+or fails with `too_large`. The server writes only
 frames to stdout; its log goes to stderr, which a client may show but must
 not parse.
 
@@ -107,7 +110,7 @@ A reply header is `{"id": <int>, "ok": true, ...fields}` or
 | `bad_request` | A missing or malformed field |
 | `open_failed` | The file could not be opened or parsed (the message says why) |
 | `not_found` | No such open file |
-| `too_large` | More changes than the request allows; `error.changes` holds the count |
+| `too_large` | More changes than the request allows (`error.changes` holds the count), or a reply too large for one frame (§2.2; no `changes`) |
 | `cancelled` | The client cancelled the request |
 | `unsupported` | An operation the server does not serve, or another protocol major |
 | `internal` | Anything else |
@@ -171,7 +174,14 @@ Notes:
   `caps` lists it.
 - `signal` and `window` return exact data. Past `max_changes` a ref's body
   carries only the count and the over-cap flag: an analysis then says so
-  rather than running on part of a signal.
+  rather than running on part of a signal. A ref within `max_changes` whose
+  body alone does not fit one frame (after compression) is answered the same
+  way with the over-frame flag as well (§6.2). When every ref's body fits a
+  frame alone but not all of them together, the request fails with
+  `too_large` and no `changes`; the client asks again for fewer refs at once.
+- `range` and `search` start a new part before a part's body would pass the
+  frame. A single tile or match too large for one frame fails the request
+  with `too_large`.
 - `transition` finds the first change strictly after `time` or the last one
   strictly before it.
 - `list` is for a desktop client's file browser; the VS Code relay refuses it.
@@ -217,7 +227,8 @@ every child list keep the order the engine reports.
 ### 6.2 Changes
 
 ```
-varint flags             bit 0: a value before the span follows; bit 1: over the cap
+varint flags             bit 0: a value before the span follows; bit 1: over the cap;
+                         bit 2 (with bit 1): within the cap, too large for one frame
 [varint len, bytes]      the value in effect just before the span
 varint total             changes in the span, counted past the cap
 varint n                 changes carried (0 when over the cap)
@@ -280,7 +291,7 @@ n × (varint time, varint length,
 ```
 
 `R` is the number of `refs`, in request order. A part holds at most 4096
-matches.
+matches, and fewer when that many would not fit one frame.
 
 A server may search in chunks (in search order), each over the exact data of
 its span with the values at its start; it must then join a match that ends at

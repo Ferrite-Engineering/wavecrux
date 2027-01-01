@@ -45,6 +45,20 @@ class BackendProtocolException implements Exception {
   String toString() => message;
 }
 
+/// A frame this end was about to send is over the frame limit: the content
+/// is too large for one frame, not a malformed request, so a server answers
+/// it `too_large`, never `bad_request`.
+class BackendFrameTooLargeException extends BackendProtocolException {
+  BackendFrameTooLargeException({required this.bytes, required this.limit})
+    : super('A frame of $bytes bytes is over the $limit-byte limit');
+
+  /// The frame's size, length prefix excluded.
+  final int bytes;
+
+  /// The limit it passed.
+  final int limit;
+}
+
 /// One frame: its header and its body (empty when it has none).
 class BackendFrame {
   BackendFrame(this.header, [Uint8List? body]) : body = body ?? _empty;
@@ -80,14 +94,13 @@ class BackendFrame {
   final Uint8List body;
 
   /// The frame's payload: `u32` header length, the header's UTF-8 JSON, the
-  /// body. The transport adds the outer `u32` length prefix.
-  Uint8List encodePayload() {
+  /// body. The transport adds the outer `u32` length prefix. Throws
+  /// [BackendFrameTooLargeException] past [limit] (a test lowers it).
+  Uint8List encodePayload({int limit = kMaxFrameBytes}) {
     final headerBytes = utf8.encode(jsonEncode(header));
     final n = 4 + headerBytes.length + body.length;
-    if (n > kMaxFrameBytes) {
-      throw BackendProtocolException(
-        'A frame of $n bytes is over the $kMaxFrameBytes-byte limit',
-      );
+    if (n > limit) {
+      throw BackendFrameTooLargeException(bytes: n, limit: limit);
     }
     final out = Uint8List(n);
     ByteData.sublistView(out).setUint32(0, headerBytes.length, Endian.little);
