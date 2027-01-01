@@ -1,9 +1,9 @@
-# WaveCrux remote backend protocol, version 1.0
+# WaveCrux remote backend protocol, version 1.1
 
 The protocol between a waveform viewer and a backend that holds the dump: the
 viewer asks for the hierarchy, tiles of what a pixel column shows, exact data
-over a window, values and edges; the backend reads the file where it lives and
-answers. The dump's bytes never cross the link. This document is normative;
+over a window, values and edges, pattern searches; the backend reads the file
+where it lives and answers. The dump's bytes never cross the link. This document is normative;
 the reference implementation is `lib/services/remote_backend/` (Apache-2.0).
 
 Two transports carry it: a child process's stdio (`wavecrux serve --stdio`,
@@ -115,15 +115,35 @@ A reply header is `{"id": <int>, "ok": true, ...fields}` or
 A reply may come in parts: each part carries `"part": <n>` and `"more":
 true` until the last, which carries `"more": false`.
 
+### 3.1 Request order
+
+A server reads each open file one read at a time, and when a read finishes it
+starts the most urgent one waiting, in arrival order within a class:
+
+1. small: `values_at`, `transition`;
+2. `range`;
+3. bulk: `signal`, `window`, `search`.
+
+A request read in chunks queues its next chunk as the previous one finishes,
+before the server picks again, so it keeps its place in its class: a cursor
+value waits at most for the read in progress, never behind a queue of loads.
+Requests that read nothing (`status`, `ping`, `cancel`, `list`) are answered
+at once.
+
 ## 4. Versions and capabilities
 
-`hello` is the first request. The client sends `{"protocol": 1, "minor": 0,
+`hello` is the first request. The client sends `{"protocol": 1, "minor": 1,
 "product": "...", "caps": [...], "z": ["deflate", "none"]}`; the server
-answers `{"protocol": 1, "minor": 0, "product": "...", "caps": [...], "z":
+answers `{"protocol": 1, "minor": 1, "product": "...", "caps": [...], "z":
 "<chosen>", "budget": <bytes>}`. A different major fails with `unsupported`
 naming both. Within a major, fields are additive and a client must not send an
 operation the server did not list in `caps`; an unknown operation gets
 `unsupported`. An end must ignore header fields it does not know.
+
+Minor 1 adds `search` (listed in `caps`) and `range`'s `magnitude`. A server
+of minor 0 ignores `magnitude` and would answer tiles without each column's
+min and max, so a client sends `magnitude` only to a server whose `minor` is
+at least 1, and otherwise reads an analog lane whole.
 
 ## 5. Operations
 
@@ -133,11 +153,12 @@ operation the server did not list in `caps`; an unknown operation gets
 | `open` | `path` (the server's path; `~` is its home) | `file` (id), `format`, `timescale` (`{factor, unit}` or null), `start`, `end`, `date`, `version`, `scopes`, `vars`, `size`, `mtime` |
 | `close` | `file` | empty |
 | `hierarchy` | `file` | body: §6.1 |
-| `range` | `file`, `refs`, `level`, `tiles` | parts, each a packed list (§6.4) of tile entries |
+| `range` | `file`, `refs`, `level`, `tiles`; `magnitude` (1.1, optional) | parts, each a packed list (§6.4) of tile entries |
 | `signal` | `file`, `refs`, `max_changes` | `refs` count; body: a packed list of §6.2 bodies, one per ref |
 | `window` | `file`, `refs`, `start`, `end`, `max_changes` | as `signal`, over `[start, end]` |
 | `values_at` | `file`, `refs`, `time` | `values`: one string or null per ref |
 | `transition` | `file`, `ref`, `time`, `dir` (`next` or `prev`) | `found`; with it `time` and `value` |
+| `search` (1.1) | `file`, `refs`, `expr`, `start`, `end`, `dir` (`next` or `prev`, default `next`), `limit` | parts, each a §6.5 body; the last carries `complete` |
 | `list` | `dir` | `entries`: `{name, dir, size, mtime}` (directories and waveform files) |
 | `status` | | `resident`, `budget`, `files` |
 | `cancel` | `target` (the id to cancel) | empty; the target answers `cancelled` |
@@ -155,7 +176,22 @@ Notes:
   strictly before it.
 - `list` is for a desktop client's file browser; the VS Code relay refuses it.
 - The server may answer small requests (`values_at`, `transition`, `status`,
-  `ping`) while a long one runs.
+  `ping`) while a long one runs (§3.1).
+- `range`'s `magnitude`, when present, is a list parallel to `refs`: null for
+  a digital lane, or the reading an analog lane plots, `{"kind": "real"}` (the
+  value as a decimal number) or `{"kind": "format", "bits": <width>,
+  "format": "<display format>", "q": {"m", "n", "signed"}}` (a bus read as a
+  number by a built-in display format, `q` for the fixed-point format only).
+  Each column of that lane also keeps its smallest and largest value by the
+  reading (§6.3). Anything else fails with `bad_request`.
+- `search` finds the regions of `[start, end)` where `expr` holds, as one pass
+  of the reference pattern search over the whole range does: adjacent true
+  intervals are one match, a region true at `start` opens there and one still
+  true at `end` closes there, and each match carries the value of each of
+  `refs` at its start. `refs` are exactly the signals `expr` names, each once.
+  `limit` is the most matches the search returns; `complete` is false only
+  when the limit stopped the scan before `end` (or before `start` for
+  `prev`, which returns the matches in reverse time order).
 
 ## 6. Bodies
 
@@ -200,8 +236,10 @@ A level `k` lays columns of `2^k` ticks from tick 0; a tile is 1024 columns,
 so tile `i` covers ticks `[i × 1024 × 2^k, (i + 1) × 1024 × 2^k)`. Its picks are
 what one pass of the column decimation keeps in each of its columns: the
 first and last change, the first differing value when those two match, the
-first change carrying `x`. A column is *complete* when it kept every change it
-holds.
+first change carrying `x`, and for an analog lane (`magnitude`) the first
+change with the smallest and the first with the largest value by its reading
+(values with no number, such as `x`, skipped). A column is *complete* when it
+kept every change it holds.
 
 ```
 varint index
@@ -212,11 +250,42 @@ varint len, §6.2 body    the picks, with the value before the tile's first tick
 A server reading a wide span in chunks must put every chunk edge on a column
 edge of the requested level, so each column's picks equal a single pass's.
 
+A client reducing tile columns to pixel columns takes the min and max of an
+analog lane's picks per pixel column; where a pixel edge cuts a tile column
+that did not keep every change, both pixel columns it separates also take that
+tile column's min and max, so a curve never swings narrower than the local
+reduction.
+
 ### 6.4 Packed lists
 
 A reply carrying one body per item concatenates them, each preceded by its
 length as a varint. A `range` entry is `varint ref index` followed by a §6.3
 tile.
+
+### 6.5 Search
+
+`expr` is a JSON tree: a condition `{"ref": "<signal ref>", "op": "<op>",
+"value": "<literal>"}` with `op` one of `eq`, `ne`, `gt`, `lt`, `ge`, `le`,
+`any` (some bit of the value set) and `all` (every bit of the value set), and
+the literal as a viewer takes it (`0x1F`, `0b1010`, `42`); or `{"and": [a,
+b]}`, `{"or": [a, b]}`, `{"not": e}`. A tree deeper than 64 fails with
+`bad_request`.
+
+A part's body holds its matches:
+
+```
+varint n                 matches in this part
+n × (varint time, varint length,
+     R × (varint len, bytes))   the value of each of refs at the match's start
+```
+
+`R` is the number of `refs`, in request order. A part holds at most 4096
+matches.
+
+A server may search in chunks (in search order), each over the exact data of
+its span with the values at its start; it must then join a match that ends at
+a chunk's end with one that starts at the next chunk's start, keeping the
+earlier start and its values, so the matches equal a single pass's.
 
 ## 7. The server
 

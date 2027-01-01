@@ -6,17 +6,25 @@ import 'dart:collection';
 
 import 'package:wavecrux/domain/enums/timescale_unit.dart';
 import 'package:wavecrux/domain/interfaces/waveform_data_source.dart';
+import 'package:wavecrux/domain/models/pattern_expression.dart';
+import 'package:wavecrux/domain/models/pattern_match.dart';
+import 'package:wavecrux/domain/models/pattern_search_result.dart';
 import 'package:wavecrux/domain/models/scope.dart';
 import 'package:wavecrux/domain/models/signal_change.dart';
 import 'package:wavecrux/domain/models/signal_filter.dart';
+import 'package:wavecrux/domain/models/time_range.dart';
 import 'package:wavecrux/domain/models/timescale.dart';
 import 'package:wavecrux/domain/models/variable.dart';
 import 'package:wavecrux/services/remote_backend/client/backend_client.dart';
 import 'package:wavecrux/services/remote_backend/client/display_tiles.dart';
 import 'package:wavecrux/services/remote_backend/protocol/bodies.dart';
 import 'package:wavecrux/services/remote_backend/protocol/messages.dart';
+import 'package:wavecrux/services/remote_backend/protocol/search_codec.dart';
+import 'package:wavecrux/services/value_format/analog_magnitude.dart';
 import 'package:wavecrux/services/waveform/compact_changes.dart';
 import 'package:wavecrux/services/waveform/display_changes.dart';
+import 'package:wavecrux/services/waveform/window_data_source.dart';
+import 'package:wavecrux/services/waveform/window_read.dart';
 
 /// A [WaveformDataSource] over a remote backend: the dump stays on the
 /// server; the client holds the hierarchy, the signals an analysis loaded
@@ -39,6 +47,7 @@ class RemoteWaveformDataSource
         HoldableSignalSource,
         CompactChangesSource,
         RemoteQuerySource,
+        RemoteSearchSource,
         DisplayWindowSource {
   RemoteWaveformDataSource(
     this.client, {
@@ -46,6 +55,7 @@ class RemoteWaveformDataSource
     int analysisBudgetBytes = kDefaultAnalysisBudgetBytes,
     int tileBudgetBytes = TileCache.kDesktopBudgetBytes,
     this.ownsClient = false,
+    this.searchMatchLimit = kSearchMatchLimit,
   }) : analysis = AnalysisSet(analysisBudgetBytes),
        tileCache = TileCache(tileBudgetBytes);
 
@@ -58,8 +68,14 @@ class RemoteWaveformDataSource
   /// The analysis set's budget in the webview, whose heap is the browser's.
   static const int kWebviewAnalysisBudgetBytes = 128 * 1024 * 1024;
 
+  /// The most matches one remote pattern search returns.
+  static const int kSearchMatchLimit = 1 << 20;
+
   final BackendClient client;
   final int signalCap;
+
+  /// The most matches [searchAsync] returns; more fail the search.
+  final int searchMatchLimit;
 
   /// Whether [close] also ends [client]'s connection: the webview opens one
   /// connection per file, so closing the file ends it (and the host stops
@@ -76,6 +92,10 @@ class RemoteWaveformDataSource
   static const int _kValueCacheEntries = 4096;
 
   int _displayLevel = 0;
+
+  /// The analog reading each ref was last shown with ([TileKey.variant]),
+  /// empty or absent for a digital lane.
+  Map<String, String> _variants = const {};
   final Map<TileKey, _TileFetch> _inflight = {};
   final Set<_TileFetch> _fetches = {};
   final StreamController<void> _updates = StreamController<void>.broadcast();
@@ -377,7 +397,7 @@ class RemoteWaveformDataSource
       encoded += b.length;
     }
     if (encoded > budget) throw overBudget(encoded);
-    final data = <String, ChangesBody>{};
+    final data = <String, WindowRead>{};
     var decoded = 0;
     for (var i = 0; i < signalRefs.length; i++) {
       final b = decodeChanges(bodies[i]);
@@ -390,7 +410,12 @@ class RemoteWaveformDataSource
       }
       decoded += b.changes.memoryBytes;
       if (decoded > budget) throw overBudget(decoded);
-      data[signalRefs[i]] = b;
+      data[signalRefs[i]] = WindowRead(
+        before: b.before,
+        changes: b.changes,
+        total: b.changeCount,
+        overCap: false,
+      );
     }
     return WindowDataSource(
       start: start,
@@ -402,18 +427,57 @@ class RemoteWaveformDataSource
     );
   }
 
+  @override
+  bool get servesSearch => client.supports(BackendOp.search);
+
+  @override
+  Future<PatternSearchResult> searchAsync(
+    PatternExpression expression,
+    int start,
+    int end,
+  ) async {
+    final refs = expression.signalPaths.toList();
+    final matches = <PatternMatch>[];
+    var complete = false;
+    await for (final part in client.requestParts(BackendOp.search, {
+      'file': _fileId,
+      'refs': refs,
+      'expr': encodePatternExpression(expression),
+      'start': start,
+      'end': end,
+      'dir': 'next',
+      'limit': searchMatchLimit,
+    })) {
+      matches.addAll(decodeMatches(part.body, refs));
+      if (!part.more) complete = part.header['complete'] == true;
+    }
+    // More matches than one search returns: fail, never the first ones as
+    // if they were all.
+    if (!complete) throw RemoteSearchLimitException(limit: searchMatchLimit);
+    return PatternSearchResult(
+      matches: matches,
+      expression: expression,
+      searchRange: TimeRange(start: start, end: end),
+    );
+  }
+
   /// Tiles of [signalRefs] at [level] (2^level ticks per column), as each
-  /// reply part arrives: `(ref index, tile)`.
+  /// reply part arrives: `(ref index, tile)`. [magnitudes], parallel to
+  /// [signalRefs], names the analog lanes' readings (null for a digital
+  /// lane); only a server of protocol 1.1 or later reads it ([drawsAnalog]).
   Stream<(int, TileBody)> tiles(
     List<String> signalRefs,
     int level,
-    List<int> tileIndexes,
-  ) async* {
+    List<int> tileIndexes, {
+    List<AnalogMagnitude?>? magnitudes,
+  }) async* {
     final parts = client.requestParts(BackendOp.range, {
       'file': _fileId,
       'refs': signalRefs,
       'level': level,
       'tiles': tileIndexes,
+      if (magnitudes != null && magnitudes.any((m) => m != null))
+        'magnitude': [for (final m in magnitudes) m?.toWire()],
     });
     await for (final part in parts) {
       for (final entry in unpackBodies(part.body)) {
@@ -455,11 +519,20 @@ class RemoteWaveformDataSource
     return (level, first, last);
   }
 
+  /// Whether the server builds an analog lane's min and max (protocol 1.1
+  /// or later); an older one gets no `magnitude` and the viewer loads analog
+  /// lanes whole.
+  @override
+  bool get drawsAnalog => (client.hello?.minor ?? 0) >= 1;
+
+  String _variantOf(String signalRef) => _variants[signalRef] ?? '';
+
   @override
   Future<void> ensureDisplay(
     List<String> signalRefs,
-    DisplayWindow window,
-  ) async {
+    DisplayWindow window, {
+    Map<String, AnalogMagnitude> magnitudes = const {},
+  }) async {
     if (_file == null) return;
     final (level, first, last) = _span(window);
     _displayLevel = level;
@@ -467,9 +540,14 @@ class RemoteWaveformDataSource
     // failed are asked again below, as missing.
     _failedValues.clear();
     final refs = signalRefs.toSet();
+    final analog = drawsAnalog ? magnitudes : const <String, AnalogMagnitude>{};
+    _variants = {
+      for (final r in refs)
+        if (analog[r] != null) r: analog[r]!.key,
+    };
     final needed = <TileKey>{
       for (final r in refs)
-        for (var i = first; i <= last; i++) TileKey(r, level, i),
+        for (var i = first; i <= last; i++) TileKey(r, level, i, _variantOf(r)),
     };
     tileCache.pin(needed);
     // A view change stops the fetches the new view does not need.
@@ -482,7 +560,7 @@ class RemoteWaveformDataSource
       if (analysis.contains(r)) continue;
       final missing = <int>[];
       for (var i = first; i <= last; i++) {
-        final key = TileKey(r, level, i);
+        final key = TileKey(r, level, i, _variantOf(r));
         if (tileCache.contains(key)) continue;
         final f = _inflight[key];
         if (f != null) {
@@ -496,26 +574,36 @@ class RemoteWaveformDataSource
     }
     // One `range` per set of refs missing the same tiles (usually one).
     for (final (indexes, groupRefs) in groups.values) {
-      waits.add(_fetchTiles(groupRefs, level, indexes));
+      waits.add(
+        _fetchTiles(groupRefs, level, indexes, [
+          for (final r in groupRefs) analog[r],
+        ]),
+      );
     }
     await Future.wait(waits);
   }
 
-  Future<void> _fetchTiles(List<String> refs, int level, List<int> indexes) {
+  Future<void> _fetchTiles(
+    List<String> refs,
+    int level,
+    List<int> indexes,
+    List<AnalogMagnitude?> magnitudes,
+  ) {
+    final variants = [for (final m in magnitudes) m?.key ?? ''];
     final fetch = _TileFetch({
-      for (final r in refs)
-        for (final i in indexes) TileKey(r, level, i),
+      for (var k = 0; k < refs.length; k++)
+        for (final i in indexes) TileKey(refs[k], level, i, variants[k]),
     }, this);
     _failedTiles.removeAll(fetch.keys);
     for (final k in fetch.keys) {
       _inflight[k] = fetch;
     }
     _fetches.add(fetch);
-    fetch.sub = tiles(refs, level, indexes).listen(
+    fetch.sub = tiles(refs, level, indexes, magnitudes: magnitudes).listen(
       (entry) {
         final (k, tile) = entry;
         if (k >= refs.length) return;
-        final key = TileKey(refs[k], level, tile.index);
+        final key = TileKey(refs[k], level, tile.index, variants[k]);
         if (identical(_inflight[key], fetch)) _inflight.remove(key);
         tileCache.put(key, tile);
         _scheduleUpdate();
@@ -546,25 +634,43 @@ class RemoteWaveformDataSource
     });
   }
 
-  TileBody? _tile(String signalRef, int level, int index) =>
-      tileCache.get(TileKey(signalRef, level, index));
+  TileBody? _tile(
+    String signalRef,
+    int level,
+    int index, [
+    String variant = '',
+  ]) => tileCache.get(TileKey(signalRef, level, index, variant));
 
   @override
-  bool isDisplayReady(String signalRef, DisplayWindow window) {
+  bool isDisplayReady(
+    String signalRef,
+    DisplayWindow window, {
+    AnalogMagnitude? magnitude,
+  }) {
     if (analysis.contains(signalRef)) return true;
     final (level, first, last) = _span(window);
+    final variant = magnitude?.key ?? '';
     for (var i = first; i <= last; i++) {
-      if (!tileCache.contains(TileKey(signalRef, level, i))) return false;
+      if (!tileCache.contains(TileKey(signalRef, level, i, variant))) {
+        return false;
+      }
     }
     return true;
   }
 
   @override
-  bool displayFailed(String signalRef, DisplayWindow window) {
+  bool displayFailed(
+    String signalRef,
+    DisplayWindow window, {
+    AnalogMagnitude? magnitude,
+  }) {
     if (_failedTiles.isEmpty || analysis.contains(signalRef)) return false;
     final (level, first, last) = _span(window);
+    final variant = magnitude?.key ?? '';
     for (var i = first; i <= last; i++) {
-      if (_failedTiles.contains(TileKey(signalRef, level, i))) return true;
+      if (_failedTiles.contains(TileKey(signalRef, level, i, variant))) {
+        return true;
+      }
     }
     return false;
   }
@@ -576,6 +682,7 @@ class RemoteWaveformDataSource
     int end, {
     required double ticksPerColumn,
     double columnOrigin = 0,
+    AnalogMagnitude? magnitude,
   }) {
     final whole = analysis.get(signalRef);
     if (whole != null) {
@@ -585,17 +692,20 @@ class RemoteWaveformDataSource
         whole.lowerBoundGE(end),
         ticksPerColumn: ticksPerColumn,
         columnOrigin: columnOrigin,
+        magnitude: magnitude?.call,
       );
     }
     final level = tileLevelFor(ticksPerColumn);
     final last = end > _end + 1 ? _end + 1 : end;
+    final variant = magnitude?.key ?? '';
     return reduceTiles(
-      tileAt: (i) => _tile(signalRef, level, i),
+      tileAt: (i) => _tile(signalRef, level, i, variant),
       level: level,
       start: start,
       end: last,
       ticksPerColumn: ticksPerColumn,
       columnOrigin: columnOrigin,
+      magnitude: magnitude?.call,
     )?.changes;
   }
 
@@ -605,8 +715,9 @@ class RemoteWaveformDataSource
       return DisplayValue(valueAt(signalRef, time));
     }
     final level = _displayLevel;
+    final variant = _variantOf(signalRef);
     final fromTiles = tileValueAt(
-      tileAt: (i) => _tile(signalRef, level, i),
+      tileAt: (i) => _tile(signalRef, level, i, variant),
       level: level,
       time: time,
     );
@@ -632,8 +743,9 @@ class RemoteWaveformDataSource
   }) {
     if (_file == null) return const TileAnswer.unknown();
     final level = _displayLevel;
+    final variant = _variantOf(signalRef);
     return tileTransition(
-      tileAt: (i) => _tile(signalRef, level, i),
+      tileAt: (i) => _tile(signalRef, level, i, variant),
       level: level,
       time: time,
       next: next,
@@ -845,103 +957,4 @@ class AnalysisSet {
       remove(ref);
     }
   }
-}
-
-/// Exact data of some signals over `[start, end]`: what [exactWindow]
-/// returns. Its queries answer inside the window; outside it they give the
-/// not-loaded answers (null, empty), never a guess.
-class WindowDataSource implements WaveformDataSource, CompactChangesSource {
-  WindowDataSource({
-    required this.start,
-    required this.end,
-    required Map<String, ChangesBody> data,
-    required List<Scope> rootScopes,
-    required List<Variable> variables,
-    required Timescale? timescale,
-  }) : _data = data,
-       _roots = rootScopes,
-       _vars = variables,
-       _timescale = timescale;
-
-  final int start;
-  final int end;
-  final Map<String, ChangesBody> _data;
-  final List<Scope> _roots;
-  final List<Variable> _vars;
-  final Timescale? _timescale;
-
-  @override
-  Future<void> openFile(String path) async =>
-      throw UnsupportedError('a window is not opened');
-
-  @override
-  void close() {}
-
-  @override
-  List<Scope> get rootScopes => _roots;
-
-  @override
-  List<Variable> findVariables(SignalFilter filter) =>
-      _vars.where(filter.matches).toList();
-
-  @override
-  Future<void> loadSignal(String signalRef) async {}
-
-  @override
-  bool isSignalLoaded(String signalRef) => _data.containsKey(signalRef);
-
-  @override
-  Future<void> unloadSignal(String signalRef) async {}
-
-  @override
-  CompactChanges? compactChangesFor(String signalRef) =>
-      _data[signalRef]?.changes;
-
-  @override
-  String? valueAt(String signalRef, int time) {
-    final d = _data[signalRef];
-    if (d == null || time < start || time > end) return null;
-    final i = d.changes.upperBoundLE(time);
-    return i < 0 ? d.before : d.changes.valueAt(i);
-  }
-
-  @override
-  List<SignalChange> changesInRange(String signalRef, int from, int to) {
-    final c = _data[signalRef]?.changes;
-    if (c == null) return const [];
-    return c.sliceToList(c.lowerBoundGE(from), c.lowerBoundGE(to));
-  }
-
-  @override
-  SignalChange? nextTransition(String signalRef, int afterTime) {
-    final c = _data[signalRef]?.changes;
-    if (c == null || afterTime < start - 1) return null;
-    final i = c.lowerBoundGT(afterTime);
-    return i < c.length
-        ? SignalChange(time: c.timeAt(i), value: c.valueAt(i))
-        : null;
-  }
-
-  @override
-  SignalChange? prevTransition(String signalRef, int beforeTime) {
-    final c = _data[signalRef]?.changes;
-    if (c == null || beforeTime > end + 1) return null;
-    final i = c.lowerBoundGE(beforeTime) - 1;
-    return i >= 0 ? SignalChange(time: c.timeAt(i), value: c.valueAt(i)) : null;
-  }
-
-  @override
-  int get startTime => start;
-
-  @override
-  int get endTime => end;
-
-  @override
-  Timescale? get timescale => _timescale;
-
-  @override
-  String? get date => null;
-
-  @override
-  String? get version => null;
 }

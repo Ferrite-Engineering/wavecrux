@@ -22,6 +22,31 @@ void main() {
   ]) => svc.numericValue(raw, width, fmt, cfg);
 
   group('numericValue — radix formats read the bits as unsigned', () {
+    test('plain bits of every width read the same as the bits as a BigInt', () {
+      // The fast path for plain bits (up to 53) and the general path past it
+      // must agree: widths 1 to 64, a prefixed and a short value included.
+      for (var w = 1; w <= 64; w++) {
+        for (final bits in [
+          '1' * w,
+          '0' * w,
+          ('10' * w).substring(0, w),
+          '1${'0' * (w - 1)}',
+        ]) {
+          final want = BigInt.parse(bits, radix: 2).toDouble();
+          for (final fmt in [
+            DisplayFormat.binary,
+            DisplayFormat.hexadecimal,
+            DisplayFormat.unsignedDecimal,
+          ]) {
+            expect(v(bits, w, fmt), want, reason: '$bits $fmt');
+          }
+          expect(v('b$bits', w, DisplayFormat.hexadecimal), want);
+        }
+      }
+      expect(v('101', 8, DisplayFormat.hexadecimal), 5);
+      expect(v('1x1', 3, DisplayFormat.hexadecimal).isNaN, isTrue);
+    });
+
     test('hex, binary and octal all agree on the same bits', () {
       const bits = '11111111';
       expect(v(bits, 8, DisplayFormat.hexadecimal), 255);

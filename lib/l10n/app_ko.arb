@@ -3025,6 +3025,15 @@
   "@patternSearchToolbarNoMatches": {
     "description": "Pattern search toolbar label when the search found no matches"
   },
+  "patternSearchTooManyMatches": "일치 항목이 {limit}개를 넘습니다. 식이나 시간 범위를 좁히세요",
+  "@patternSearchTooManyMatches": {
+    "description": "Pattern search toolbar label when a search on a remote waveform found more matches than one search returns",
+    "placeholders": {
+      "limit": {
+        "type": "int"
+      }
+    }
+  },
   "patternSearchToolbarPrev": "이전 일치",
   "@patternSearchToolbarPrev": {
     "description": "Tooltip for the previous match button in the pattern search toolbar"

@@ -26,8 +26,8 @@ const List<int> kBackendPreamble = [
 const int kBackendProtocolMajor = 1;
 
 /// The protocol's minor version: fields and operations are additive within a
-/// major.
-const int kBackendProtocolMinor = 0;
+/// major. 1.1 adds `search` and `range`'s `magnitude`.
+const int kBackendProtocolMinor = 1;
 
 /// The largest frame either end sends or accepts, length prefix excluded.
 const int kMaxFrameBytes = 16 * 1024 * 1024;

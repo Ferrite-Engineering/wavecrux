@@ -527,12 +527,13 @@ void main() {
       expect(set.bytes, 160);
     });
 
-    test('every op the server lists is served; search is not listed', () async {
+    test('every op the server lists is served, search included', () async {
       final remote = await _connect();
       final client = remote.client;
       final caps = client.hello!.caps;
-      expect(caps, isNot(contains(BackendOp.search)));
-      expect(client.supports(BackendOp.search), isFalse);
+      expect(caps, contains(BackendOp.search));
+      expect(client.supports(BackendOp.search), isTrue);
+      expect(client.hello!.minor, 1);
       expect(caps, isNot(contains(BackendOp.list)), reason: 'no lister');
       final open = await client.request(BackendOp.open, {'path': '/x'});
       final file = open.header['file']! as int;
@@ -567,6 +568,14 @@ void main() {
           'ref': '1',
           'time': 50,
           'dir': 'next',
+        },
+        BackendOp.search: {
+          'file': file,
+          'refs': ['1'],
+          'expr': {'ref': '1', 'op': 'eq', 'value': '1'},
+          'start': 0,
+          'end': 100,
+          'limit': 10,
         },
         BackendOp.list: {'dir': '/'},
         BackendOp.status: {},

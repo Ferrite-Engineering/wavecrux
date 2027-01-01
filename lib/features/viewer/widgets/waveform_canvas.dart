@@ -65,6 +65,7 @@ import 'package:wavecrux/l10n/generated/l10n.dart';
 import 'package:wavecrux/plugins/decoder_registry.dart';
 import 'package:wavecrux/services/time_format/time_format_service.dart';
 import 'package:wavecrux/services/translate/translate_filter_service.dart';
+import 'package:wavecrux/services/value_format/analog_magnitude.dart';
 import 'package:wavecrux/services/value_format/analog_value_extractor.dart';
 import 'package:wavecrux/services/waveform/display_changes.dart';
 import 'package:wavecrux/services/waveform_geom/lane_geometry.dart';
@@ -299,6 +300,7 @@ class _WaveformCanvasState extends ConsumerState<WaveformCanvas> {
     List<String> refs,
     DisplayWindow window,
     Map<String, AnalogValueExtractor> magnitudes,
+    Map<String, AnalogMagnitude> served,
   })?
   _displayRebuild;
 
@@ -588,11 +590,18 @@ class _WaveformCanvasState extends ConsumerState<WaveformCanvas> {
     // Refs drawn as an analog curve in at least one lane: their cache also
     // keeps each column's min and max, which the curve needs to show a spike.
     final magnitudes = <String, AnalogValueExtractor>{};
+    // The same readings in wire form, for a source that builds an analog
+    // lane's min and max itself; a lane read by a custom translator has none.
+    final specs = <String, AnalogMagnitude>{};
     for (final entry in visibleEntries) {
       final r = entry.signalRef!;
       if (!magnitudes.containsKey(r)) {
         final m = _analogMagnitudeFor(entry, variablesMap[r]);
-        if (m != null) magnitudes[r] = m;
+        if (m != null) {
+          magnitudes[r] = m;
+          final spec = _analogSpecFor(entry, variablesMap[r]);
+          if (spec != null) specs[r] = spec;
+        }
       }
       if (seenRefs.add(r)) visibleRefs.add(r);
     }
@@ -602,28 +611,35 @@ class _WaveformCanvasState extends ConsumerState<WaveformCanvas> {
         ..add(r);
     }
 
-    // A source that draws from tiles fetches every visible digital lane in
-    // one request per view. An analog lane still loads whole: its columns
-    // need their min and max, which tiles do not carry.
+    // A source that draws from tiles fetches every visible lane in one
+    // request per view; an analog lane's tiles also carry each column's min
+    // and max by its reading. An analog lane loads whole when the source
+    // cannot build those (an older server) or its reading has no wire form
+    // (a custom translator).
     final display = source is DisplayWindowSource
         ? source as DisplayWindowSource
         : null;
     _watchDisplayUpdates(display);
+    final served = display != null && display.drawsAnalog
+        ? specs
+        : const <String, AnalogMagnitude>{};
+    bool viaDisplay(String r) =>
+        !magnitudes.containsKey(r) || served.containsKey(r);
     final displayRefs = display == null
         ? const <String>[]
         : [
             for (final r in visibleRefs)
-              if (!magnitudes.containsKey(r)) r,
+              if (viaDisplay(r)) r,
           ];
     final loadRefs = display == null
         ? visibleRefs
         : [
             for (final r in visibleRefs)
-              if (magnitudes.containsKey(r)) r,
+              if (!viaDisplay(r)) r,
           ];
     final toShow = [
       for (final r in displayRefs)
-        if (!display!.isDisplayReady(r, window)) r,
+        if (!display!.isDisplayReady(r, window, magnitude: served[r])) r,
     ];
     final toLoad = loadRefs.where((r) => !source.isSignalLoaded(r)).toList();
     final pendingCount = toLoad.length + toShow.length;
@@ -635,6 +651,7 @@ class _WaveformCanvasState extends ConsumerState<WaveformCanvas> {
             refs: visibleRefs,
             window: window,
             magnitudes: magnitudes,
+            served: served,
           );
 
     final progress = ref.read(signalLoadProgressProvider.notifier);
@@ -704,16 +721,23 @@ class _WaveformCanvasState extends ConsumerState<WaveformCanvas> {
         if (showProgress) progress.advance();
         if (++loadedSincePaint >= _kIncrementalPaintBatch) {
           loadedSincePaint = 0;
-          _rebuildVisibleCaches(gen, source, visibleRefs, window, magnitudes);
+          _rebuildVisibleCaches(
+            gen,
+            source,
+            visibleRefs,
+            window,
+            magnitudes,
+            served,
+          );
         }
       }
     }
 
-    // The tiles of every visible digital lane, in one request per view; the
-    // caches rebuild as each part lands (_onDisplayUpdate).
+    // The tiles of every lane the display draws, in one request per view;
+    // the caches rebuild as each part lands (_onDisplayUpdate).
     Future<void> showDisplay() async {
       if (display == null || displayRefs.isEmpty) return;
-      await display.ensureDisplay(displayRefs, window);
+      await display.ensureDisplay(displayRefs, window, magnitudes: served);
       if (!_isCurrent(gen) || toShow.isEmpty) return;
       loadedCount += toShow.length;
       if (showProgress) progress.setLoaded(loadedCount);
@@ -745,7 +769,7 @@ class _WaveformCanvasState extends ConsumerState<WaveformCanvas> {
 
     // Final paint with everything that loaded, then trim the loaded set back
     // toward budget by unloading the least-recently-visible off-screen signals.
-    _rebuildVisibleCaches(gen, source, visibleRefs, window, magnitudes);
+    _rebuildVisibleCaches(gen, source, visibleRefs, window, magnitudes, served);
     // A tile source bounds its own memory (its tile cache and analysis set).
     if (display == null) _evictBeyondBudget(source, visibleRefs.toSet());
 
@@ -838,6 +862,22 @@ class _WaveformCanvasState extends ConsumerState<WaveformCanvas> {
   /// How an analog lane for [entry] turns a raw value into a number, or null
   /// when the lane is drawn digitally. Mirrors the extractor choice in
   /// [_materializeLanes].
+  /// The wire form of [_analogMagnitudeFor]'s reading, or null when the
+  /// lane is digital or read by a custom translator.
+  static AnalogMagnitude? _analogSpecFor(
+    SignalEntry entry,
+    Variable? variable,
+  ) {
+    final isReal = variable?.isReal ?? false;
+    if (!isReal && !entry.renderAsAnalog) return null;
+    return AnalogValueExtractors.servable(
+      isReal: isReal,
+      bitWidth: variable?.bitWidth ?? 1,
+      format: entry.format,
+      config: entry.translatorConfig,
+    );
+  }
+
   static AnalogValueExtractor? _analogMagnitudeFor(
     SignalEntry entry,
     Variable? variable,
@@ -868,6 +908,7 @@ class _WaveformCanvasState extends ConsumerState<WaveformCanvas> {
     List<String> refs,
     ({int start, int end, double ticksPerPixel, double origin}) window,
     Map<String, AnalogValueExtractor> magnitudes,
+    Map<String, AnalogMagnitude> served,
   ) {
     if (!_isCurrent(gen)) return;
     final newChanges = <String, List<SignalChange>>{};
@@ -877,16 +918,20 @@ class _WaveformCanvasState extends ConsumerState<WaveformCanvas> {
         : null;
     var failed = false;
     for (final r in refs) {
-      if (display != null && !magnitudes.containsKey(r)) {
+      if (display != null &&
+          (!magnitudes.containsKey(r) || served.containsKey(r))) {
         final changes = display.displayChanges(
           r,
           window.start,
           window.end + 1,
           ticksPerColumn: window.ticksPerPixel,
           columnOrigin: window.origin,
+          magnitude: served[r],
         );
         if (changes == null) {
-          if (display.displayFailed(r, window)) failed = true;
+          if (display.displayFailed(r, window, magnitude: served[r])) {
+            failed = true;
+          }
           // Its tiles are still on the way (or failed): keep what the lane
           // showed.
           final old = _changesCache[r];
@@ -972,7 +1017,14 @@ class _WaveformCanvasState extends ConsumerState<WaveformCanvas> {
   void _onDisplayUpdate() {
     final r = _displayRebuild;
     if (!mounted || r == null || !_isCurrent(r.gen)) return;
-    _rebuildVisibleCaches(r.gen, r.source, r.refs, r.window, r.magnitudes);
+    _rebuildVisibleCaches(
+      r.gen,
+      r.source,
+      r.refs,
+      r.window,
+      r.magnitudes,
+      r.served,
+    );
   }
 
   /// Unloads the least-recently-visible off-screen signals once the loaded set

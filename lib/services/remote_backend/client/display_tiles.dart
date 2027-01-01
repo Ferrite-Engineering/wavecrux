@@ -16,6 +16,12 @@
 // are then tainted. A tainted column draws the busy mark, takes the cut
 // column's `x`, and the one to the right of the cut has a pending entry
 // value. So a remote lane can draw busier than local, never cleaner.
+//
+// An analog lane's tile columns also keep their smallest and largest value by
+// the lane's reading (`range`'s `magnitude`), and the pixel columns take the
+// min and max of those: whole tile columns give the local swing exactly. A
+// tainted analog column also takes the cut column's min and max, so its swing
+// is never narrower than local's.
 
 import 'dart:collection';
 
@@ -95,8 +101,13 @@ class TileReduction {
 /// is widened to whole tile columns ([TileReduction.start],
 /// [TileReduction.end]): a lane's changes may begin before the viewport.
 ///
-/// Decision code: [debugSkipStraddle] and [debugTrustEveryColumn] are the
-/// broken variants the tests run to prove the oracle catches them.
+/// With [magnitude] (an analog lane, whose tiles were built with the same
+/// reading) each pixel column also keeps its min and max, and a tainted one
+/// takes the cut tile column's min and max as well.
+///
+/// Decision code: [debugSkipStraddle], [debugTrustEveryColumn] and
+/// [debugSkipAnalogWidening] are the broken variants the tests run to prove
+/// the oracle catches them.
 TileReduction? reduceTiles({
   required TileLookup tileAt,
   required int level,
@@ -104,8 +115,10 @@ TileReduction? reduceTiles({
   required int end,
   required double ticksPerColumn,
   double columnOrigin = 0,
+  double Function(String value)? magnitude,
   @visibleForTesting bool debugSkipStraddle = false,
   @visibleForTesting bool debugTrustEveryColumn = false,
+  @visibleForTesting bool debugSkipAnalogWidening = false,
 }) {
   if (end <= start) {
     return TileReduction(
@@ -150,6 +163,7 @@ TileReduction? reduceTiles({
     picks,
     ticksPerColumn: tpp,
     columnOrigin: origin,
+    magnitude: magnitude,
   );
   int columnOf(int t) => ((t - origin) / tpp).floor();
 
@@ -210,7 +224,13 @@ TileReduction? reduceTiles({
     }
     if (tainted.contains(column)) {
       out.addAll(
-        _busyMark(stage2, i, j, cutValues[column] ?? const <String>[]),
+        _busyMark(
+          stage2,
+          i,
+          j,
+          cutValues[column] ?? const <String>[],
+          debugSkipAnalogWidening ? null : magnitude,
+        ),
       );
     }
     for (var k = i; k < j; k++) {
@@ -230,13 +250,16 @@ TileReduction? reduceTiles({
 /// The changes placed before a tainted column's first pick `[i, j)` of
 /// [stage2] so the painters draw it busy: the cut column's `x` when the
 /// column shows none, then a value different from the column's first, so
-/// the column holds two distinct values (the mark a glitch draws). Its last
-/// change stays the column's own last pick.
+/// the column holds two distinct values (the mark a glitch draws). With
+/// [magnitude], also the cut column's smallest and largest value, which may
+/// lie on this column's side of the cut. Its last change stays the column's
+/// own last pick.
 List<SignalChange> _busyMark(
   DisplayChanges stage2,
   int i,
   int j,
   List<String> cutValues,
+  double Function(String value)? magnitude,
 ) {
   final t = stage2.timeAt(i);
   final first = stage2.valueAt(i);
@@ -264,6 +287,26 @@ List<SignalChange> _busyMark(
         break;
       }
     }
+  }
+  if (magnitude != null) {
+    String? lo;
+    String? hi;
+    var loV = double.infinity;
+    var hiV = double.negativeInfinity;
+    for (final v in cutValues) {
+      final m = magnitude(v);
+      if (!m.isFinite) continue;
+      if (m < loV) {
+        loV = m;
+        lo = v;
+      }
+      if (m > hiV) {
+        hiV = m;
+        hi = v;
+      }
+    }
+    if (lo != null) added.add(SignalChange(time: t, value: lo));
+    if (hi != null && hi != lo) added.add(SignalChange(time: t, value: hi));
   }
   return added;
 }
@@ -386,24 +429,31 @@ TileAnswer<SignalChange> tileTransition({
 /// One tile of one signal at one level.
 @immutable
 class TileKey {
-  const TileKey(this.signalRef, this.level, this.index);
+  const TileKey(this.signalRef, this.level, this.index, [this.variant = '']);
 
   final String signalRef;
   final int level;
   final int index;
+
+  /// The analog reading the tile's columns keep their min and max by
+  /// (`AnalogMagnitude.key`), or empty for a digital tile.
+  final String variant;
 
   @override
   bool operator ==(Object other) =>
       other is TileKey &&
       other.index == index &&
       other.level == level &&
-      other.signalRef == signalRef;
+      other.signalRef == signalRef &&
+      other.variant == variant;
 
   @override
-  int get hashCode => Object.hash(signalRef, level, index);
+  int get hashCode => Object.hash(signalRef, level, index, variant);
 
   @override
-  String toString() => 'TileKey($signalRef, L$level, T$index)';
+  String toString() => variant.isEmpty
+      ? 'TileKey($signalRef, L$level, T$index)'
+      : 'TileKey($signalRef, L$level, T$index, $variant)';
 }
 
 /// The client's tiles, least recently used out first once their bytes pass

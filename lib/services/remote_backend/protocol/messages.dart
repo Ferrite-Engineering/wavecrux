@@ -22,9 +22,9 @@ abstract final class BackendOp {
   static const cancel = 'cancel';
   static const ping = 'ping';
 
-  /// Every operation protocol 1.0 names, in the order `hello` lists them:
+  /// Every operation the protocol names, in the order `hello` lists them:
   /// what a client may speak. A server lists in its `caps` only the ones it
-  /// answers ([served]); [search] is named here and not yet served.
+  /// answers ([served]); a 1.0 server does not list [search].
   static const all = <String>[
     open,
     close,
@@ -41,9 +41,9 @@ abstract final class BackendOp {
     ping,
   ];
 
-  /// The operations this build's server answers, in [all]'s order: [all]
-  /// without [search]. [list] is listed only by a server that has a
-  /// directory lister. A test sends each one and expects none to come back
+  /// The operations this build's server answers, in [all]'s order: every
+  /// one of [all] (protocol 1.1). [list] is listed only by a server that has
+  /// a directory lister. A test sends each one and expects none to come back
   /// `unsupported`.
   static const served = <String>[
     open,
@@ -54,6 +54,7 @@ abstract final class BackendOp {
     window,
     valuesAt,
     transition,
+    search,
     list,
     status,
     cancel,

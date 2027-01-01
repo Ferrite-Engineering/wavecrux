@@ -10,6 +10,7 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:wavecrux/domain/models/pattern_expression.dart';
 import 'package:wavecrux/domain/models/scope.dart';
 import 'package:wavecrux/domain/models/signal_change.dart';
 import 'package:wavecrux/domain/models/signal_filter.dart';
@@ -20,6 +21,7 @@ import 'package:wavecrux/services/remote_backend/protocol/compression_io.dart';
 import 'package:wavecrux/services/remote_backend/server/backend_server.dart';
 import 'package:wavecrux/services/remote_backend/server/open_backend_file_io.dart';
 import 'package:wavecrux/services/remote_backend/transport/backend_transport.dart';
+import 'package:wavecrux/services/signal_query/pattern_search_service.dart';
 import 'package:wavecrux/services/waveform/display_changes.dart';
 import 'package:wavecrux/services/waveform/wellen_provider_io.dart';
 
@@ -197,6 +199,45 @@ void main() {
             _changes(local.changesInRange(r, a, b + 1)),
           );
         }
+        await pair.client.close();
+      });
+
+      test('search equals the local search, chunked and resident', () async {
+        final (remote, pair, _) = await _connect(chunks: 5);
+        await remote.openFile(path);
+        final refs = _refs(local, max: 2);
+        await local.loadSignals(refs);
+        final expr = OrExpression(
+          left: NotExpression(
+            operand: SignalCondition(
+              signalPath: refs.first,
+              operator: ConditionOperator.eq,
+              value: '0',
+            ),
+          ),
+          right: SignalCondition(
+            signalPath: refs.last,
+            operator: ConditionOperator.bitAnd,
+            value: '1',
+          ),
+        );
+        const service = PatternSearchService();
+        final end = local.endTime + 1;
+        for (final (a, b) in [(0, end), (end ~/ 3, 2 * end ~/ 3 + 1)]) {
+          expect(
+            (await remote.searchAsync(expr, a, b)).matches,
+            service.search(expr, local, a, b).matches,
+            reason: 'chunked [$a, $b)',
+          );
+        }
+        expect(remote.analysis.bytes, 0);
+        // Loaded whole, the signals are resident on the server too.
+        await remote.loadSignals(refs);
+        expect(
+          (await remote.searchAsync(expr, 0, end)).matches,
+          service.search(expr, local, 0, end).matches,
+          reason: 'resident',
+        );
         await pair.client.close();
       });
 

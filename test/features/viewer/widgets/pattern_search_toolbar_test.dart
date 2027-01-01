@@ -180,6 +180,28 @@ void main() {
       expect(find.text(l10n.patternSearchToolbarNoMatches), findsOneWidget);
     });
 
+    testWidgets('says a remote search found too many matches in the '
+        "user's language, not the engine's text", (tester) async {
+      await tester.pumpWidget(
+        _buildToolbar(
+          initialState: const PatternSearchState(
+            error: 'The search found more than 1048576 matches',
+            matchLimit: 1048576,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final l10n = tester.element(find.byType(PatternSearchToolbar)).l10n;
+      expect(
+        find.text(l10n.patternSearchTooManyMatches(1048576)),
+        findsOneWidget,
+      );
+      expect(
+        find.text('The search found more than 1048576 matches'),
+        findsNothing,
+      );
+    });
+
     testWidgets('shows match counter label with matches', (tester) async {
       await tester.pumpWidget(
         _buildToolbar(

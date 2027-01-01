@@ -3210,6 +3210,15 @@
   "@patternSearchToolbarNoMatches": {
     "description": "Pattern search toolbar label when the search found no matches"
   },
+  "patternSearchTooManyMatches": "More than {limit} matches; narrow the expression or the time range",
+  "@patternSearchTooManyMatches": {
+    "description": "Pattern search toolbar label when a search on a remote waveform found more matches than one search returns",
+    "placeholders": {
+      "limit": {
+        "type": "int"
+      }
+    }
+  },
   "patternSearchToolbarPrev": "Previous match",
   "@patternSearchToolbarPrev": {
     "description": "Tooltip for the previous match button in the pattern search toolbar"

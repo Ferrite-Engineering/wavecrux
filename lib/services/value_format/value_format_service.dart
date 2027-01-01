@@ -87,6 +87,12 @@ class ValueFormatService {
     Map<String, Object?>? config,
   ]) {
     if (rawValue.isEmpty) return double.nan;
+    // The common case, once per change of an analog bus: plain bits read
+    // unsigned, exact below 2^53, with no string or BigInt built.
+    if (_readsUnsigned(fmt)) {
+      final v = _plainBitsValue(rawValue);
+      if (v >= 0) return v;
+    }
     final bits = _normalizeBits(rawValue, bitWidth);
 
     // A real/analog literal ("3.14", "-1.5e-3") — the value is already a
@@ -120,6 +126,35 @@ class ValueFormatService {
   }
 
   // ── numeric readings (shared with the formatters above) ────────────────────
+
+  static bool _readsUnsigned(DisplayFormat fmt) => switch (fmt) {
+    DisplayFormat.binary ||
+    DisplayFormat.hexadecimal ||
+    DisplayFormat.octal ||
+    DisplayFormat.ascii ||
+    DisplayFormat.namedEnum ||
+    DisplayFormat.unsignedDecimal => true,
+    _ => false,
+  };
+
+  /// [s] read as an unsigned binary number when it is 1 to 53 plain `0`/`1`
+  /// characters (exact as a double), else -1. Arithmetic rather than shifts,
+  /// so it is exact on the web too.
+  static double _plainBitsValue(String s) {
+    if (s.isEmpty || s.length > 53) return -1;
+    var v = 0.0;
+    for (var i = 0; i < s.length; i++) {
+      final c = s.codeUnitAt(i);
+      if (c == 0x30) {
+        v = v * 2;
+      } else if (c == 0x31) {
+        v = v * 2 + 1;
+      } else {
+        return -1;
+      }
+    }
+    return v;
+  }
 
   BigInt _signedValue(String bits, int bitWidth) {
     final unsigned = BigInt.parse(bits, radix: 2);

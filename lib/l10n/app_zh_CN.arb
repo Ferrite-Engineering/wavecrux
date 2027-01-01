@@ -3025,6 +3025,15 @@
   "@patternSearchToolbarNoMatches": {
     "description": "Pattern search toolbar label when the search found no matches"
   },
+  "patternSearchTooManyMatches": "匹配超过 {limit} 个；请缩小表达式或时间范围",
+  "@patternSearchTooManyMatches": {
+    "description": "Pattern search toolbar label when a search on a remote waveform found more matches than one search returns",
+    "placeholders": {
+      "limit": {
+        "type": "int"
+      }
+    }
+  },
   "patternSearchToolbarPrev": "上一个匹配",
   "@patternSearchToolbarPrev": {
     "description": "Tooltip for the previous match button in the pattern search toolbar"

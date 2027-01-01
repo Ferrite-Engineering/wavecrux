@@ -3,6 +3,8 @@
 
 import 'dart:async';
 
+import 'package:wavecrux/domain/models/pattern_expression.dart';
+import 'package:wavecrux/domain/models/pattern_search_result.dart';
 import 'package:wavecrux/domain/models/scope.dart';
 import 'package:wavecrux/domain/models/signal_change.dart';
 import 'package:wavecrux/domain/models/signal_filter.dart';
@@ -249,6 +251,43 @@ abstract interface class RemoteQuerySource {
     int start,
     int end,
   );
+}
+
+/// A [WaveformDataSource] whose data lives elsewhere and which can run a
+/// pattern search where the data is (the remote backend's `search`), so no
+/// signal is loaded whole to search it.
+///
+/// Optional, picked up with `is` like [RemoteQuerySource]; a caller falls
+/// back to loading the signals and searching them locally when
+/// [servesSearch] is false.
+abstract interface class RemoteSearchSource {
+  /// Whether the backend answers [searchAsync] (an older server does not).
+  bool get servesSearch;
+
+  /// Every region of `[start, end)` where [expression] holds, as
+  /// `PatternSearchService.search` finds them over the same signals: the same
+  /// matches, times and values. Throws [RemoteSearchLimitException] when
+  /// there are more than the source returns, and the backend's failures
+  /// otherwise; never a partial result.
+  Future<PatternSearchResult> searchAsync(
+    PatternExpression expression,
+    int start,
+    int end,
+  );
+}
+
+/// A remote pattern search found more matches than one search returns: the
+/// search says so instead of showing the first ones as if they were all.
+class RemoteSearchLimitException implements Exception {
+  const RemoteSearchLimitException({required this.limit});
+
+  /// The most matches one search returns.
+  final int limit;
+
+  @override
+  String toString() =>
+      'The search found more than $limit matches; narrow the expression or '
+      'the time range';
 }
 
 /// Next / previous transition navigation through any [WaveformDataSource].

@@ -10,14 +10,16 @@
 // a local file), the signal's own change list for values and transitions, and
 // tiles built here from the protocol's definition of a tile (one
 // `decimateChanges` pass per tile at the level's column width, a column
-// complete when it kept every change it holds). The straddle rule's example
-// is worked by hand.
+// complete when it kept every change it holds; an analog tile's pass also
+// keeps each column's min and max by the lane's reading). The straddle
+// rule's example is worked by hand.
 
 import 'dart:async';
 import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:wavecrux/domain/enums/display_format.dart';
 import 'package:wavecrux/domain/enums/scope_type.dart';
 import 'package:wavecrux/domain/enums/var_direction.dart';
 import 'package:wavecrux/domain/enums/var_type.dart';
@@ -32,6 +34,7 @@ import 'package:wavecrux/services/remote_backend/protocol/compression_io.dart';
 import 'package:wavecrux/services/remote_backend/server/backend_file_reader.dart';
 import 'package:wavecrux/services/remote_backend/server/backend_server.dart';
 import 'package:wavecrux/services/remote_backend/transport/backend_transport.dart';
+import 'package:wavecrux/services/value_format/analog_magnitude.dart';
 import 'package:wavecrux/services/waveform/compact_changes.dart';
 import 'package:wavecrux/services/waveform/display_changes.dart';
 
@@ -76,13 +79,23 @@ List<SignalChange> _inRange(List<SignalChange> c, int start, int end) =>
 // ── tiles from the protocol's definition ────────────────────────────────────
 
 /// Tile [index] of [full] at [level]: each column of `2^level` ticks keeps
-/// what `decimateChanges` keeps, complete when it kept every change.
-TileBody _tile(List<SignalChange> full, int level, int index) {
+/// what `decimateChanges` keeps (with [magnitude], its min and max too),
+/// complete when it kept every change.
+TileBody _tile(
+  List<SignalChange> full,
+  int level,
+  int index, {
+  double Function(String value)? magnitude,
+}) {
   final tpc = pow(2, level).toInt();
   final lo = index * kTileColumns * tpc;
   final hi = lo + kTileColumns * tpc;
   final inTile = _inRange(full, lo, hi);
-  final picks = decimateChanges(inTile, ticksPerColumn: tpc.toDouble());
+  final picks = decimateChanges(
+    inTile,
+    ticksPerColumn: tpc.toDouble(),
+    magnitude: magnitude,
+  );
   final pickList = [for (var i = 0; i < picks.length; i++) picks[i]];
   final complete = Uint8List(kTileColumns ~/ 8);
   for (var col = 0; col < kTileColumns; col++) {
@@ -103,9 +116,13 @@ TileBody _tile(List<SignalChange> full, int level, int index) {
   );
 }
 
-TileLookup _lookup(List<SignalChange> full, int level) {
+TileLookup _lookup(
+  List<SignalChange> full,
+  int level, {
+  double Function(String value)? magnitude,
+}) {
   final cache = <int, TileBody>{};
-  return (i) => cache[i] ??= _tile(full, level, i);
+  return (i) => cache[i] ??= _tile(full, level, i, magnitude: magnitude);
 }
 
 // ── what a lane shows, per pixel column ─────────────────────────────────────
@@ -121,6 +138,19 @@ class _Column {
   SignalChange get last => changes.last;
   bool get distinct => changes.map((c) => c.value).toSet().length > 1;
   bool get hasX => changes.any((c) => c.value.toLowerCase().contains('x'));
+
+  /// The smallest and largest finite reading of the column's changes.
+  (double, double)? swing(double Function(String value) magnitude) {
+    var lo = double.infinity;
+    var hi = double.negativeInfinity;
+    for (final c in changes) {
+      final v = magnitude(c.value);
+      if (!v.isFinite) continue;
+      lo = min(lo, v);
+      hi = max(hi, v);
+    }
+    return lo.isFinite ? (lo, hi) : null;
+  }
 }
 
 /// The columns [changes] fill at [tpp] ticks per pixel from [origin], each
@@ -160,9 +190,11 @@ List<String> _displayViolations(
   required double origin,
   bool skipStraddle = false,
   bool trustEveryColumn = false,
+  double Function(String value)? magnitude,
+  bool skipAnalogWidening = false,
 }) {
   final level = tileLevelFor(tpp);
-  final lookup = _lookup(full, level);
+  final lookup = _lookup(full, level, magnitude: magnitude);
   final reduction = reduceTiles(
     tileAt: lookup,
     level: level,
@@ -170,8 +202,10 @@ List<String> _displayViolations(
     end: end,
     ticksPerColumn: tpp,
     columnOrigin: origin,
+    magnitude: magnitude,
     debugSkipStraddle: skipStraddle,
     debugTrustEveryColumn: trustEveryColumn,
+    debugSkipAnalogWidening: skipAnalogWidening,
   )!;
   // The reduction covers whole tile columns; local draws the same range.
   final from = reduction.start;
@@ -180,6 +214,7 @@ List<String> _displayViolations(
     _inRange(full, from, to),
     ticksPerColumn: tpp,
     columnOrigin: origin,
+    magnitude: magnitude,
   );
   final before = _valueAt(full, from - 1);
   final remoteBefore = tileValueAt(
@@ -213,6 +248,14 @@ List<String> _displayViolations(
       if (l != null && !r.entryPending && r.entry != l.entry) {
         problems.add('$where column $j enters ${r.entry}, local ${l.entry}');
       }
+      if (magnitude != null && l != null) {
+        // Never narrower than local: the curve shows every spike.
+        final ls = l.swing(magnitude);
+        final rs = r.swing(magnitude);
+        if (ls != null && (rs == null || rs.$1 > ls.$1 || rs.$2 < ls.$2)) {
+          problems.add('$where column $j swings $rs, local $ls');
+        }
+      }
       continue;
     }
     if (l == null || r == null) {
@@ -230,6 +273,11 @@ List<String> _displayViolations(
     }
     if (l.hasX != r.hasX) {
       problems.add('$where column $j x ${r.hasX} vs ${l.hasX}');
+    }
+    if (magnitude != null) {
+      final ls = l.swing(magnitude);
+      final rs = r.swing(magnitude);
+      if (ls != rs) problems.add('$where column $j swings $rs, local $ls');
     }
     if (r.entryPending || r.entry != l.entry) {
       problems.add(
@@ -334,6 +382,37 @@ List<SignalChange> _synthetic(int seed, {bool bus = false}) {
   }
   return out;
 }
+
+/// A real-valued trace from a fixed seed: smooth stretches, dense noise and
+/// the odd spike, with now and then an unknown value.
+List<SignalChange> _realTrace(int seed) {
+  final rnd = Random(seed);
+  final out = <SignalChange>[];
+  var t = 0;
+  var v = 0.0;
+  while (true) {
+    t += switch (rnd.nextInt(100)) {
+      0 => rnd.nextInt(3000),
+      < 30 => rnd.nextInt(40),
+      _ => 1 + rnd.nextInt(3),
+    };
+    if (t > _synthEnd) break;
+    v += (rnd.nextDouble() - 0.5) * 2;
+    final spike = rnd.nextInt(200) == 0 ? (rnd.nextBool() ? 50.0 : -50.0) : 0;
+    out.add(
+      SignalChange(
+        time: t,
+        value: rnd.nextInt(150) == 0 ? 'x' : (v + spike).toStringAsFixed(3),
+      ),
+    );
+  }
+  return out;
+}
+
+const _signedBus = FormatMagnitude(
+  bitWidth: 4,
+  format: DisplayFormat.signedDecimal,
+);
 
 void main() {
   group('level of detail', () {
@@ -485,6 +564,122 @@ void main() {
         }
       }
       expect(caught, greaterThan(0));
+    });
+  });
+
+  group('analog tiles', () {
+    for (final (name, data, AnalogMagnitude m) in [
+      ('real', _realTrace(31), const RealMagnitude()),
+      ('signed bus', _synthetic(32, bus: true), _signedBus),
+    ]) {
+      test('$name: grid-aligned viewports equal local column for column, '
+          'min and max included', () {
+        final rnd = Random(17);
+        for (final k in [1, 2, 4, 6, 9]) {
+          final tpp = pow(2, k).toDouble();
+          for (var n = 0; n < 6; n++) {
+            final origin = rnd.nextInt(_synthEnd ~/ tpp.toInt()) * tpp;
+            final start = origin.toInt() + rnd.nextInt(50) * tpp.toInt();
+            final end = start + (300 + rnd.nextInt(2000)) * tpp.toInt();
+            final problems = _displayViolations(
+              data,
+              start: start,
+              end: end,
+              tpp: tpp,
+              origin: origin,
+              magnitude: m.call,
+            );
+            expect(problems, isEmpty, reason: problems.take(5).join('\n'));
+          }
+        }
+      });
+
+      test('$name: every viewport swings exactly where untainted and never '
+          'narrower where tainted', () {
+        final rnd = Random(19);
+        var tainted = 0;
+        for (var n = 0; n < 60; n++) {
+          final tpp = 1.5 + rnd.nextDouble() * 700;
+          final origin = rnd.nextDouble() * _synthEnd - 20000;
+          final start = rnd.nextInt(_synthEnd);
+          final end = start + (200 + rnd.nextInt(2500)) * tpp.ceil();
+          final problems = _displayViolations(
+            data,
+            start: start,
+            end: end,
+            tpp: tpp,
+            origin: origin,
+            magnitude: m.call,
+          );
+          expect(problems, isEmpty, reason: problems.take(5).join('\n'));
+          tainted += reduceTiles(
+            tileAt: _lookup(data, tileLevelFor(tpp), magnitude: m.call),
+            level: tileLevelFor(tpp),
+            start: start,
+            end: end,
+            ticksPerColumn: tpp,
+            columnOrigin: origin,
+            magnitude: m.call,
+          )!.tainted.length;
+        }
+        expect(tainted, greaterThan(0), reason: 'the data must cut columns');
+      });
+    }
+
+    test("mutation proof: a tainted column without the cut column's min and "
+        'max swings narrower than local', () {
+      final data = _realTrace(31);
+      final rnd = Random(19);
+      var caught = 0;
+      for (var n = 0; n < 60; n++) {
+        final tpp = 1.5 + rnd.nextDouble() * 700;
+        final origin = rnd.nextDouble() * _synthEnd - 20000;
+        final start = rnd.nextInt(_synthEnd);
+        final end = start + (200 + rnd.nextInt(2500)) * tpp.ceil();
+        if (_displayViolations(
+          data,
+          start: start,
+          end: end,
+          tpp: tpp,
+          origin: origin,
+          magnitude: realMagnitudeOf,
+          skipAnalogWidening: true,
+        ).any((p) => p.contains('swings'))) {
+          caught++;
+        }
+      }
+      expect(caught, greaterThan(0));
+    });
+
+    test('mutation proof: digital tiles under an analog lane lose its '
+        'spikes', () {
+      // Tiles built without the reading, reduced with it: the column min
+      // and max are not among the picks.
+      final data = _realTrace(31);
+      const tpp = 64.0;
+      final level = tileLevelFor(tpp);
+      final reduction = reduceTiles(
+        tileAt: _lookup(data, level),
+        level: level,
+        start: 0,
+        end: 200000,
+        ticksPerColumn: tpp,
+        magnitude: realMagnitudeOf,
+      )!;
+      final local = decimateChanges(
+        _inRange(data, reduction.start, reduction.end),
+        ticksPerColumn: tpp,
+        magnitude: realMagnitudeOf,
+      );
+      final lc = _columns([for (final c in local) c], null, tpp, 0);
+      final rc = _columns([for (final c in reduction.changes) c], null, tpp, 0);
+      var narrower = 0;
+      for (final j in lc.keys) {
+        if (lc[j]!.swing(realMagnitudeOf) != rc[j]?.swing(realMagnitudeOf)) {
+          narrower++;
+        }
+      }
+      expect(narrower, greaterThan(0));
     });
   });
 
@@ -692,6 +887,59 @@ void main() {
         }
       }
       expect(remote.isSignalLoaded('1'), isFalse);
+      expect(remote.analysis.bytes, 0);
+      await pair.client.close();
+    });
+
+    test("an analog lane draws its min and max from the server's tiles, "
+        'chunked, without loading it whole', () async {
+      final (remote, pair) = await connect();
+      expect(remote.drawsAnalog, isTrue);
+      final rnd = Random(5);
+      for (var n = 0; n < 6; n++) {
+        final tpp = 2 + rnd.nextDouble() * 300;
+        final origin = rnd.nextDouble() * 100000;
+        // Wide enough that the server reads it in chunks.
+        final start = rnd.nextInt(_synthEnd ~/ 4);
+        final end = start + (1600 * tpp).ceil();
+        final window = (
+          start: start,
+          end: end,
+          ticksPerPixel: tpp,
+          origin: origin,
+        );
+        await remote.ensureDisplay(
+          ['1', '2'],
+          window,
+          magnitudes: {'2': _signedBus},
+        );
+        expect(remote.isDisplayReady('2', window, magnitude: _signedBus), true);
+        // The digital tiles of '2' were never asked for.
+        expect(remote.isDisplayReady('2', window), isFalse);
+        final level = tileLevelFor(tpp);
+        final got = remote.displayChanges(
+          '2',
+          start,
+          end + 1,
+          ticksPerColumn: tpp,
+          columnOrigin: origin,
+          magnitude: _signedBus,
+        )!;
+        final want = reduceTiles(
+          tileAt: _lookup(bus, level, magnitude: _signedBus.call),
+          level: level,
+          start: start,
+          end: end + 1,
+          ticksPerColumn: tpp,
+          columnOrigin: origin,
+          magnitude: _signedBus.call,
+        )!.changes;
+        expect(
+          [for (final c in got) '${c.time}=${c.value}'],
+          [for (final c in want) '${c.time}=${c.value}'],
+          reason: 'P=$tpp',
+        );
+      }
       expect(remote.analysis.bytes, 0);
       await pair.client.close();
     });

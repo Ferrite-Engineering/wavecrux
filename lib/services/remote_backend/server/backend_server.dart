@@ -3,19 +3,27 @@
 
 import 'dart:async';
 import 'dart:collection';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:meta/meta.dart';
 import 'package:wavecrux/domain/interfaces/waveform_data_source.dart';
+import 'package:wavecrux/domain/models/pattern_match.dart';
 import 'package:wavecrux/domain/models/scope.dart';
 import 'package:wavecrux/services/remote_backend/protocol/bodies.dart';
 import 'package:wavecrux/services/remote_backend/protocol/compression.dart';
 import 'package:wavecrux/services/remote_backend/protocol/frames.dart';
 import 'package:wavecrux/services/remote_backend/protocol/messages.dart';
+import 'package:wavecrux/services/remote_backend/protocol/search_codec.dart';
 import 'package:wavecrux/services/remote_backend/server/backend_file_reader.dart';
+import 'package:wavecrux/services/remote_backend/server/read_queue.dart';
+import 'package:wavecrux/services/remote_backend/server/search_merger.dart';
 import 'package:wavecrux/services/remote_backend/transport/backend_transport.dart';
+import 'package:wavecrux/services/signal_query/pattern_search_service.dart';
+import 'package:wavecrux/services/value_format/analog_magnitude.dart';
 import 'package:wavecrux/services/waveform/compact_changes.dart';
 import 'package:wavecrux/services/waveform/display_changes.dart';
+import 'package:wavecrux/services/waveform/window_data_source.dart';
 import 'package:wavecrux/services/waveform/window_read.dart';
 
 /// Opens a file for the server (the server resolves `~`; reads run with the
@@ -50,6 +58,7 @@ class BackendServer {
     this.lister,
     this.log,
     this.chunks = kChunkCount,
+    @visibleForTesting this.debugSkipSearchMerge = false,
   });
 
   /// The default residency budget: 1 GiB.
@@ -72,6 +81,10 @@ class BackendServer {
 
   /// Chunks of a wide pass; the tests lower it to cross chunk edges often.
   final int chunks;
+
+  /// The broken variant of a chunked search that keeps each chunk's matches
+  /// as they are (a test proves the oracle catches it).
+  final bool debugSkipSearchMerge;
 
   BodyCompression? _z;
   final Map<int, _OpenFile> _files = {};
@@ -206,6 +219,9 @@ class BackendServer {
       case BackendOp.range:
         await _range(id, h);
         return null;
+      case BackendOp.search:
+        await _search(id, h);
+        return null;
       case BackendOp.list:
         return await _list(h);
       case BackendOp.status:
@@ -311,6 +327,7 @@ class BackendServer {
     int start,
     int end,
     int cap,
+    ReadPriority priority,
   ) async {
     final out = List<WindowRead?>.filled(refs.length, null);
     final missing = <int>[];
@@ -331,11 +348,14 @@ class BackendServer {
       );
     }
     if (missing.isNotEmpty) {
-      final read = await f.reader.read(
-        [for (final i in missing) refs[i]],
-        start,
-        end,
-        maxChanges: cap,
+      final read = await f.queue.run(
+        priority,
+        () => f.reader.read(
+          [for (final i in missing) refs[i]],
+          start,
+          end,
+          maxChanges: cap,
+        ),
       );
       for (var k = 0; k < missing.length; k++) {
         out[missing[k]] = read[k];
@@ -356,6 +376,7 @@ class BackendServer {
       f.reader.startTime,
       f.reader.endTime,
       cap,
+      ReadPriority.bulk,
     );
     for (var i = 0; i < refs.length; i++) {
       final r = reads[i];
@@ -377,7 +398,14 @@ class BackendServer {
     if (end < start) {
       throw const _Fail(BackendErrorCode.badRequest, 'end is before start');
     }
-    final reads = await _exact(f, refs, start, end, _int(h, 'max_changes'));
+    final reads = await _exact(
+      f,
+      refs,
+      start,
+      end,
+      _int(h, 'max_changes'),
+      ReadPriority.bulk,
+    );
     return (
       <String, Object?>{'refs': refs.length},
       packBodies([for (final r in reads) _changesBody(r)]),
@@ -399,7 +427,7 @@ class BackendServer {
     final f = _file(h);
     final refs = _refs(h);
     final t = _int(h, 'time');
-    final reads = await _exact(f, refs, t, t, 1 << 30);
+    final reads = await _exact(f, refs, t, t, 1 << 30, ReadPriority.small);
     String? valueOf(WindowRead r) {
       final c = r.changes;
       return c.isEmpty ? r.before : c.valueAt(c.length - 1);
@@ -454,11 +482,9 @@ class BackendServer {
       var from = t + 1;
       while (from <= end) {
         final to = (from + width - 1).clamp(from, end);
-        final r = (await f.reader.read(
-          [ref],
-          from,
-          to,
-          maxChanges: 1 << 30,
+        final r = (await f.queue.run(
+          ReadPriority.small,
+          () => f.reader.read([ref], from, to, maxChanges: 1 << 30),
         ))[0];
         if (!r.changes.isEmpty) {
           return found(r.changes.timeAt(0), r.changes.valueAt(0));
@@ -471,7 +497,10 @@ class BackendServer {
     var to = t - 1;
     while (to >= start) {
       final from = (to - width + 1).clamp(start, to);
-      final r = (await f.reader.read([ref], from, to, maxChanges: 1 << 30))[0];
+      final r = (await f.queue.run(
+        ReadPriority.small,
+        () => f.reader.read([ref], from, to, maxChanges: 1 << 30),
+      ))[0];
       final c = r.changes;
       if (!c.isEmpty) {
         return found(c.timeAt(c.length - 1), c.valueAt(c.length - 1));
@@ -486,7 +515,8 @@ class BackendServer {
   /// Tiles at `level` (2^level ticks per column) for `refs`: one reply part
   /// per finished stretch, in time order; a wide span is read in [chunks]
   /// chunks whose edges fall on column edges, so each column's picks equal a
-  /// single pass's.
+  /// single pass's. An analog lane's `magnitude` entry (protocol 1.1) names
+  /// its reading, and its columns also keep their min and max by it.
   Future<void> _range(int id, Map<String, Object?> h) async {
     final f = _file(h);
     final refs = _refs(h);
@@ -498,6 +528,28 @@ class BackendServer {
       ..sort();
     if (tiles.isEmpty || tiles.first < 0) {
       throw const _Fail(BackendErrorCode.badRequest, 'range needs tiles');
+    }
+    // Analog lanes name the reading their min and max are taken by, one per
+    // ref (null for a digital lane).
+    final magnitudeField = h['magnitude'];
+    final magnitudes = List<AnalogMagnitude?>.filled(refs.length, null);
+    if (magnitudeField != null) {
+      if (magnitudeField is! List || magnitudeField.length != refs.length) {
+        throw const _Fail(
+          BackendErrorCode.badRequest,
+          'magnitude is a list with one entry per ref',
+        );
+      }
+      for (var k = 0; k < refs.length; k++) {
+        final w = magnitudeField[k];
+        if (w == null) continue;
+        magnitudes[k] =
+            AnalogMagnitude.fromWire(w) ??
+            (throw const _Fail(
+              BackendErrorCode.badRequest,
+              'magnitude is real or a built-in format',
+            ));
+      }
     }
     final tpc = 1 << level;
     final tileTicks = kTileColumns * tpc;
@@ -554,7 +606,14 @@ class BackendServer {
         throw const _Fail(BackendErrorCode.cancelled, 'Cancelled');
       }
       final b = (a + chunkTicks - 1) < readEnd ? a + chunkTicks - 1 : readEnd;
-      final reads = await _exact(f, refs, a, b, kRangeReadCap);
+      final reads = await _exact(
+        f,
+        refs,
+        a,
+        b,
+        kRangeReadCap,
+        ReadPriority.range,
+      );
       for (var k = 0; k < refs.length; k++) {
         final r = reads[k];
         if (r.overCap) {
@@ -565,7 +624,7 @@ class BackendServer {
             changes: r.total,
           );
         }
-        _addChunk(builders[k], r, a, b, tpc, tileTicks);
+        _addChunk(builders[k], r, a, b, tpc, tileTicks, magnitudes[k]);
         final c = r.changes;
         lastValue[k] = c.isEmpty ? r.before : c.valueAt(c.length - 1);
         if (collected != null) {
@@ -595,6 +654,124 @@ class BackendServer {
       }
     }
     sendFinished(e, last: true);
+  }
+
+  /// A pattern search over `[start, end)` that finds exactly the regions
+  /// `PatternSearchService.search` finds over the whole range: from residency
+  /// in one pass, else over a wide range in [chunks] chunks in search order,
+  /// each searched over its exact data with the values at its start and the
+  /// matches merged across chunk edges ([SearchMerger]). The closed matches
+  /// go out in parts as they come; the last part says whether the scan
+  /// finished (`complete`) or stopped past `limit`.
+  Future<void> _search(int id, Map<String, Object?> h) async {
+    final f = _file(h);
+    final refs = _refs(h);
+    final expression = decodePatternExpression(h['expr']);
+    final paths = expression.signalPaths;
+    final refSet = refs.toSet();
+    if (refSet.length != refs.length ||
+        refSet.length != paths.length ||
+        !refs.every(paths.contains)) {
+      throw const _Fail(
+        BackendErrorCode.badRequest,
+        'refs are the refs the expression names, once each',
+      );
+    }
+    final start = _int(h, 'start');
+    final end = _int(h, 'end');
+    if (end < start) {
+      throw const _Fail(BackendErrorCode.badRequest, 'end is before start');
+    }
+    final forward = switch (h['dir'] ?? 'next') {
+      'next' => true,
+      'prev' => false,
+      _ => throw const _Fail(
+        BackendErrorCode.badRequest,
+        'dir is next or prev',
+      ),
+    };
+    final merger = SearchMerger(
+      forward: forward,
+      limit: _int(h, 'limit'),
+      debugSkipMerge: debugSkipSearchMerge,
+    );
+    var part = 0;
+    void flush({required bool last}) {
+      final closed = merger.takeClosed();
+      final batches = <List<PatternMatch>>[
+        for (var i = 0; i < closed.length; i += kSearchMatchesPerPart)
+          closed.sublist(i, min(i + kSearchMatchesPerPart, closed.length)),
+      ];
+      if (last && batches.isEmpty) batches.add(const []);
+      for (var i = 0; i < batches.length; i++) {
+        final isLast = last && i == batches.length - 1;
+        _send(id, {
+          'part': part++,
+          'more': !isLast,
+          if (isLast) 'complete': !merger.overflowed,
+        }, encodeMatches(batches[i], refs));
+      }
+    }
+
+    if (end > start) {
+      final fileEnd = f.reader.endTime;
+      final fileSpan = fileEnd - f.reader.startTime + 1;
+      // The last tick holding data; past the file's end every value holds.
+      final dataEnd = min(end - 1, fileEnd);
+      final span = dataEnd - start + 1;
+      final allResident = refs.every((r) => _residency.get(f.id, r) != null);
+      final n = !allResident && span > 0 && span * 8 > fileSpan ? chunks : 1;
+      final edges = <int>[start];
+      if (n > 1) {
+        final width = (span + n - 1) ~/ n;
+        for (var a = start + width; a <= dataEnd; a += width) {
+          edges.add(a);
+        }
+      }
+      edges.add(end);
+      final count = edges.length - 1;
+      for (var step = 0; step < count; step++) {
+        if (_cancelled.contains(id)) {
+          throw const _Fail(BackendErrorCode.cancelled, 'Cancelled');
+        }
+        final k = forward ? step : count - 1 - step;
+        final a = edges[k];
+        final b = edges[k + 1];
+        // A chunk past the file's end reads the file's last tick, whose
+        // values it holds.
+        final reads = await _exact(
+          f,
+          refs,
+          min(a, fileEnd),
+          min(b - 1, fileEnd),
+          kRangeReadCap,
+          ReadPriority.bulk,
+        );
+        for (var i = 0; i < refs.length; i++) {
+          if (reads[i].overCap) {
+            throw _Fail(
+              BackendErrorCode.tooLarge,
+              'Signal ${refs[i]} has ${reads[i].total} changes in one part '
+              'of the search',
+              changes: reads[i].total,
+            );
+          }
+        }
+        final window = WindowDataSource(
+          start: a,
+          end: b - 1,
+          data: {for (var i = 0; i < refs.length; i++) refs[i]: reads[i]},
+        );
+        final found = const PatternSearchService()
+            .search(expression, window, a, b)
+            .matches;
+        merger.addChunk(found, a, b, last: step == count - 1);
+        if (merger.overflowed) break;
+        flush(last: false);
+      }
+    }
+    merger.finish();
+    flush(last: true);
   }
 
   Future<(Map<String, Object?>, Uint8List?)> _list(
@@ -647,7 +824,8 @@ class BackendServer {
 
 /// Adds one chunk's exact data, `[a, b]` with the value before `a`, to the
 /// tiles it overlaps: each tile's entry value, its picks and its complete
-/// columns.
+/// columns. With [magnitude] (an analog lane) each column also keeps its
+/// smallest and largest value by it.
 void _addChunk(
   Map<int, _TileBuilder> tiles,
   WindowRead r,
@@ -655,6 +833,7 @@ void _addChunk(
   int b,
   int tpc,
   int tileTicks,
+  AnalogMagnitude? magnitude,
 ) {
   final c = r.changes;
   for (final t in tiles.values) {
@@ -664,7 +843,13 @@ void _addChunk(
     }
   }
   if (c.isEmpty) return;
-  final picks = decimateCompact(c, 0, c.length, ticksPerColumn: tpc.toDouble());
+  final picks = decimateCompact(
+    c,
+    0,
+    c.length,
+    ticksPerColumn: tpc.toDouble(),
+    magnitude: magnitude?.call,
+  );
   // Complete columns: a column whose picks are all its changes.
   var i = 0;
   var p = 0;
@@ -770,6 +955,9 @@ class _OpenFile {
   final int id;
   final String path;
   final BackendFileReader reader;
+
+  /// The file's reads, the most urgent class first.
+  final ReadQueue queue = ReadQueue();
 }
 
 /// Signals read over their whole range, held by bytes under a budget, least

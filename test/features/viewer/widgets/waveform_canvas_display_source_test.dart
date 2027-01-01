@@ -8,15 +8,17 @@
 // The canvas over a DisplayWindowSource (the remote backend): a digital lane
 // is drawn from what the source reduces for the view, asked for with
 // ensureDisplay and never loaded whole; it stays as it was until the
-// source's displayUpdates says its part arrived. An analog lane still loads
-// whole (tiles carry no min and max). A part that failed is said, with a
-// Retry that asks again.
+// source's displayUpdates says its part arrived. An analog lane goes the same
+// way with its reading when the source draws analog lanes (its tiles carry
+// each column's min and max), and loads whole when it does not. A part that
+// failed is said, with a Retry that asks again.
 
 import 'dart:async';
 
 import 'package:crux_material/crux_material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:wavecrux/domain/enums/display_format.dart';
 import 'package:wavecrux/domain/enums/scope_type.dart';
 import 'package:wavecrux/domain/enums/var_direction.dart';
 import 'package:wavecrux/domain/enums/var_type.dart';
@@ -31,6 +33,7 @@ import 'package:wavecrux/features/viewer/rendering/waveform_canvas_render_object
 import 'package:wavecrux/features/viewer/rendering/waveform_lane_data.dart';
 import 'package:wavecrux/features/viewer/widgets/waveform_canvas.dart';
 import 'package:wavecrux/l10n/generated/l10n.dart';
+import 'package:wavecrux/services/value_format/analog_magnitude.dart';
 import 'package:wavecrux/services/waveform/display_changes.dart';
 
 import '../../../helpers/fake_waveform_data_source.dart';
@@ -51,7 +54,7 @@ const List<SignalChange> _analog = [
 /// A [DisplayWindowSource] whose parts arrive (or fail) when the test says.
 class _TileSource extends FakeWaveformDataSource
     implements DisplayWindowSource {
-  _TileSource()
+  _TileSource({this.drawsAnalog = false})
     : super(
         endTime: 100000,
         signals: const {'bus': _reduced, 'amp': _analog},
@@ -84,6 +87,11 @@ class _TileSource extends FakeWaveformDataSource
 
   final StreamController<void> _updates = StreamController<void>.broadcast();
   final List<List<String>> ensureCalls = [];
+  final List<Map<String, AnalogMagnitude>> ensureMagnitudes = [];
+  final List<AnalogMagnitude?> changesMagnitudes = [];
+
+  @override
+  final bool drawsAnalog;
   final List<String> loadCalls = [];
   final Set<String> _whole = {};
   bool arrived = false;
@@ -112,18 +120,28 @@ class _TileSource extends FakeWaveformDataSource
   @override
   Future<void> ensureDisplay(
     List<String> signalRefs,
-    DisplayWindow window,
-  ) async {
+    DisplayWindow window, {
+    Map<String, AnalogMagnitude> magnitudes = const {},
+  }) async {
     ensureCalls.add(List.of(signalRefs));
+    ensureMagnitudes.add(Map.of(magnitudes));
     // A retry clears the failure, as the remote source asks again.
     failed = false;
   }
 
   @override
-  bool isDisplayReady(String signalRef, DisplayWindow window) => arrived;
+  bool isDisplayReady(
+    String signalRef,
+    DisplayWindow window, {
+    AnalogMagnitude? magnitude,
+  }) => arrived;
 
   @override
-  bool displayFailed(String signalRef, DisplayWindow window) => failed;
+  bool displayFailed(
+    String signalRef,
+    DisplayWindow window, {
+    AnalogMagnitude? magnitude,
+  }) => failed;
 
   @override
   DisplayChanges? displayChanges(
@@ -132,7 +150,12 @@ class _TileSource extends FakeWaveformDataSource
     int end, {
     required double ticksPerColumn,
     double columnOrigin = 0,
-  }) => arrived ? DisplayChanges.fromList(_reduced) : null;
+    AnalogMagnitude? magnitude,
+  }) {
+    if (signalRef == 'amp') changesMagnitudes.add(magnitude);
+    if (!arrived) return null;
+    return DisplayChanges.fromList(signalRef == 'amp' ? _analog : _reduced);
+  }
 
   @override
   DisplayValue displayValueAt(String signalRef, int time) =>
@@ -164,8 +187,11 @@ class _Groups extends SignalGroupsNotifier {
   );
 }
 
-Future<_TileSource> _mount(WidgetTester tester) async {
-  final source = _TileSource();
+Future<_TileSource> _mount(
+  WidgetTester tester, {
+  bool drawsAnalog = false,
+}) async {
+  final source = _TileSource(drawsAnalog: drawsAnalog);
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
@@ -217,8 +243,32 @@ void main() {
     expect(source.loadCalls, isNot(contains('bus')));
   });
 
+  testWidgets('an analog lane is asked for with its reading, never loaded '
+      'whole, when the source draws analog lanes', (tester) async {
+    final source = await _mount(tester, drawsAnalog: true);
+
+    expect(source.loadCalls, isNot(contains('amp')));
+    final asked = source.ensureMagnitudes.where((m) => m.containsKey('amp'));
+    expect(asked, isNotEmpty, reason: 'the view asked for the analog lane');
+    // The lane's own reading: a 4-bit bus drawn by its display format.
+    expect(
+      asked.first['amp'],
+      const FormatMagnitude(bitWidth: 4, format: DisplayFormat.hexadecimal),
+    );
+    expect(source.ensureMagnitudes.last.containsKey('bus'), isFalse);
+
+    source.arrive();
+    await tester.pump();
+    await tester.pump();
+    expect(
+      [for (final c in _lane(tester, 'amp').changes) '${c.time}=${c.value}'],
+      [for (final c in _analog) '${c.time}=${c.value}'],
+    );
+    expect(source.changesMagnitudes.last, isA<FormatMagnitude>());
+  });
+
   testWidgets('an analog lane loads whole and is never asked for as '
-      'tiles', (tester) async {
+      'tiles when the source does not draw analog lanes', (tester) async {
     final source = await _mount(tester);
 
     expect(source.loadCalls, contains('amp'));
