@@ -358,6 +358,69 @@ int32_t wellen_prev_transition(const WellenHandle* handle,
                                uint8_t*            value_buf,
                                uint32_t            buf_len);
 
+// ── windowed FST reads (the remote backend's server) ───────────────────────
+
+/// Open an FST file for windowed reads through wellen's stream path. The
+/// handle answers every hierarchy and metadata call; wellen_time_end is the
+/// header's end time; the loading and query calls fail on it. Returns NULL
+/// for another format or a read failure (reason in wellen_last_open_error).
+/// Free with wellen_close.
+WellenHandle* wellen_open_stream(const char* path);
+
+/// 1 for a handle from wellen_open_stream, 0 otherwise.
+int32_t wellen_is_stream(const WellenHandle* handle);
+
+/// The file's start and end time from its header. Returns 0, or -1 for a
+/// handle that is not a stream handle.
+int32_t wellen_stream_time_range(WellenHandle* handle,
+                                 uint64_t*     out_start,
+                                 uint64_t*     out_end);
+
+/// Read `count` signals over [start, end] (both included) in one pass. Each
+/// result holds the signal's value before `start` and its changes in the
+/// window, or only their count past `max_changes`. Results replace the last
+/// read's. Returns 0, or -1 with the reason in wellen_last_error.
+int32_t wellen_stream_read(WellenHandle*   handle,
+                           const uint32_t* signal_refs,
+                           uint64_t        count,
+                           uint64_t        start,
+                           uint64_t        end,
+                           uint64_t        max_changes);
+
+/// Describe result `index` of the last read: changes kept, their text bytes,
+/// changes in the window (counted past the cap), whether the cap was passed,
+/// and the byte length of the value before the window (UINT64_MAX for none).
+/// Returns 0, or -1.
+int32_t wellen_stream_result_info(WellenHandle* handle,
+                                  uint64_t      index,
+                                  uint64_t*     out_count,
+                                  uint64_t*     out_value_bytes,
+                                  uint64_t*     out_total,
+                                  int32_t*      out_over_cap,
+                                  uint64_t*     out_before_len);
+
+/// Copy result `index` in the compact layout of wellen_signal_changes_compact
+/// (count + 1 offsets, the last the byte total) and its value before the
+/// window into out_before (unterminated). Returns the changes written, -1 for
+/// a bad argument, -2 when a buffer is too small (nothing written).
+int64_t wellen_stream_result_copy(WellenHandle* handle,
+                                  uint64_t      index,
+                                  uint64_t*     out_times,
+                                  uint32_t*     out_offsets,
+                                  uint8_t*      out_values,
+                                  uint8_t*      out_before,
+                                  uint64_t      count_cap,
+                                  uint64_t      value_cap,
+                                  uint64_t      before_cap);
+
+/// Free the last read's results.
+void wellen_stream_results_clear(WellenHandle* handle);
+
+/// The last read's main-pass statistics, 4 entries: raw callbacks, raw
+/// callbacks after the window's end, the earliest raw time (UINT64_MAX for
+/// none), look-back passes. Returns 0, or -1.
+int32_t wellen_stream_read_stats(WellenHandle* handle, uint64_t* out);
+
 #ifdef __cplusplus
 } // extern "C"
 #endif

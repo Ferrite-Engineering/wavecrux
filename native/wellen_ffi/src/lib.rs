@@ -36,7 +36,7 @@ pub const FORMAT_GHW: i32 = 3;
 // ── opaque handle ─────────────────────────────────────────────────────────────
 
 pub struct WellenHandle {
-    waveform: simple::Waveform,
+    body: Body,
     last_error: CString,
     date: CString,
     version: CString,
@@ -54,9 +54,34 @@ pub struct WellenHandle {
     in_memory_bytes: u64,
 }
 
+/// What a handle reads signal data through: wellen's viewer path (the whole
+/// time table, signals loaded into memory, every query) or its stream path
+/// (the remote backend's windowed FST reads; see `stream_read.rs`).
+enum Body {
+    Viewer(Box<simple::Waveform>),
+    Stream(Box<stream_read::StreamBody>),
+}
+
+impl Body {
+    fn hierarchy(&self) -> &Hierarchy {
+        match self {
+            Body::Viewer(w) => w.hierarchy(),
+            Body::Stream(s) => s.hierarchy(),
+        }
+    }
+}
+
 impl WellenHandle {
     fn new(waveform: simple::Waveform, file_format: i32, in_memory_bytes: u64) -> Box<Self> {
-        let h = waveform.hierarchy();
+        Self::with_body(
+            Body::Viewer(Box::new(waveform)),
+            file_format,
+            in_memory_bytes,
+        )
+    }
+
+    fn with_body(body: Body, file_format: i32, in_memory_bytes: u64) -> Box<Self> {
+        let h = body.hierarchy();
         let date = CString::new(h.date()).unwrap_or_default();
         let version = CString::new(h.version()).unwrap_or_default();
         // Indexed by `ScopeRef::index()` / `VarRef::index()`, which is what the
@@ -82,7 +107,7 @@ impl WellenHandle {
             var_names[i] = CString::new(h[v].name(h)).unwrap_or_default();
         }
         Box::new(WellenHandle {
-            waveform,
+            body,
             last_error: CString::new("").unwrap(),
             date,
             version,
@@ -101,7 +126,24 @@ impl WellenHandle {
     }
 
     fn hier(&self) -> &Hierarchy {
-        self.waveform.hierarchy()
+        self.body.hierarchy()
+    }
+
+    /// The viewer-path waveform. A stream handle has none: the loading and
+    /// query functions fail on it (the panic is caught by `ffi_guard`, which
+    /// returns the function's error value).
+    fn viewer(&self) -> &simple::Waveform {
+        match &self.body {
+            Body::Viewer(w) => w,
+            Body::Stream(_) => panic!("a stream handle loads no signals"),
+        }
+    }
+
+    fn viewer_mut(&mut self) -> &mut simple::Waveform {
+        match &mut self.body {
+            Body::Viewer(w) => w,
+            Body::Stream(_) => panic!("a stream handle loads no signals"),
+        }
     }
 
     fn scope_ref(&self, idx: u64) -> Option<ScopeRef> {
@@ -125,19 +167,19 @@ impl WellenHandle {
         let mut to_load = Vec::with_capacity(refs.len());
         for &r in refs {
             let sr = Self::signal_ref(r);
-            if seen.insert(r) && self.waveform.get_signal(sr).is_none() {
+            if seen.insert(r) && self.viewer().get_signal(sr).is_none() {
                 to_load.push(sr);
             }
         }
         if !to_load.is_empty() {
             self.load_calls += 1;
-            self.waveform.load_signals(&to_load);
+            self.viewer_mut().load_signals(&to_load);
         }
         // Update total_transitions once per unique signal ref.
         for &r in refs {
             if self.loaded_refs.insert(r) {
                 let count = self
-                    .waveform
+                    .viewer()
                     .get_signal(Self::signal_ref(r))
                     .map(|s| s.iter_changes().count() as u64)
                     .unwrap_or(0);
@@ -167,6 +209,14 @@ macro_rules! ffi_guard {
         }
     }};
 }
+
+// Windowed FST reads for the remote backend; after `ffi_guard`, which it uses.
+mod stream_read;
+pub use stream_read::{
+    wellen_is_stream, wellen_open_stream, wellen_stream_read, wellen_stream_read_stats,
+    wellen_stream_result_copy, wellen_stream_result_info, wellen_stream_results_clear,
+    wellen_stream_time_range,
+};
 
 fn scope_type_to_int(st: ScopeType) -> i32 {
     match st {
@@ -478,7 +528,10 @@ pub extern "C" fn wellen_get_timescale(
 pub extern "C" fn wellen_time_end(handle: *const WellenHandle) -> u64 {
     ffi_guard!(handle, 0, {
         let h = unsafe { &*handle };
-        h.waveform.time_table().last().copied().unwrap_or(0)
+        match &h.body {
+            Body::Viewer(w) => w.time_table().last().copied().unwrap_or(0),
+            Body::Stream(s) => s.end_time,
+        }
     })
 }
 
@@ -804,7 +857,7 @@ pub extern "C" fn wellen_unload_signal(handle: *mut WellenHandle, signal_ref: u3
     ffi_guard!(handle, -1, {
         let h = unsafe { &mut *handle };
         let sr = WellenHandle::signal_ref(signal_ref);
-        h.waveform.unload_signals(&[sr]);
+        h.viewer_mut().unload_signals(&[sr]);
         0
     })
 }
@@ -828,11 +881,11 @@ pub extern "C" fn wellen_value_at(
     ffi_guard!(handle, -1, {
         let h = unsafe { &*handle };
         let sr = WellenHandle::signal_ref(signal_ref);
-        let signal = match h.waveform.get_signal(sr) {
+        let signal = match h.viewer().get_signal(sr) {
             Some(s) => s,
             None => return -1,
         };
-        let time_table = h.waveform.time_table();
+        let time_table = h.viewer().time_table();
         let tbl_idx = match find_time_table_idx(time_table, time) {
             Some(i) => i,
             None => return -1,
@@ -875,11 +928,11 @@ pub extern "C" fn wellen_signal_changes(
     ffi_guard!(handle, -1, {
         let h = unsafe { &*handle };
         let sr = WellenHandle::signal_ref(signal_ref);
-        let signal = match h.waveform.get_signal(sr) {
+        let signal = match h.viewer().get_signal(sr) {
             Some(s) => s,
             None => return -1,
         };
-        let time_table = h.waveform.time_table();
+        let time_table = h.viewer().time_table();
 
         // Collect matching changes first to check capacity.
         let mut entries: Vec<(u64, String)> = Vec::new();
@@ -1009,11 +1062,11 @@ pub extern "C" fn wellen_signal_changes_shape(
             return -1;
         }
         let h = unsafe { &*handle };
-        let signal = match h.waveform.get_signal(WellenHandle::signal_ref(signal_ref)) {
+        let signal = match h.viewer().get_signal(WellenHandle::signal_ref(signal_ref)) {
             Some(s) => s,
             None => return -1,
         };
-        let shape = change_shape(signal, h.waveform.time_table(), end_time);
+        let shape = change_shape(signal, h.viewer().time_table(), end_time);
         unsafe {
             *out_count = shape.count;
             *out_value_bytes = shape.value_bytes;
@@ -1056,11 +1109,11 @@ pub extern "C" fn wellen_signal_changes_compact(
             return -1;
         }
         let h = unsafe { &*handle };
-        let signal = match h.waveform.get_signal(WellenHandle::signal_ref(signal_ref)) {
+        let signal = match h.viewer().get_signal(WellenHandle::signal_ref(signal_ref)) {
             Some(s) => s,
             None => return -1,
         };
-        let time_table = h.waveform.time_table();
+        let time_table = h.viewer().time_table();
         // Check capacity first so a short buffer is never partly written.
         let shape = change_shape(signal, time_table, end_time);
         let (count, bytes) = (shape.count, shape.value_bytes);
@@ -1120,11 +1173,11 @@ pub extern "C" fn wellen_next_transition(
     ffi_guard!(handle, -1, {
         let h = unsafe { &*handle };
         let sr = WellenHandle::signal_ref(signal_ref);
-        let signal = match h.waveform.get_signal(sr) {
+        let signal = match h.viewer().get_signal(sr) {
             Some(s) => s,
             None => return -1,
         };
-        let time_table = h.waveform.time_table();
+        let time_table = h.viewer().time_table();
         for (tbl_idx, val) in signal.iter_changes() {
             let t = time_table[tbl_idx as usize];
             if t > after_time {
@@ -1155,11 +1208,11 @@ pub extern "C" fn wellen_prev_transition(
     ffi_guard!(handle, -1, {
         let h = unsafe { &*handle };
         let sr = WellenHandle::signal_ref(signal_ref);
-        let signal = match h.waveform.get_signal(sr) {
+        let signal = match h.viewer().get_signal(sr) {
             Some(s) => s,
             None => return -1,
         };
-        let time_table = h.waveform.time_table();
+        let time_table = h.viewer().time_table();
         let mut found_time: Option<u64> = None;
         let mut found_val: Option<String> = None;
         for (tbl_idx, val) in signal.iter_changes() {
@@ -1215,7 +1268,7 @@ pub extern "C" fn wellen_signal_transition_count(
     ffi_guard!(handle, 0, {
         let h = unsafe { &*handle };
         let sr = WellenHandle::signal_ref(signal_ref);
-        match h.waveform.get_signal(sr) {
+        match h.viewer().get_signal(sr) {
             Some(signal) => signal.iter_changes().count() as u64,
             None => 0,
         }
@@ -1233,7 +1286,12 @@ pub extern "C" fn wellen_signal_transition_count(
 pub extern "C" fn wellen_memory_usage_bytes(handle: *const WellenHandle) -> u64 {
     ffi_guard!(handle, 0, {
         let h = unsafe { &*handle };
-        let time_bytes = h.waveform.time_table().len() as u64 * 8;
+        // A stream handle's time table lives inside the reader, where its
+        // size cannot be read; it holds no loaded signals either.
+        let time_bytes = match &h.body {
+            Body::Viewer(w) => w.time_table().len() as u64 * 8,
+            Body::Stream(_) => 0,
+        };
         let hier_bytes = h.scope_names.len() as u64 * 200 + h.var_names.len() as u64 * 100;
         let signal_bytes = h.total_transitions * 16;
         time_bytes + hier_bytes + signal_bytes + h.in_memory_bytes

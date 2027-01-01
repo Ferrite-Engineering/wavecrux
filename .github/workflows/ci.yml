@@ -482,6 +482,14 @@ jobs:
         env:
           CRUX_MCP_SERVER_BIN: ${{ github.workspace }}/build/cli/bundle/bin/wavecrux
 
+      # The remote backend over the binary's `serve --stdio`: a scripted
+      # session whose server HOME and TMPDIR stay empty. Without the variable
+      # the file declares only its process tests, which `test` runs too.
+      - name: Run the binary remote backend test
+        run: flutter test test/services/remote_backend/process_transport_test.dart --reporter github
+        env:
+          CRUX_MCP_SERVER_BIN: ${{ github.workspace }}/build/cli/bundle/bin/wavecrux
+
       # Unset, the file declares nothing and `flutter test` exits 79 ("No tests
       # were found"); this count also catches a run that exits 0 with fewer
       # tests than the floor or with a skip. Parsed from the JSON report, as in

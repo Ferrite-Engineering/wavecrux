@@ -35,8 +35,10 @@ import 'package:wavecrux/services/waveform/array_element_names.dart';
 import 'package:wavecrux/services/waveform/compact_changes.dart';
 import 'package:wavecrux/services/waveform/display_changes.dart';
 import 'package:wavecrux/services/waveform/wellen_isolate_orchestrator.dart';
+import 'package:wavecrux/services/waveform/window_read.dart';
 
 part 'wellen_provider_hierarchy.dart';
+part 'wellen_provider_stream.dart';
 
 // ── Public implementation ──────────────────────────────────────────────────────
 
@@ -119,7 +121,62 @@ class WellenProvider
   // ── Lifecycle ───────────────────────────────────────────────────────────────
 
   @override
-  Future<void> openFile(String path) async {
+  Future<void> openFile(String path) => _open(path, stream: false);
+
+  /// Opens an FST file at [path] for windowed reads through wellen's stream
+  /// path ([readWindow]), the way the remote backend's server reads a dump
+  /// too large for the viewer path. The hierarchy and metadata are those
+  /// [openFile] gives (the same worker code builds them); [endTime] is the
+  /// header's end time. [loadSignal] and the value queries do not work on a
+  /// file opened this way. Throws [WaveformOpenException] for any other
+  /// format.
+  Future<void> openStream(String path) => _open(path, stream: true);
+
+  /// Reads [signalRefs] over `[start, end]` (both included) in one pass of a
+  /// file opened with [openStream]: each ref's value before `start` and its
+  /// changes inside the window, or only their count past [maxChanges]. One
+  /// [WindowRead] per ref, in order. Throws a [StateError] with wellen's
+  /// reason when the read fails.
+  Future<List<WindowRead>> readWindow(
+    List<String> signalRefs,
+    int start,
+    int end, {
+    required int maxChanges,
+  }) async {
+    final refs = <int>[];
+    for (final r in signalRefs) {
+      final ref = int.tryParse(r);
+      if (ref == null || ref < 0 || ref > _maxSignalRef) {
+        throw ArgumentError('Invalid signalRef: "$r"');
+      }
+      refs.add(ref);
+    }
+    final orch = _orchestrator;
+    if (orch == null || !orch.isRunning) {
+      throw StateError('WellenProvider.readWindow called with no file open');
+    }
+    final result = await orch.send({
+      'op': 'streamRead',
+      'refs': refs,
+      'start': start,
+      'end': end,
+      'cap': maxChanges,
+    });
+    if (!(result['ok'] as bool)) {
+      throw StateError(result['error'] as String? ?? 'The read failed');
+    }
+    return [
+      for (final r in (result['results'] as List).cast<Map<String, dynamic>>())
+        WindowRead(
+          before: r['before'] as String?,
+          changes: _compactFromCopies(r),
+          total: r['total'] as int,
+          overCap: r['overCap'] as bool,
+        ),
+    ];
+  }
+
+  Future<void> _open(String path, {required bool stream}) async {
     // Loads queued against the previous file must not land in this one; a
     // running batch stops before its next native call.
     cancelPendingLoads();
@@ -128,7 +185,7 @@ class WellenProvider
     final Map<String, dynamic> result;
     try {
       result = await orch.send(
-        {'op': 'open', 'path': path},
+        {'op': stream ? 'openStream' : 'open', 'path': path},
         timeout: timeout,
       );
     } on TimeoutException {
@@ -693,10 +750,13 @@ void _wellenWorkerEntry(SendPort mainPort) {
     try {
       switch (op) {
         case 'open':
+        case 'openStream':
           closeHandle();
 
           final path = (msg['path'] as String).toNativeUtf8();
-          final newHandle = wffi.wellen_open(path.cast<ffi.Char>());
+          final newHandle = op == 'open'
+              ? wffi.wellen_open(path.cast<ffi.Char>())
+              : wffi.wellen_open_stream(path.cast<ffi.Char>());
           malloc.free(path);
 
           if (newHandle.address == 0) {
@@ -770,6 +830,41 @@ void _wellenWorkerEntry(SendPort mainPort) {
           // again.
           wffi.wellen_unload_signal(h, ref);
           mainPort.send({'id': id, 'ok': true, ...payload});
+
+        case 'streamRead':
+          final h = handle;
+          if (h == null || h.address == 0) {
+            mainPort.send({'id': id, 'ok': false, 'error': 'No file open'});
+            break;
+          }
+          final refs = (msg['refs'] as List).cast<int>();
+          final rc = using((arena) {
+            final buf = arena<ffi.Uint32>(refs.isEmpty ? 1 : refs.length);
+            for (var i = 0; i < refs.length; i++) {
+              buf[i] = refs[i];
+            }
+            return wffi.wellen_stream_read(
+              h,
+              buf,
+              refs.length,
+              msg['start'] as int,
+              msg['end'] as int,
+              msg['cap'] as int,
+            );
+          });
+          if (rc != 0) {
+            mainPort.send({
+              'id': id,
+              'ok': false,
+              'error': _readCString(wffi.wellen_last_error(h)) ?? 'read failed',
+            });
+            break;
+          }
+          final results = [
+            for (var i = 0; i < refs.length; i++) _streamResult(wffi, h, i),
+          ];
+          wffi.wellen_stream_results_clear(h);
+          mainPort.send({'id': id, 'ok': true, 'results': results});
 
         case 'loadCallCount':
           final h = handle;

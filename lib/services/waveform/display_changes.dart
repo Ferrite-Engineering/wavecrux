@@ -236,6 +236,25 @@ DisplayChanges decimateChanges(
   magnitude: magnitude,
 );
 
+/// [decimateChanges] over the changes `[startIdx, endIdx)` of a packed store,
+/// without building a [SignalChange] per change: what the remote backend's
+/// server builds its tiles with.
+DisplayChanges decimateCompact(
+  CompactChanges changes,
+  int startIdx,
+  int endIdx, {
+  required double ticksPerColumn,
+  double columnOrigin = 0,
+  double Function(String value)? magnitude,
+}) => _decimate(
+  _CompactView(changes),
+  startIdx,
+  endIdx,
+  ticksPerColumn: ticksPerColumn,
+  columnOrigin: columnOrigin,
+  magnitude: magnitude,
+);
+
 DisplayChanges _decimate(
   _ChangeView view,
   int startIdx,

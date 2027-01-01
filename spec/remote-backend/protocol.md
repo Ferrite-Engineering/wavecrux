@@ -1,0 +1,196 @@
+# WaveCrux remote backend protocol, version 1.0
+
+The protocol between a waveform viewer and a backend that holds the dump: the
+viewer asks for the hierarchy, tiles of what a pixel column shows, exact data
+over a window, values and edges; the backend reads the file where it lives and
+answers. The dump's bytes never cross the link. This document is normative;
+the reference implementation is `lib/services/remote_backend/` (Apache-2.0).
+
+Two transports carry it: a child process's stdio (`wavecrux serve --stdio`,
+locally or behind `ssh -T`), and the VS Code webview's message channel with
+the extension host relaying to the same process. The wire format is ours and
+versioned; it does not depend on the parser library's internal types.
+
+## 1. Conventions
+
+- All integers in binary layouts are little-endian. A *varint* is an unsigned
+  LEB128 integer of at most 10 bytes. Times are absolute ticks of the file's
+  timescale, unsigned 64-bit.
+- A *signal ref* is the opaque string the hierarchy gives each variable.
+- *Must*, *must not* and *may* are requirements.
+
+## 2. Framing
+
+### 2.1 Preamble
+
+On stdio the server's first 8 bytes on stdout are
+`57 43 58 42 00 01 0D 0A` (`WCXB`, NUL, the protocol major `01`, CR LF). A
+client that reads anything else first must not parse it as frames: it keeps up
+to 4 KiB of it and reports that the remote shell printed text before the
+server started, quoting it (login scripts that print are the usual cause). A
+preamble whose sixth byte differs is a different protocol major: the client
+reports both majors.
+
+### 2.2 Frames
+
+After the preamble each direction is a sequence of frames:
+
+```
+u32 N            length of the rest of the frame
+u32 H            length of the header
+H bytes          the header, UTF-8 JSON, an object
+N - 4 - H bytes  the body (binary, possibly empty)
+```
+
+`N` must not exceed 16 MiB (16,777,216). Either end that receives an
+oversized or malformed frame closes the connection. The server writes only
+frames to stdout; its log goes to stderr, which a client may show but must
+not parse.
+
+On a message channel (the VS Code transport) each message carries one frame;
+the relay adds and strips the `u32 N` prefix and enforces the size limit.
+
+### 2.3 Compression
+
+A body larger than 1 KiB may be compressed with raw deflate (RFC 1951, no
+zlib or gzip wrapper) when both ends agreed on it in `hello`; its header then
+carries `"z": "deflate"`. An end that advertised only `none` receives
+uncompressed bodies.
+
+## 3. Requests and replies
+
+A request header is `{"id": <int>, "op": "<name>", ...fields}`. Ids are chosen
+by the client, unique per connection; requests may be pipelined and replies
+may arrive in any order.
+
+A reply header is `{"id": <int>, "ok": true, ...fields}` or
+`{"id": <int>, "ok": false, "error": {"code": "<code>", "message": "<text>"}}`.
+`message` is English text from the engine; a client localizes by `code`:
+
+| Code | Meaning |
+|---|---|
+| `bad_request` | A missing or malformed field |
+| `open_failed` | The file could not be opened or parsed (the message says why) |
+| `not_found` | No such open file |
+| `too_large` | More changes than the request allows; `error.changes` holds the count |
+| `cancelled` | The client cancelled the request |
+| `unsupported` | An operation the server does not serve, or another protocol major |
+| `internal` | Anything else |
+
+A reply may come in parts: each part carries `"part": <n>` and `"more":
+true` until the last, which carries `"more": false`.
+
+## 4. Versions and capabilities
+
+`hello` is the first request. The client sends `{"protocol": 1, "minor": 0,
+"product": "...", "caps": [...], "z": ["deflate", "none"]}`; the server
+answers `{"protocol": 1, "minor": 0, "product": "...", "caps": [...], "z":
+"<chosen>", "budget": <bytes>}`. A different major fails with `unsupported`
+naming both. Within a major, fields are additive and a client must not send an
+operation the server did not list in `caps`; an unknown operation gets
+`unsupported`. An end must ignore header fields it does not know.
+
+## 5. Operations
+
+| Op | Request fields | Reply |
+|---|---|---|
+| `hello` | see §4 | see §4 |
+| `open` | `path` (the server's path; `~` is its home) | `file` (id), `format`, `timescale` (`{factor, unit}` or null), `start`, `end`, `date`, `version`, `scopes`, `vars`, `size`, `mtime` |
+| `close` | `file` | empty |
+| `hierarchy` | `file` | body: §6.1 |
+| `range` | `file`, `refs`, `level`, `tiles` | parts, each a packed list (§6.4) of tile entries |
+| `signal` | `file`, `refs`, `max_changes` | `refs` count; body: a packed list of §6.2 bodies, one per ref |
+| `window` | `file`, `refs`, `start`, `end`, `max_changes` | as `signal`, over `[start, end]` |
+| `values_at` | `file`, `refs`, `time` | `values`: one string or null per ref |
+| `transition` | `file`, `ref`, `time`, `dir` (`next` or `prev`) | `found`; with it `time` and `value` |
+| `list` | `dir` | `entries`: `{name, dir, size, mtime}` (directories and waveform files) |
+| `status` | | `resident`, `budget`, `files` |
+| `cancel` | `target` (the id to cancel) | empty; the target answers `cancelled` |
+| `ping` | | `pong` |
+
+Notes:
+
+- `hierarchy` answers the whole tree in 1.0. A later minor may accept a scope
+  root or a page here; a client sends such a field only to a server whose
+  `caps` lists it.
+- `signal` and `window` return exact data. Past `max_changes` a ref's body
+  carries only the count and the over-cap flag: an analysis then says so
+  rather than running on part of a signal.
+- `transition` finds the first change strictly after `time` or the last one
+  strictly before it.
+- `list` is for a desktop client's file browser; the VS Code relay refuses it.
+- The server may answer small requests (`values_at`, `transition`, `status`,
+  `ping`) while a long one runs.
+
+## 6. Bodies
+
+### 6.1 Hierarchy
+
+```
+varint 1                 body version
+varint S                 strings
+S × (varint len, bytes)  UTF-8
+varint C                 scopes, depth-first, a parent before its children
+C × varint parent+1, name, type, path     (0 = a root; strings by index)
+varint V                 variables, in their scope's order
+V × varint scope, name, var type, direction, width+1 (0 = none), ref, scope path
+```
+
+Scope types, variable types and directions travel as strings (their names), so
+a later build that adds a value still reads an older body. The root list and
+every child list keep the order the engine reports.
+
+### 6.2 Changes
+
+```
+varint flags             bit 0: a value before the span follows; bit 1: over the cap
+[varint len, bytes]      the value in effect just before the span
+varint total             changes in the span, counted past the cap
+varint n                 changes carried (0 when over the cap)
+n × varint               time deltas (the first from 0)
+n × varint               value lengths
+bytes                    the values back to back
+```
+
+Values are the engine's text: one character per bit for vectors (`0 1 x z`
+and the nine-value letters), decimal text for reals, the text of strings. A
+value equal to the one before it is not a change.
+
+### 6.3 Tiles
+
+A level `k` lays columns of `2^k` ticks from tick 0; a tile is 1024 columns,
+so tile `i` covers ticks `[i × 1024 × 2^k, (i + 1) × 1024 × 2^k)`. Its picks are
+what one pass of the column decimation keeps in each of its columns: the
+first and last change, the first differing value when those two match, the
+first change carrying `x`. A column is *complete* when it kept every change it
+holds.
+
+```
+varint index
+varint len, §6.2 body    the picks, with the value before the tile's first tick
+128 bytes                the complete bitmap, one bit per column, bit 0 of byte 0 first
+```
+
+A server reading a wide span in chunks must put every chunk edge on a column
+edge of the requested level, so each column's picks equal a single pass's.
+
+### 6.4 Packed lists
+
+A reply carrying one body per item concatenates them, each preceded by its
+length as a varint. A `range` entry is `varint ref index` followed by a §6.3
+tile.
+
+## 7. The server
+
+- Read-only: it writes no file and creates no temporary file.
+- It exits on end of input, on a framing error, and on SIGTERM or SIGHUP; on
+  stdio it lives exactly as long as the connection.
+- It sends no telemetry and checks no licence.
+- It may hold signals read over their whole range in memory between requests,
+  within its budget.
+
+## 8. Security
+
+Nothing listens on a port. Over SSH, authentication and host keys are the SSH
+client's; a client passes file paths only inside `open` and `list` frames,
+never on a command line, so no path is ever shell input.

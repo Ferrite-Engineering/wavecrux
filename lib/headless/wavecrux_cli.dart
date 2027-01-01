@@ -19,6 +19,7 @@ import 'package:crux_mcp/crux_mcp.dart';
 import 'package:wavecrux/headless/cli_version.dart';
 import 'package:wavecrux/headless/wave_commands.dart';
 import 'package:wavecrux/headless/wave_file_cache.dart';
+import 'package:wavecrux/services/remote_backend/server/serve_stdio.dart';
 
 /// The `instructions` paragraph `initialize` returns: when to call the
 /// server, and to cite with links. The full text is `docs/agent/WAVECRUX.md`.
@@ -171,6 +172,18 @@ class WaveCruxCli {
     }
     final name = argv.first;
     final rest = argv.sublist(1);
+    if (name == 'serve') {
+      return await runServeCommand(
+        rest,
+        binaryName: binaryName,
+        product: '$binaryName ${program.version}',
+        out: out,
+        err: err,
+        usageError: exitCodes.usageError,
+        input: input,
+        output: output,
+      );
+    }
     if (name == 'mcp') {
       return await _serve(
         rest,
@@ -234,6 +247,10 @@ class WaveCruxCli {
     b
       ..writeln(
         '  ${'mcp'.padRight(12)} Serve these commands as MCP tools on stdio.',
+      )
+      ..writeln(
+        '  ${'serve'.padRight(12)} Serve waveform files to a remote viewer '
+        'on stdio (serve --stdio).',
       )
       ..writeln()
       ..writeln(

@@ -888,6 +888,257 @@ class WellenFfi {
           int,
         )
       >();
+
+  /// Open an FST file for windowed reads through wellen's stream path. The
+  /// handle answers every hierarchy and metadata call; wellen_time_end is the
+  /// header's end time; the loading and query calls fail on it. Returns NULL
+  /// for another format or a read failure (reason in wellen_last_open_error).
+  /// Free with wellen_close.
+  ffi.Pointer<WellenHandle> wellen_open_stream(ffi.Pointer<ffi.Char> path) {
+    return _wellen_open_stream(path);
+  }
+
+  late final _wellen_open_streamPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Pointer<WellenHandle> Function(ffi.Pointer<ffi.Char>)
+        >
+      >('wellen_open_stream');
+  late final _wellen_open_stream = _wellen_open_streamPtr
+      .asFunction<ffi.Pointer<WellenHandle> Function(ffi.Pointer<ffi.Char>)>();
+
+  /// 1 for a handle from wellen_open_stream, 0 otherwise.
+  int wellen_is_stream(ffi.Pointer<WellenHandle> handle) {
+    return _wellen_is_stream(handle);
+  }
+
+  late final _wellen_is_streamPtr =
+      _lookup<
+        ffi.NativeFunction<ffi.Int32 Function(ffi.Pointer<WellenHandle>)>
+      >(
+        'wellen_is_stream',
+      );
+  late final _wellen_is_stream = _wellen_is_streamPtr
+      .asFunction<int Function(ffi.Pointer<WellenHandle>)>();
+
+  /// The file's start and end time from its header. Returns 0, or -1 for a
+  /// handle that is not a stream handle.
+  int wellen_stream_time_range(
+    ffi.Pointer<WellenHandle> handle,
+    ffi.Pointer<ffi.Uint64> out_start,
+    ffi.Pointer<ffi.Uint64> out_end,
+  ) {
+    return _wellen_stream_time_range(handle, out_start, out_end);
+  }
+
+  late final _wellen_stream_time_rangePtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Int32 Function(
+            ffi.Pointer<WellenHandle>,
+            ffi.Pointer<ffi.Uint64>,
+            ffi.Pointer<ffi.Uint64>,
+          )
+        >
+      >('wellen_stream_time_range');
+  late final _wellen_stream_time_range = _wellen_stream_time_rangePtr
+      .asFunction<
+        int Function(
+          ffi.Pointer<WellenHandle>,
+          ffi.Pointer<ffi.Uint64>,
+          ffi.Pointer<ffi.Uint64>,
+        )
+      >();
+
+  /// Read `count` signals over [start, end] (both included) in one pass. Each
+  /// result holds the signal's value before `start` and its changes in the
+  /// window, or only their count past `max_changes`. Results replace the last
+  /// read's. Returns 0, or -1 with the reason in wellen_last_error.
+  int wellen_stream_read(
+    ffi.Pointer<WellenHandle> handle,
+    ffi.Pointer<ffi.Uint32> signal_refs,
+    int count,
+    int start,
+    int end,
+    int max_changes,
+  ) {
+    return _wellen_stream_read(
+      handle,
+      signal_refs,
+      count,
+      start,
+      end,
+      max_changes,
+    );
+  }
+
+  late final _wellen_stream_readPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Int32 Function(
+            ffi.Pointer<WellenHandle>,
+            ffi.Pointer<ffi.Uint32>,
+            ffi.Uint64,
+            ffi.Uint64,
+            ffi.Uint64,
+            ffi.Uint64,
+          )
+        >
+      >('wellen_stream_read');
+  late final _wellen_stream_read = _wellen_stream_readPtr
+      .asFunction<
+        int Function(
+          ffi.Pointer<WellenHandle>,
+          ffi.Pointer<ffi.Uint32>,
+          int,
+          int,
+          int,
+          int,
+        )
+      >();
+
+  /// Describe result `index` of the last read: changes kept, their text bytes,
+  /// changes in the window (counted past the cap), whether the cap was passed,
+  /// and the byte length of the value before the window (UINT64_MAX for none).
+  /// Returns 0, or -1.
+  int wellen_stream_result_info(
+    ffi.Pointer<WellenHandle> handle,
+    int index,
+    ffi.Pointer<ffi.Uint64> out_count,
+    ffi.Pointer<ffi.Uint64> out_value_bytes,
+    ffi.Pointer<ffi.Uint64> out_total,
+    ffi.Pointer<ffi.Int32> out_over_cap,
+    ffi.Pointer<ffi.Uint64> out_before_len,
+  ) {
+    return _wellen_stream_result_info(
+      handle,
+      index,
+      out_count,
+      out_value_bytes,
+      out_total,
+      out_over_cap,
+      out_before_len,
+    );
+  }
+
+  late final _wellen_stream_result_infoPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Int32 Function(
+            ffi.Pointer<WellenHandle>,
+            ffi.Uint64,
+            ffi.Pointer<ffi.Uint64>,
+            ffi.Pointer<ffi.Uint64>,
+            ffi.Pointer<ffi.Uint64>,
+            ffi.Pointer<ffi.Int32>,
+            ffi.Pointer<ffi.Uint64>,
+          )
+        >
+      >('wellen_stream_result_info');
+  late final _wellen_stream_result_info = _wellen_stream_result_infoPtr
+      .asFunction<
+        int Function(
+          ffi.Pointer<WellenHandle>,
+          int,
+          ffi.Pointer<ffi.Uint64>,
+          ffi.Pointer<ffi.Uint64>,
+          ffi.Pointer<ffi.Uint64>,
+          ffi.Pointer<ffi.Int32>,
+          ffi.Pointer<ffi.Uint64>,
+        )
+      >();
+
+  /// Copy result `index` in the compact layout of wellen_signal_changes_compact
+  /// (count + 1 offsets, the last the byte total) and its value before the
+  /// window into out_before (unterminated). Returns the changes written, -1 for
+  /// a bad argument, -2 when a buffer is too small (nothing written).
+  int wellen_stream_result_copy(
+    ffi.Pointer<WellenHandle> handle,
+    int index,
+    ffi.Pointer<ffi.Uint64> out_times,
+    ffi.Pointer<ffi.Uint32> out_offsets,
+    ffi.Pointer<ffi.Uint8> out_values,
+    ffi.Pointer<ffi.Uint8> out_before,
+    int count_cap,
+    int value_cap,
+    int before_cap,
+  ) {
+    return _wellen_stream_result_copy(
+      handle,
+      index,
+      out_times,
+      out_offsets,
+      out_values,
+      out_before,
+      count_cap,
+      value_cap,
+      before_cap,
+    );
+  }
+
+  late final _wellen_stream_result_copyPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Int64 Function(
+            ffi.Pointer<WellenHandle>,
+            ffi.Uint64,
+            ffi.Pointer<ffi.Uint64>,
+            ffi.Pointer<ffi.Uint32>,
+            ffi.Pointer<ffi.Uint8>,
+            ffi.Pointer<ffi.Uint8>,
+            ffi.Uint64,
+            ffi.Uint64,
+            ffi.Uint64,
+          )
+        >
+      >('wellen_stream_result_copy');
+  late final _wellen_stream_result_copy = _wellen_stream_result_copyPtr
+      .asFunction<
+        int Function(
+          ffi.Pointer<WellenHandle>,
+          int,
+          ffi.Pointer<ffi.Uint64>,
+          ffi.Pointer<ffi.Uint32>,
+          ffi.Pointer<ffi.Uint8>,
+          ffi.Pointer<ffi.Uint8>,
+          int,
+          int,
+          int,
+        )
+      >();
+
+  /// Free the last read's results.
+  void wellen_stream_results_clear(ffi.Pointer<WellenHandle> handle) {
+    return _wellen_stream_results_clear(handle);
+  }
+
+  late final _wellen_stream_results_clearPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<WellenHandle>)>>(
+        'wellen_stream_results_clear',
+      );
+  late final _wellen_stream_results_clear = _wellen_stream_results_clearPtr
+      .asFunction<void Function(ffi.Pointer<WellenHandle>)>();
+
+  /// The last read's main-pass statistics, 4 entries: raw callbacks, raw
+  /// callbacks after the window's end, the earliest raw time (UINT64_MAX for
+  /// none), look-back passes. Returns 0, or -1.
+  int wellen_stream_read_stats(
+    ffi.Pointer<WellenHandle> handle,
+    ffi.Pointer<ffi.Uint64> out,
+  ) {
+    return _wellen_stream_read_stats(handle, out);
+  }
+
+  late final _wellen_stream_read_statsPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Int32 Function(ffi.Pointer<WellenHandle>, ffi.Pointer<ffi.Uint64>)
+        >
+      >('wellen_stream_read_stats');
+  late final _wellen_stream_read_stats = _wellen_stream_read_statsPtr
+      .asFunction<
+        int Function(ffi.Pointer<WellenHandle>, ffi.Pointer<ffi.Uint64>)
+      >();
 }
 
 final class WellenHandle extends ffi.Opaque {}

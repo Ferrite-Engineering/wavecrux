@@ -182,6 +182,62 @@ extension WaveformDataSourceCancelLoads on WaveformDataSource {
   }
 }
 
+/// A [WaveformDataSource] whose data lives elsewhere (the remote backend):
+/// the synchronous queries answer only for signals loaded whole (analysis
+/// residency), and these asynchronous queries reach the rest without loading
+/// a signal whole.
+///
+/// Optional, picked up with `is` like [BatchSignalSource], so no other source
+/// or test fake changes.
+abstract interface class RemoteQuerySource {
+  /// The first change strictly after [time] ([next]) or the last one strictly
+  /// before it, or null when there is none.
+  Future<SignalChange?> transitionAsync(
+    String signalRef,
+    int time, {
+    required bool next,
+  });
+
+  /// The values of [signalRefs] at [time] (null where a signal has none), in
+  /// order.
+  Future<List<String?>> valuesAtAsync(List<String> signalRefs, int time);
+
+  /// A source holding exactly [signalRefs] over `[start, end]` with each
+  /// one's value before [start]: its queries answer inside the window and
+  /// return their not-loaded answers outside it. Throws
+  /// [RemoteSignalTooLargeException] when a signal has more changes there
+  /// than the analysis cap.
+  Future<WaveformDataSource> exactWindow(
+    List<String> signalRefs,
+    int start,
+    int end,
+  );
+}
+
+/// A remote signal has more changes than an analysis may load whole: the
+/// analysis says so instead of running on part of the signal.
+class RemoteSignalTooLargeException implements Exception {
+  const RemoteSignalTooLargeException({
+    required this.signalRef,
+    required this.changes,
+    required this.cap,
+  });
+
+  final String signalRef;
+
+  /// The changes the server counted (at most this many, for a signal
+  /// concatenated from bits).
+  final int changes;
+
+  /// The most an analysis loads.
+  final int cap;
+
+  @override
+  String toString() =>
+      'Signal $signalRef has $changes changes, over the $cap an analysis '
+      'loads';
+}
+
 /// Completes a signal load that was stopped before it finished: the source
 /// opened another file or closed, or its pending loads were cancelled. The
 /// signal is not loaded; asking again loads it.
