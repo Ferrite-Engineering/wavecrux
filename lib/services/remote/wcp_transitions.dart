@@ -35,6 +35,22 @@ int wcpTransitionsLimit(int requested, int signalCount) {
   return requested < share ? requested : share;
 }
 
+/// WCP's not-found error (code 6) for [path], which [index] resolved to no
+/// variable: `Item not found: <path>`, or, for a path more than one variable
+/// holds, the command line's message naming it ambiguous and each holder by
+/// its declared index and signal reference. Shared by every WCP command that
+/// resolves a signal path, so none of them reads one holder for the path.
+WcpException _itemNotFound(WaveSignalIndex index, String path) {
+  if (!index.ambiguous.containsKey(path)) {
+    return WcpException('Item not found: $path', code: 6);
+  }
+  return WcpException(
+    'Item not found: ${index.notFoundMessage(path, null)}; '
+    '${index.notFoundFix(path, otherwise: '')}',
+    code: 6,
+  );
+}
+
 extension _WcpTransitions on RemoteControlNotifier {
   /// Every recorded change of each of `signal_paths` in the half-open window
   /// `[start, end)`, with its value at `start`: per signal, the in-app
@@ -94,9 +110,7 @@ extension _WcpTransitions on RemoteControlNotifier {
     final variables = <Variable>[];
     for (final path in paths) {
       final variable = index.resolve(path);
-      if (variable == null) {
-        throw WcpException('Item not found: $path', code: 6);
-      }
+      if (variable == null) throw _itemNotFound(index, path);
       variables.add(variable);
     }
     final limit = wcpTransitionsLimit(rawLimit, variables.length);
@@ -108,6 +122,7 @@ extension _WcpTransitions on RemoteControlNotifier {
           start: start,
           end: end,
           limit: limit,
+          name: index.nameOf(v),
         ),
     ];
     return {
@@ -118,7 +133,7 @@ extension _WcpTransitions on RemoteControlNotifier {
       // starts after that tick, so the rest of it needs a higher limit.
       'same_tick_split': [
         for (final a in answers)
-          if (a.splitsLastTick) a.variable.fullPath,
+          if (a.splitsLastTick) a.name,
       ],
       'signals': [for (final a in answers) a.toPagedJson()],
     };

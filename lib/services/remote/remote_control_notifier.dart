@@ -396,10 +396,13 @@ class RemoteControlNotifier extends _$RemoteControlNotifier {
 
     final recursive = data['recursive'] == true;
     final allVars = source.findVariables(const SignalFilter());
+    final index = WaveSignalIndex.fromVariables(allVars);
 
     final toAdd = <Variable>[];
     for (final path in paths) {
-      toAdd.addAll(_resolveItemPath(path, allVars, recursive: recursive));
+      toAdd.addAll(
+        _resolveItemPath(path, allVars, index, recursive: recursive),
+      );
     }
 
     final before = {
@@ -425,7 +428,7 @@ class RemoteControlNotifier extends _$RemoteControlNotifier {
       final item = _registry.register(
         row.id,
         v.name,
-        v.fullPath,
+        index.nameOf(v),
         type: _kTypeVariable,
       );
       addedItems.add(_itemToJson(item));
@@ -434,15 +437,18 @@ class RemoteControlNotifier extends _$RemoteControlNotifier {
   }
 
   /// Resolves one `add_items` entry to the variables it denotes, throwing
-  /// [WcpException] code 6 when nothing matches. Never mutates state.
+  /// [WcpException] code 6 when nothing matches, or when the entry is a path
+  /// more than one variable holds (it is ambiguous, and none of them is
+  /// added for it). Never mutates state.
   List<Variable> _resolveItemPath(
     String path,
-    List<Variable> allVars, {
+    List<Variable> allVars,
+    WaveSignalIndex index, {
     required bool recursive,
   }) {
-    for (final v in allVars) {
-      if (v.signalRef == path || v.fullPath == path) return [v];
-    }
+    final variable = index.resolve(path);
+    if (variable != null) return [variable];
+    if (index.ambiguous.containsKey(path)) throw _itemNotFound(index, path);
     final prefix = '$path.';
     final scopeVars = allVars.where((v) {
       if (!v.fullPath.startsWith(prefix)) return false;
@@ -766,17 +772,13 @@ class RemoteControlNotifier extends _$RemoteControlNotifier {
     // handle before querying. loadSignal/isSignalLoaded/valueAt key off
     // Variable.signalRef, not the path string; accept either the ref or the
     // full path so callers can pass whichever they hold (mirrors the
-    // add_items resolution above).
-    Variable? variable;
-    for (final v in source.findVariables(const SignalFilter())) {
-      if (v.signalRef == signalPath || v.fullPath == signalPath) {
-        variable = v;
-        break;
-      }
-    }
-    if (variable == null) {
-      throw WcpException('Item not found: $signalPath', code: 6);
-    }
+    // add_items resolution above). A path more than one variable holds
+    // names no value: it is refused as ambiguous, never read as one of them.
+    final index = WaveSignalIndex.fromVariables(
+      source.findVariables(const SignalFilter()),
+    );
+    final variable = index.resolve(signalPath);
+    if (variable == null) throw _itemNotFound(index, signalPath);
     final signalRef = variable.signalRef;
     if (!source.isSignalLoaded(signalRef)) {
       await source.loadSignal(signalRef);

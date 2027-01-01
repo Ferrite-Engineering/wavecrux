@@ -274,8 +274,10 @@ says what went wrong and `fix`, when present, what to do. The tool result's
 treat a missing signal as a value. A path more than one signal holds (a dump
 that declares each bit of a register on its own, `q [3]` and `q [1]`, names
 both `q`) is the same warning, saying the path is ambiguous and naming each
-signal's declared index and signal reference; ask again with the signal
-reference of the one you mean. One signal declared twice under the same
+signal's declared index and signal reference; ask again with the one you
+mean by its path and declared index, such as `tb.dut.q[3]`, or by its signal
+reference. Every answer names such a signal the same way, `tb.dut.q[3]`, in
+its body and its `wavecrux://` link. One signal declared twice under the same
 path (a scope opened twice) is one signal, and its path is answered.
 
 **Truncated lists say so.** Each list that can grow carries `returned`,

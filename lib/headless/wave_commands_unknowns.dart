@@ -158,14 +158,11 @@ class UnknownsCommand extends WaveCommand {
             'signals': currentSignals,
           });
         }
-        final (location, linkWarning) = waveSignalLocation(
-          file,
-          v.fullPath,
-          time,
-        );
+        final path = wave.index.nameOf(v);
+        final (location, linkWarning) = waveSignalLocation(file, path, time);
         if (linkWarning != null) diagnostics.add(linkWarning);
         currentSignals!.add(<String, Object?>{
-          'path': v.fullPath,
+          'path': path,
           'bitWidth': v.bitWidth,
           'value': u.value,
           'since': u.since,

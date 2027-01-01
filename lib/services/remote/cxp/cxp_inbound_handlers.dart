@@ -42,6 +42,7 @@ import 'package:wavecrux/services/riscv/riscv_retire_stream_service.dart';
 import 'package:wavecrux/services/riscv/rvfi_detection_service.dart';
 import 'package:wavecrux/services/tabs/active_tab_container.dart';
 import 'package:wavecrux/services/tabs/tab_container_manager.dart';
+import 'package:wavecrux/services/wave_session/wave_queries.dart';
 
 part 'cxp_inbound_handlers.g.dart';
 
@@ -763,12 +764,24 @@ Future<CruxCxpHandlerResult> _highlightSignalLike(
     );
   }
   final allVars = source.findVariables(const SignalFilter());
-  final match = _resolveSignalLike(path, allVars);
-  if (match == null) {
-    return const CruxCxpHandlerResult(
-      honored: false,
-      reason: 'element not found',
-    );
+  final index = WaveSignalIndex.fromVariables(allVars);
+  final Variable match;
+  switch (_resolveSignalLike(path, allVars, index)) {
+    case null:
+      return const CruxCxpHandlerResult(
+        honored: false,
+        reason: 'element not found',
+      );
+    case _SignalLikeAmbiguous(:final name):
+      // More than one wire holds the path the request names: highlighting
+      // one of them would show the peer's element on another wire. Declined,
+      // naming the holders, as the command line refuses the path.
+      return CruxCxpHandlerResult(
+        honored: false,
+        reason: index.notFoundMessage(name, null),
+      );
+    case _SignalLikeFound(:final variable):
+      match = variable;
   }
   // Add the signal if it's not already in the viewer; focus it either way.
   final entries = readActive(ref, signalGroupsProvider).entries;
@@ -856,10 +869,21 @@ const String _noWaveformReason = 'no waveform file loaded';
 ///
 /// Note what did NOT change: zero misses either way. The old matcher always
 /// found *something*; it just sometimes found the wrong thing.
-Variable? _resolveSignalLike(String path, List<Variable> allVars) {
-  for (final v in allVars) {
-    if (v.fullPath == path || v.signalRef == path) return v;
-  }
+///
+/// **A path more than one wire holds** (a dump declaring each bit of a
+/// register on its own: wellen names `q [3]` and `q [1]` both `q`) is
+/// [_SignalLikeAmbiguous] at either tier, never one of its holders: they
+/// tie exactly on every score above, so any pick would be arbitrary. Each
+/// holder is matched by its path and declared index instead (`tb.dut.q[3]`),
+/// the name [WaveSignalIndex] gives it. Null when nothing matches.
+_SignalLikeResolution? _resolveSignalLike(
+  String path,
+  List<Variable> allVars,
+  WaveSignalIndex index,
+) {
+  if (index.ambiguous.containsKey(path)) return _SignalLikeAmbiguous(path);
+  final exact = index.resolve(path);
+  if (exact != null) return _SignalLikeFound(exact);
   final leaf = _signalLikeLeaf(path);
   if (leaf.isEmpty) return null;
   final suffix = '.$leaf';
@@ -887,7 +911,29 @@ Variable? _resolveSignalLike(String path, List<Variable> allVars) {
       bestAgreement = agreement;
     }
   }
-  return best;
+  if (best == null) return null;
+  // The winner's path is held by several wires: they all scored the same.
+  if (index.ambiguous.containsKey(best.fullPath)) {
+    return _SignalLikeAmbiguous(best.fullPath);
+  }
+  return _SignalLikeFound(best);
+}
+
+/// What [_resolveSignalLike] made of an inbound signal-like path.
+sealed class _SignalLikeResolution {
+  const _SignalLikeResolution();
+}
+
+/// The one variable the path names.
+final class _SignalLikeFound extends _SignalLikeResolution {
+  const _SignalLikeFound(this.variable);
+  final Variable variable;
+}
+
+/// The path resolved to [name], which more than one variable holds.
+final class _SignalLikeAmbiguous extends _SignalLikeResolution {
+  const _SignalLikeAmbiguous(this.name);
+  final String name;
 }
 
 /// [name] without the leading `\` of a Verilog escaped identifier.

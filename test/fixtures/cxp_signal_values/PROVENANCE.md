@@ -5,7 +5,9 @@
 `request_signal_values`
 (`test/services/remote/cxp/cxp_signal_values_test.dart`) and for the
 command line's refusal of a path more than one signal holds
-(`test/headless/ambiguous_signal_path_test.dart`).
+(`test/headless/ambiguous_signal_path_test.dart`), which the assistant, WCP,
+a CXP inbound highlight and a `wavecrux://` link refuse the same way
+(`test/services/ambiguous_signal_path_surfaces_test.dart`).
 
 ## Where it came from
 
@@ -62,7 +64,9 @@ as a gate-level netlist's dump declares each bit of a register:
   declared `[3]`: `1` at `#0`, `0` at `#10`; `top.q[1]` the reverse. No
   wire is declared `[2]`, so `top.q[2]` and `top.q[3:1]` are
   `unknown_path`. On the command line `--signal tb.dut.q` is refused as
-  ambiguous, and each wire's signal reference reads it.
+  ambiguous, and each wire's signal reference reads it, as does its path
+  and declared index: `tb.dut.q[3]` reads `1` at `#0` and `0` at `#10`,
+  `tb.dut.q[1]` the reverse, and every answer names each wire so.
 - `$var wire 1 $ r [3] $end` and `$var wire 1 % r [2] $end`, declared one
   after the other with adjacent indices, which wellen joins into one 2-bit
   variable `r` declared `[3:2]`. At `#0` it is `10` (hex `2`): `r[3]` is

@@ -617,6 +617,7 @@ class SearchCommand extends WaveCommand {
         query: query,
         mode: args.flag('glob') ? SearchMode.glob : SearchMode.substring,
         limit: limit,
+        index: wave.index,
       );
       return McpDocument(
         tool: context.program,
@@ -802,13 +803,13 @@ class ValuesCommand extends WaveCommand {
             diagnostics: <McpDiagnostic>[
               McpDiagnostic.error(
                 'values.clock_width',
-                'the clock `${clock.fullPath}` is ${clock.bitWidth} bits '
-                    'wide; a clock is one bit',
+                'the clock `${wave.index.nameOf(clock)}` is '
+                    '${clock.bitWidth} bits wide; a clock is one bit',
               ),
             ],
           );
         }
-        clockPath = clock.fullPath;
+        clockPath = wave.index.nameOf(clock);
         await source.loadSignal(clock.signalRef);
         final edges = risingEdges(source, clock, from: from!, to: to!);
         truncated = edges.length > limit;
@@ -821,14 +822,15 @@ class ValuesCommand extends WaveCommand {
       final signals = <Map<String, Object?>>[];
       for (final v in variables) {
         final values = await valuesAtTimes(source, v, times);
+        final path = wave.index.nameOf(v);
         final (location, linkWarning) = waveSignalLocation(
           file,
-          v.fullPath,
+          path,
           locationTick,
         );
         if (linkWarning != null) diagnostics.add(linkWarning);
         signals.add(<String, Object?>{
-          'path': v.fullPath,
+          'path': path,
           'bitWidth': v.bitWidth,
           'values': values,
           'location': location,
@@ -961,29 +963,27 @@ class TransitionsCommand extends WaveCommand {
       final diagnostics = <McpDiagnostic>[...warnings];
       final signals = <Map<String, Object?>>[];
       for (final v in variables) {
+        final path = wave.index.nameOf(v);
         final answer = await transitionsInWindow(
           source,
           v,
           start: from,
           end: to,
           limit: limit,
+          name: path,
         );
         if (answer.splitsLastTick) {
           diagnostics.add(
             McpDiagnostic.warning(
               'transitions.same_tick_split',
-              '`${v.fullPath}` changes more than once at tick '
+              '`$path` changes more than once at tick '
                   '${answer.returned.last.time} and the limit fell among '
                   'them; next_from starts after that tick, so ask again '
                   'with a higher limit to see every change at it',
             ),
           );
         }
-        final (location, linkWarning) = waveSignalLocation(
-          file,
-          v.fullPath,
-          from,
-        );
+        final (location, linkWarning) = waveSignalLocation(file, path, from);
         if (linkWarning != null) diagnostics.add(linkWarning);
         signals.add(<String, Object?>{
           ...answer.toPagedJson(),

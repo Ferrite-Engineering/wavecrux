@@ -26,6 +26,7 @@ import 'package:wavecrux/services/links/wavecrux_link_target.dart';
 import 'package:wavecrux/services/links/wavecrux_link_view.dart';
 import 'package:wavecrux/services/remote/remote_control_notifier.dart';
 import 'package:wavecrux/services/tabs/tab_container_manager.dart';
+import 'package:wavecrux/services/wave_session/wave_queries.dart';
 
 /// The links found on this launch's command line (Windows and Linux open a
 /// link by starting the application with it as an argument).
@@ -373,19 +374,25 @@ Future<WaveCruxLinkOutcome> _openParsedLink(
 
 /// Finds the variable a link's `signal` names in [variables].
 ///
-/// An exact hierarchical name wins. Otherwise the name may be the tail of one,
-/// matched on whole segments (`dut.alu.carry` finds `tb.dut.alu.carry`, never
+/// Names are the ones the command line writes in its links
+/// ([WaveSignalIndex.byPath]): a full path one variable holds, or, for each
+/// holder of a path several hold (a dump declaring each bit of a register on
+/// its own), that path and the holder's declared index, `tb.dut.q[3]`. An
+/// exact name wins. Otherwise the name may be the tail of one, matched on
+/// whole segments (`dut.alu.carry` finds `tb.dut.alu.carry`, never
 /// `tb.dut.alu.xcarry`), and only when exactly one variable has that tail: a
-/// link that could mean two signals selects neither, rather than the wrong
-/// one.
+/// link that could mean two signals, a path several variables hold among
+/// them, selects neither, rather than the wrong one.
 Variable? resolveWaveCruxLinkSignal(String name, List<Variable> variables) {
-  for (final v in variables) {
-    if (v.fullPath == name) return v;
-  }
+  final index = WaveSignalIndex.fromVariables(variables);
+  if (index.ambiguous.containsKey(name)) return null;
+  final exact = index.byPath[name];
+  if (exact != null) return exact;
   final suffix = '.$name';
+  if (index.ambiguous.keys.any((path) => path.endsWith(suffix))) return null;
   Variable? only;
-  for (final v in variables) {
-    if (!v.fullPath.endsWith(suffix)) continue;
+  for (final MapEntry(key: path, value: v) in index.byPath.entries) {
+    if (!path.endsWith(suffix)) continue;
     if (only != null) return null;
     only = v;
   }

@@ -19,10 +19,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:wavecrux/domain/enums/var_direction.dart';
 import 'package:wavecrux/domain/enums/var_type.dart';
+import 'package:wavecrux/domain/models/signal_filter.dart';
 import 'package:wavecrux/domain/models/var_index_range.dart';
 import 'package:wavecrux/domain/models/variable.dart';
 import 'package:wavecrux/headless/wave_file_cache.dart';
 import 'package:wavecrux/headless/wavecrux_cli.dart';
+import 'package:wavecrux/services/links/wavecrux_link.dart';
+import 'package:wavecrux/services/links/wavecrux_link_handler.dart';
 import 'package:wavecrux/services/wave_session/wave_queries.dart';
 
 import '../helpers/wellen_ffi_library_gate.dart';
@@ -243,6 +246,198 @@ void main() {
       final (out, _) = await _cli(argv);
       expect(text, out);
       expect(text, contains('ambiguous'));
+    });
+  });
+
+  // Each holder of `tb.dut.q` is named by its path and declared index.
+  // PROVENANCE.md: q [3] is 1 at #0 and 0 at #10; q [1] the reverse.
+  group('a holder named by its path and declared index', () {
+    test('the index names each holder so, and resolves the name to it, the '
+        'shared path still to none', () async {
+      final wave = await openWithWellen(_file);
+      addTearDown(wave.close);
+      final index = WaveSignalIndex(wave.source.rootScopes);
+      final q3 = index.resolve('tb.dut.q[3]');
+      final q1 = index.resolve('tb.dut.q[1]');
+      expect(q3?.indexRange, const VarIndexRange(3, 3));
+      expect(q1?.indexRange, const VarIndexRange(1, 1));
+      expect(q3!.signalRef, isNot(q1!.signalRef));
+      expect(index.nameOf(q3), 'tb.dut.q[3]');
+      expect(index.nameOf(q1), 'tb.dut.q[1]');
+      // No wire is declared [2], and the shared path names neither.
+      expect(index.resolve('tb.dut.q[2]'), isNull);
+      expect(index.resolve('tb.dut.q'), isNull);
+      // A path one variable holds keeps its bare name.
+      expect(index.nameOf(index.resolve('tb.dut.r')!), 'tb.dut.r');
+      expect(index.nameOf(index.resolve('tb.dut.data')!), 'tb.dut.data');
+      // Reached by signal reference, a holder is still named by its index.
+      expect(index.nameOf(index.resolve(q3.signalRef)!), 'tb.dut.q[3]');
+    });
+
+    test('values --signal tb.dut.q[3] --at 0 --json prints 1 for '
+        'tb.dut.q[3], with a link that opens that bit', () async {
+      final (out, code) = await _cli(<String>[
+        'values',
+        _file,
+        '--signal',
+        'tb.dut.q[3]',
+        '--at',
+        '0',
+        '--json',
+      ]);
+      expect(code, 0, reason: out);
+      final doc = jsonDecode(out) as Map<String, Object?>;
+      expect(doc['outcome'], 'completed');
+      expect(doc['diagnostics'], isEmpty);
+      final signal =
+          ((doc['body']! as Map<String, Object?>)['signals']! as List<Object?>)
+                  .single!
+              as Map<String, Object?>;
+      expect(signal['path'], 'tb.dut.q[3]');
+      expect(signal['values'], <Object?>['1']);
+      final location = signal['location']! as Map<String, Object?>;
+      expect(location['signal'], 'tb.dut.q[3]');
+      // The link crux_mcp writes for that name, and the app reads it back to
+      // the wire declared [3].
+      final link = location['link']! as String;
+      expect(
+        link,
+        waveCruxLink(_file, signal: 'tb.dut.q[3]', time: McpTime.ticks(0)),
+      );
+      final parsed = parseWaveCruxLink(link);
+      expect(parsed, isA<WaveCruxLinkParsed>());
+      final wave = await openWithWellen(_file);
+      addTearDown(wave.close);
+      final opened = resolveWaveCruxLinkSignal(
+        (parsed as WaveCruxLinkParsed).link.signal!,
+        wave.source.findVariables(const SignalFilter()),
+      );
+      expect(opened?.indexRange, const VarIndexRange(3, 3));
+      expect(opened?.fullPath, 'tb.dut.q');
+    });
+
+    test('values reads each bit under its own name, in text too', () async {
+      for (final (at, q3, q1) in <(String, String, String)>[
+        ('0', '1', '0'),
+        ('10', '0', '1'),
+      ]) {
+        final (out, _) = await _cli(<String>[
+          'values',
+          _file,
+          '--signal',
+          'tb.dut.q[3]',
+          '--signal',
+          'tb.dut.q[1]',
+          '--at',
+          at,
+          '--json',
+        ]);
+        final signals =
+            (((jsonDecode(out) as Map<String, Object?>)['body']!
+                        as Map<String, Object?>)['signals']!
+                    as List<Object?>)
+                .cast<Map<String, Object?>>();
+        expect(
+          signals.map(
+            (s) => (s['path'], (s['values']! as List<Object?>).single),
+          ),
+          <Object?>[('tb.dut.q[3]', q3), ('tb.dut.q[1]', q1)],
+          reason: at,
+        );
+      }
+      final (text, _) = await _cli(<String>[
+        'values',
+        _file,
+        '--signal',
+        'tb.dut.q[1]',
+        '--at',
+        '10',
+      ]);
+      expect(text, contains('tb.dut.q[1]: 1'));
+    });
+
+    test('a bit read by its signal reference is named by its index, never '
+        'by the shared path', () async {
+      final wave = await openWithWellen(_file);
+      addTearDown(wave.close);
+      final q1 = WaveSignalIndex(
+        wave.source.rootScopes,
+      ).ambiguous['tb.dut.q']!.firstWhere((v) => v.indexRange?.msb == 1);
+      final (out, _) = await _cli(<String>[
+        'transitions',
+        _file,
+        '--signal',
+        q1.signalRef,
+        '--from',
+        '0',
+        '--to',
+        '20',
+        '--json',
+      ]);
+      final s =
+          (((jsonDecode(out) as Map<String, Object?>)['body']!
+                          as Map<String, Object?>)['signals']!
+                      as List<Object?>)
+                  .single!
+              as Map<String, Object?>;
+      expect(s['signal'], 'tb.dut.q[1]');
+      expect(
+        (s['location']! as Map<String, Object?>)['signal'],
+        'tb.dut.q[1]',
+      );
+      expect(
+        (s['transitions']! as List<Object?>).cast<Map<String, Object?>>().map(
+          (t) => (t['time'], t['value']),
+        ),
+        <Object?>[(0, '0'), (10, '1')],
+      );
+    });
+
+    test('search names each holder by its index', () async {
+      final (out, _) = await _cli(<String>[
+        'search',
+        _file,
+        'q',
+        '--json',
+      ]);
+      final paths =
+          (((jsonDecode(out) as Map<String, Object?>)['body']!
+                      as Map<String, Object?>)['signals']!
+                  as List<Object?>)
+              .cast<Map<String, Object?>>()
+              .map((s) => s['path'])
+              .toSet();
+      expect(paths, containsAll(<String>['tb.dut.q[3]', 'tb.dut.q[1]']));
+      expect(paths, isNot(contains('tb.dut.q')));
+    });
+
+    test('the refusal of the shared path offers the indexed name', () async {
+      final (out, _) = await _cli(<String>[
+        'values',
+        _file,
+        '--signal',
+        'tb.dut.q',
+        '--at',
+        '0',
+        '--json',
+      ]);
+      final d =
+          ((jsonDecode(out) as Map<String, Object?>)['diagnostics']!
+                      as List<Object?>)
+                  .single!
+              as Map<String, Object?>;
+      expect(d['fix'], contains('`tb.dut.q[3]`'));
+    });
+
+    test('the MCP tool writes the same bytes for the indexed name', () async {
+      final (text, argv) = await _tool('values', <String, Object?>{
+        'file': 'bit_declared.vcd',
+        'signals': <String>['tb.dut.q[3]'],
+        'at': 0,
+      });
+      final (out, _) = await _cli(argv);
+      expect(text, out);
+      expect(text, contains('"tb.dut.q[3]"'));
     });
   });
 
