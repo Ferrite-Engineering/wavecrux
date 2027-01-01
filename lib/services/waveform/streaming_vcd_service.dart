@@ -704,6 +704,7 @@ class StreamingVcdService implements WaveformDataSource {
     'function' => ScopeType.function,
     'begin' => ScopeType.begin,
     'fork' => ScopeType.fork,
+    'sv_array' => ScopeType.svArray,
     _ => ScopeType.module,
   };
 

@@ -7,7 +7,7 @@ import 'package:wavecrux/domain/enums/scope_type.dart';
 void main() {
   group('ScopeType', () {
     test('has the expected number of values', () {
-      expect(ScopeType.values.length, 24);
+      expect(ScopeType.values.length, 25);
     });
 
     test('values support equality', () {

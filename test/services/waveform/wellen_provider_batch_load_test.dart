@@ -102,6 +102,15 @@ void main() {
       },
     );
 
+    test('bit vectors are held at their width, without offsets', () {
+      for (final (ref, width) in [(clk, 1), (vsync, 1), (cnt, 8)]) {
+        final store = provider.compactChangesFor(ref)!;
+        expect(store.valueOffsets, isNull);
+        expect(store.valueWidth, width);
+        expect(store.valueBuf.length, store.length * width);
+      }
+    });
+
     test('the clock carries every change of its definition', () {
       final store = provider.compactChangesFor(clk)!;
       expect(store.length, _clockChanges);
@@ -287,6 +296,52 @@ void main() {
         await load;
       },
     );
+  });
+
+  test('values of differing width keep offsets, and an x in a bus is '
+      'indexed', () async {
+    final dir = Directory.systemTemp.createTempSync('wavecrux_width_');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final vcd = File('${dir.path}/width.vcd')
+      ..writeAsStringSync(
+        [
+          r'$timescale 1 ns $end',
+          r'$scope module top $end',
+          r'$var real 64 ! r $end',
+          r'$var wire 4 " bus $end',
+          r'$upscope $end',
+          r'$enddefinitions $end',
+          '#0',
+          'r1.5 !',
+          'b0000 "',
+          '#10',
+          'r10.25 !',
+          'b1x00 "',
+          '#20',
+          'b1111 "',
+          '',
+        ].join('\n'),
+      );
+    final p = WellenProvider();
+    addTearDown(p.closeAndRelease);
+    await p.openFile(vcd.path);
+    final r = _ref(p, 'r');
+    final bus = _ref(p, 'bus');
+    await p.loadSignals([r, bus]);
+
+    expect(_all(p, r), const [
+      SignalChange(time: 0, value: '1.5'),
+      SignalChange(time: 10, value: '10.25'),
+    ]);
+    expect(p.compactChangesFor(r)!.valueOffsets, [0, 3, 8]);
+    expect(_all(p, bus), const [
+      SignalChange(time: 0, value: '0000'),
+      SignalChange(time: 10, value: '1x00'),
+      SignalChange(time: 20, value: '1111'),
+    ]);
+    final held = p.compactChangesFor(bus)!;
+    expect(held.valueOffsets, isNull);
+    expect(held.xChangeIndex, [1]);
   });
 
   group('loadSignals on a source without batching', () {

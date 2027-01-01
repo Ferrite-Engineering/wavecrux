@@ -20,6 +20,9 @@ enum ScopeType {
   svPackage,
   svProgram,
 
+  /// A SystemVerilog unpacked array: FST `SV_ARRAY`, VCD `sv_array`.
+  svArray,
+
   // ── VHDL ──────────────────────────────────────────────────────────────────
   vhdlArchitecture,
   vhdlProcedure,

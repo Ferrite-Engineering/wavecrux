@@ -64,6 +64,11 @@ pub struct WellenWasm {
     loaded_refs: HashSet<u32>,
     // Cached per-signal change counts (filled on first load).
     signal_change_counts: HashMap<u32, u64>,
+    // The signal refs some variable of this file has. wellen panics on any
+    // other, and a panic in WebAssembly traps the whole module.
+    known_refs: HashSet<u32>,
+    // Calls that reached wellen's loader.
+    load_calls: u32,
 }
 
 // ── helpers ───────────────────────────────────────────────────────────────────
@@ -127,6 +132,8 @@ fn scope_type_to_int(st: ScopeType) -> i32 {
         ScopeType::VhdlPackage => 29,
         ScopeType::GhwGeneric => 30,
         ScopeType::VhdlArray => 31,
+        // FST SV_ARRAY and VCD `sv_array`: Verilator's unpacked arrays.
+        ScopeType::SvArray => 12,
         _ => 0,
     }
 }
@@ -256,7 +263,9 @@ impl WellenWasm {
                 scope_names[i] = h[s].name(h).to_string();
             }
             let mut var_names: Vec<String> = Vec::new();
+            let mut known_refs = HashSet::new();
             for v in h.all_vars() {
+                known_refs.insert(h[v].signal_ref().index() as u32);
                 let i = v.index();
                 if var_names.len() <= i {
                     var_names.resize_with(i + 1, String::new);
@@ -272,6 +281,8 @@ impl WellenWasm {
                 total_transitions: 0,
                 loaded_refs: HashSet::new(),
                 signal_change_counts: HashMap::new(),
+                known_refs,
+                load_calls: 0,
             })
         })
     }
@@ -474,28 +485,51 @@ impl WellenWasm {
 
     // ── signal loading ─────────────────────────────────────────────────────────
 
-    /// Load signal data for `signal_ref`. Returns the change count (also
-    /// cached internally). Returns 0 on error. Return value is `f64` because
-    /// JS Numbers fit ~53 bits of integer precision — more than enough for any
-    /// transition count we ship.
-    #[wasm_bindgen(js_name = loadSignal)]
-    pub fn load_signal(&mut self, signal_ref: u32) -> f64 {
-        let sr = match SignalRef::from_index(signal_ref as usize) {
-            Some(s) => s,
-            None => return 0.0,
-        };
-        self.waveform.load_signals(&[sr]);
-        // Cache change count.
-        let count = self
-            .waveform
-            .get_signal(sr)
-            .map(|s| s.iter_changes().count() as u64)
-            .unwrap_or(0);
-        if self.loaded_refs.insert(signal_ref) {
-            self.total_transitions += count;
+    /// Load `signal_refs` with one wellen call: one pass over an FST file
+    /// instead of one per signal. Duplicate and already-loaded refs are
+    /// skipped. Returns the refs that name no signal of this file; the rest
+    /// are loaded.
+    #[wasm_bindgen(js_name = loadSignals)]
+    pub fn load_signals(&mut self, signal_refs: &[u32]) -> Vec<u32> {
+        let mut unknown = Vec::new();
+        let mut wanted = Vec::new();
+        let mut queued = HashSet::new();
+        for &r in signal_refs {
+            // Checked against the file's refs first: wellen's `from_index`
+            // itself overflows on `u32::MAX`.
+            let known = self.known_refs.contains(&r).then_some(r as usize);
+            match known.and_then(SignalRef::from_index) {
+                Some(sr) => {
+                    if !self.loaded_refs.contains(&r) && queued.insert(r) {
+                        wanted.push((r, sr));
+                    }
+                }
+                None => unknown.push(r),
+            }
         }
-        self.signal_change_counts.insert(signal_ref, count);
-        count as f64
+        if wanted.is_empty() {
+            return unknown;
+        }
+        let refs: Vec<SignalRef> = wanted.iter().map(|&(_, sr)| sr).collect();
+        self.load_calls += 1;
+        self.waveform.load_signals(&refs);
+        for (r, sr) in wanted {
+            let count = self
+                .waveform
+                .get_signal(sr)
+                .map(|s| s.iter_changes().count() as u64)
+                .unwrap_or(0);
+            self.loaded_refs.insert(r);
+            self.total_transitions += count;
+            self.signal_change_counts.insert(r, count);
+        }
+        unknown
+    }
+
+    /// Number of calls that reached wellen's loader on this handle, for tests.
+    #[wasm_bindgen(js_name = loadCallCount)]
+    pub fn load_call_count(&self) -> u32 {
+        self.load_calls
     }
 
     /// Unload a previously loaded signal.
@@ -539,46 +573,38 @@ impl WellenWasm {
         val.to_string()
     }
 
-    /// Return all value changes for `signal_ref` in `[start_time, end_time)`
-    /// as a JS object: `{ times: Float64Array, values: string[] }`. The two
-    /// arrays are the same length; index i in `times` corresponds to the same
-    /// transition as index i in `values`. Times are encoded as `f64` (JS
-    /// Number) — simulation times fit in 53 bits.
-    #[wasm_bindgen(js_name = signalChanges)]
-    pub fn signal_changes(&self, signal_ref: u32, start_time: f64, end_time: f64) -> JsValue {
-        let start_u64 = start_time as u64;
-        let end_u64 = end_time as u64;
-        let sr = match SignalRef::from_index(signal_ref as usize) {
-            Some(s) => s,
-            None => return js_sys::Object::new().into(),
+    /// The changes of a loaded signal before `end_time` in the compact
+    /// layout the viewer keeps (the desktop FFI's
+    /// `wellen_signal_changes_compact`), as a JS object
+    /// `{ times: Float64Array, offsets: Uint32Array | null, width: number,
+    /// values: Uint8Array }`. `values` is the value text back to back. When
+    /// every change has one width, `width` is it and `offsets` is null;
+    /// otherwise `width` is -1 and change `i`'s text is
+    /// `values[offsets[i] .. offsets[i + 1]]`. Returns `null` when the signal
+    /// is not loaded. Times are `f64` (JS Number) — simulation times fit in
+    /// 53 bits.
+    #[wasm_bindgen(js_name = signalChangesCompact)]
+    pub fn signal_changes_compact(&self, signal_ref: u32, end_time: f64) -> JsValue {
+        let list = match self.compact_changes(signal_ref, end_time as u64) {
+            Some(l) => l,
+            None => return JsValue::NULL,
         };
-        let signal = match self.waveform.get_signal(sr) {
-            Some(s) => s,
-            None => return js_sys::Object::new().into(),
-        };
-        let time_table = self.waveform.time_table();
-
-        let mut times = Vec::<f64>::new();
-        let mut values = Vec::<String>::new();
-        for (tbl_idx, val) in signal.iter_changes() {
-            let t = time_table[tbl_idx as usize];
-            if t >= end_u64 {
-                break;
-            }
-            if t >= start_u64 {
-                times.push(t as f64);
-                values.push(val.to_string());
-            }
-        }
-
         let obj = js_sys::Object::new();
-        let times_arr = js_sys::Float64Array::from(times.as_slice());
-        let values_arr = js_sys::Array::new_with_length(values.len() as u32);
-        for (i, v) in values.iter().enumerate() {
-            values_arr.set(i as u32, JsValue::from_str(v));
-        }
-        let _ = js_sys::Reflect::set(&obj, &JsValue::from_str("times"), &times_arr);
-        let _ = js_sys::Reflect::set(&obj, &JsValue::from_str("values"), &values_arr);
+        let set = |key: &str, value: &JsValue| {
+            let _ = js_sys::Reflect::set(&obj, &JsValue::from_str(key), value);
+        };
+        set("times", &js_sys::Float64Array::from(list.times.as_slice()));
+        set(
+            "offsets",
+            &list.offsets.map_or(JsValue::NULL, |o| {
+                js_sys::Uint32Array::from(o.as_slice()).into()
+            }),
+        );
+        set(
+            "width",
+            &JsValue::from_f64(list.width.map_or(-1.0, f64::from)),
+        );
+        set("values", &js_sys::Uint8Array::from(list.values.as_slice()));
         obj.into()
     }
 
@@ -683,6 +709,56 @@ impl WellenWasm {
     }
 }
 
+// ── compact change list ───────────────────────────────────────────────────────
+
+/// A signal's changes as flat arrays. See `signalChangesCompact`.
+struct CompactList {
+    times: Vec<f64>,
+    /// `n + 1` entries into `values`, only when the widths differ.
+    offsets: Option<Vec<u32>>,
+    /// The width every change shares, when they share one.
+    width: Option<u32>,
+    values: Vec<u8>,
+}
+
+impl WellenWasm {
+    fn compact_changes(&self, signal_ref: u32, end_time: u64) -> Option<CompactList> {
+        let sr = SignalRef::from_index(signal_ref as usize)?;
+        let signal = self.waveform.get_signal(sr)?;
+        let time_table = self.waveform.time_table();
+
+        let mut times = Vec::<f64>::new();
+        let mut offsets = Vec::<u32>::new();
+        let mut values = Vec::<u8>::new();
+        let mut width = None;
+        let mut one_width = true;
+        for (tbl_idx, val) in signal.iter_changes() {
+            let t = time_table[tbl_idx as usize];
+            if t >= end_time {
+                break;
+            }
+            let start = values.len();
+            offsets.push(start as u32);
+            values.extend_from_slice(val.to_string().as_bytes());
+            let len = (values.len() - start) as u32;
+            if times.is_empty() {
+                width = Some(len);
+            } else if width != Some(len) {
+                one_width = false;
+            }
+            times.push(t as f64);
+        }
+        offsets.push(values.len() as u32);
+        let width = width.filter(|_| one_width);
+        Some(CompactList {
+            times,
+            offsets: width.is_none().then_some(offsets),
+            width,
+            values,
+        })
+    }
+}
+
 // ── ABI version ────────────────────────────────────────────────────────────────
 //
 // JS callers check this before they instantiate; bumping the constant signals a
@@ -692,9 +768,11 @@ impl WellenWasm {
 ///
 /// 2: `varIndex` added. A Dart build that reads each variable's declared
 /// range must not run against a module without it.
+/// 3: `loadSignals` and `signalChangesCompact` replace `loadSignal` and
+/// `signalChanges`.
 #[wasm_bindgen(js_name = abiVersion)]
 pub fn abi_version() -> u32 {
-    2
+    3
 }
 
 // ── tests ─────────────────────────────────────────────────────────────────────
@@ -768,7 +846,7 @@ mod tests {
     fn abi_version_constant() {
         // The Dart-side expectedAbiVersion must match this — bumping one
         // without bumping the other is a code-review-blocking error.
-        assert_eq!(abi_version(), 2);
+        assert_eq!(abi_version(), 3);
     }
 
     const RANGES_VCD: &[u8] =
@@ -801,5 +879,74 @@ mod tests {
             ]
         );
         assert!(w.var_index(999).is_empty());
+    }
+
+    const COUNTER_VCD: &[u8] = b"$timescale 1ns $end\n$scope module top $end\n\
+        $var wire 1 ! clk $end\n$var wire 4 \" cnt $end\n$var real 64 # r $end\n\
+        $upscope $end\n$enddefinitions $end\n\
+        #0\n0!\nb0000 \"\nr1.5 #\n#5\n1!\n#10\n0!\nb001x \"\nr10.25 #\n";
+
+    /// `clk`, `cnt` and `r` of `COUNTER_VCD`, and their signal refs.
+    fn counter() -> (WellenWasm, [u32; 3]) {
+        let w = match WellenWasm::new("counter.vcd", COUNTER_VCD) {
+            Ok(w) => w,
+            Err(_) => panic!("the dump did not open"),
+        };
+        let vars = w.scope_child_vars(w.root_scopes()[0]);
+        let refs = [0, 1, 2].map(|i| w.var_signal_ref(vars[i]));
+        (w, refs)
+    }
+
+    fn list(w: &WellenWasm, r: u32) -> (Vec<f64>, Option<Vec<u32>>, Option<u32>, String) {
+        let l = match w.compact_changes(r, 11) {
+            Some(l) => l,
+            None => panic!("not loaded"),
+        };
+        let text = String::from_utf8(l.values).expect("ASCII");
+        (l.times, l.offsets, l.width, text)
+    }
+
+    /// Expected lists are read off the `#` blocks of `COUNTER_VCD`.
+    #[test]
+    fn signals_asked_for_together_load_in_one_call() {
+        let (mut w, [clk, cnt, r]) = counter();
+        assert_eq!(w.load_signals(&[clk, cnt, r, clk]), Vec::<u32>::new());
+        assert_eq!(w.load_call_count(), 1);
+        assert_eq!(w.total_transition_count(), 7.0);
+        assert_eq!(
+            list(&w, clk),
+            (vec![0.0, 5.0, 10.0], None, Some(1), "010".to_string())
+        );
+        assert_eq!(
+            list(&w, cnt),
+            (vec![0.0, 10.0], None, Some(4), "0000001x".to_string())
+        );
+        assert_eq!(
+            list(&w, r),
+            (
+                vec![0.0, 10.0],
+                Some(vec![0, 3, 8]),
+                None,
+                "1.510.25".to_string()
+            )
+        );
+    }
+
+    #[test]
+    fn an_unknown_ref_is_named_and_the_rest_load() {
+        let (mut w, [clk, cnt, _]) = counter();
+        assert_eq!(w.load_signals(&[clk, 99, u32::MAX]), vec![99, u32::MAX]);
+        assert_eq!(w.load_call_count(), 1);
+        assert_eq!(list(&w, clk).3, "010");
+        assert!(
+            w.compact_changes(cnt, 11).is_none(),
+            "cnt was not asked for"
+        );
+        assert_eq!(w.load_signals(&[clk]), Vec::<u32>::new());
+        assert_eq!(w.load_call_count(), 1, "clk is loaded already");
+        w.unload_signal(clk);
+        assert!(w.compact_changes(clk, 11).is_none());
+        assert_eq!(w.load_signals(&[clk]), Vec::<u32>::new());
+        assert_eq!(w.load_call_count(), 2);
     }
 }

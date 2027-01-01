@@ -41,16 +41,35 @@ export class WellenWasm {
         return ret;
     }
     /**
-     * Load signal data for `signal_ref`. Returns the change count (also
-     * cached internally). Returns 0 on error. Return value is `f64` because
-     * JS Numbers fit ~53 bits of integer precision — more than enough for any
-     * transition count we ship.
-     * @param {number} signal_ref
+     * Number of calls that reached wellen's loader on this handle, for tests.
      * @returns {number}
      */
-    loadSignal(signal_ref) {
-        const ret = wasm.wellenwasm_loadSignal(this.__wbg_ptr, signal_ref);
-        return ret;
+    loadCallCount() {
+        const ret = wasm.wellenwasm_loadCallCount(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * Load `signal_refs` with one wellen call: one pass over an FST file
+     * instead of one per signal. Duplicate and already-loaded refs are
+     * skipped. Returns the refs that name no signal of this file; the rest
+     * are loaded.
+     * @param {Uint32Array} signal_refs
+     * @returns {Uint32Array}
+     */
+    loadSignals(signal_refs) {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            const ptr0 = passArray32ToWasm0(signal_refs, wasm.__wbindgen_export3);
+            const len0 = WASM_VECTOR_LEN;
+            wasm.wellenwasm_loadSignals(retptr, this.__wbg_ptr, ptr0, len0);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            var v2 = getArrayU32FromWasm0(r0, r1).slice();
+            wasm.__wbindgen_export(r0, r1 * 4, 4);
+            return v2;
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
     }
     /**
      * Approximate memory usage in bytes — same formula as the FFI crate.
@@ -232,18 +251,22 @@ export class WellenWasm {
         return ret;
     }
     /**
-     * Return all value changes for `signal_ref` in `[start_time, end_time)`
-     * as a JS object: `{ times: Float64Array, values: string[] }`. The two
-     * arrays are the same length; index i in `times` corresponds to the same
-     * transition as index i in `values`. Times are encoded as `f64` (JS
-     * Number) — simulation times fit in 53 bits.
+     * The changes of a loaded signal before `end_time` in the compact
+     * layout the viewer keeps (the desktop FFI's
+     * `wellen_signal_changes_compact`), as a JS object
+     * `{ times: Float64Array, offsets: Uint32Array | null, width: number,
+     * values: Uint8Array }`. `values` is the value text back to back. When
+     * every change has one width, `width` is it and `offsets` is null;
+     * otherwise `width` is -1 and change `i`'s text is
+     * `values[offsets[i] .. offsets[i + 1]]`. Returns `null` when the signal
+     * is not loaded. Times are `f64` (JS Number) — simulation times fit in
+     * 53 bits.
      * @param {number} signal_ref
-     * @param {number} start_time
      * @param {number} end_time
      * @returns {any}
      */
-    signalChanges(signal_ref, start_time, end_time) {
-        const ret = wasm.wellenwasm_signalChanges(this.__wbg_ptr, signal_ref, start_time, end_time);
+    signalChangesCompact(signal_ref, end_time) {
+        const ret = wasm.wellenwasm_signalChangesCompact(this.__wbg_ptr, signal_ref, end_time);
         return takeObject(ret);
     }
     /**
@@ -429,6 +452,8 @@ if (Symbol.dispose) WellenWasm.prototype[Symbol.dispose] = WellenWasm.prototype.
  *
  * 2: `varIndex` added. A Dart build that reads each variable's declared
  * range must not run against a module without it.
+ * 3: `loadSignals` and `signalChangesCompact` replace `loadSignal` and
+ * `signalChanges`.
  * @returns {number}
  */
 export function abiVersion() {
@@ -472,12 +497,13 @@ function __wbg_get_imports() {
             const ret = new Float64Array(getArrayF64FromWasm0(arg0, arg1));
             return addHeapObject(ret);
         },
-        __wbg_new_with_length_c2a8f9ac6aaaac03: function(arg0) {
-            const ret = new Array(arg0 >>> 0);
+        __wbg_new_from_slice_269e35316ed2d061: function(arg0, arg1) {
+            const ret = new Uint8Array(getArrayU8FromWasm0(arg0, arg1));
             return addHeapObject(ret);
         },
-        __wbg_set_78ea6a19f4818587: function(arg0, arg1, arg2) {
-            getObject(arg0)[arg1 >>> 0] = takeObject(arg2);
+        __wbg_new_from_slice_f92bf65e9a895613: function(arg0, arg1) {
+            const ret = new Uint32Array(getArrayU32FromWasm0(arg0, arg1));
+            return addHeapObject(ret);
         },
         __wbg_set_a0e911be3da02782: function() { return handleError(function (arg0, arg1, arg2) {
             const ret = Reflect.set(getObject(arg0), getObject(arg1), getObject(arg2));
@@ -539,6 +565,11 @@ function getArrayU32FromWasm0(ptr, len) {
     return getUint32ArrayMemory0().subarray(ptr / 4, ptr / 4 + len);
 }
 
+function getArrayU8FromWasm0(ptr, len) {
+    ptr = ptr >>> 0;
+    return getUint8ArrayMemory0().subarray(ptr / 1, ptr / 1 + len);
+}
+
 let cachedDataViewMemory0 = null;
 function getDataViewMemory0() {
     if (cachedDataViewMemory0 === null || cachedDataViewMemory0.buffer.detached === true || (cachedDataViewMemory0.buffer.detached === undefined && cachedDataViewMemory0.buffer !== wasm.memory.buffer)) {
@@ -589,6 +620,13 @@ let heap = new Array(1024).fill(undefined);
 heap.push(undefined, null, true, false);
 
 let heap_next = heap.length;
+
+function passArray32ToWasm0(arg, malloc) {
+    const ptr = malloc(arg.length * 4, 4) >>> 0;
+    getUint32ArrayMemory0().set(arg, ptr / 4);
+    WASM_VECTOR_LEN = arg.length;
+    return ptr;
+}
 
 function passArray8ToWasm0(arg, malloc) {
     const ptr = malloc(arg.length * 1, 1) >>> 0;

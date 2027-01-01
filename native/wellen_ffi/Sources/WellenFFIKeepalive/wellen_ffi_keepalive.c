@@ -91,7 +91,7 @@ extern void wellen_load_call_count(void);
 extern void wellen_unload_signal(void);
 extern void wellen_value_at(void);
 extern void wellen_signal_changes(void);
-extern void wellen_signal_changes_size(void);
+extern void wellen_signal_changes_shape(void);
 extern void wellen_signal_changes_compact(void);
 extern void wellen_next_transition(void);
 extern void wellen_prev_transition(void);
@@ -138,7 +138,7 @@ static const void* const volatile _wellen_ffi_keepalive[] = {
     (const void*)&wellen_unload_signal,
     (const void*)&wellen_value_at,
     (const void*)&wellen_signal_changes,
-    (const void*)&wellen_signal_changes_size,
+    (const void*)&wellen_signal_changes_shape,
     (const void*)&wellen_signal_changes_compact,
     (const void*)&wellen_next_transition,
     (const void*)&wellen_prev_transition,

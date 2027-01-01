@@ -472,5 +472,11 @@ bool _stringHasX(String value) {
 final Expando<Uint32List> _xIndexes = Expando<Uint32List>('x change index');
 
 Uint32List _xIndex(CompactChanges c) =>
-    c.xChangeIndex ??
-    (_xIndexes[c] ??= buildXChangeIndex(c.valueOffsets, c.valueBuf));
+    c.xChangeIndex ?? (_xIndexes[c] ??= _buildXIndex(c));
+
+Uint32List _buildXIndex(CompactChanges c) {
+  final offsets = c.valueOffsets;
+  return offsets == null
+      ? buildFixedWidthXChangeIndex(c.valueWidth, c.valueBuf)
+      : buildXChangeIndex(offsets, c.valueBuf);
+}

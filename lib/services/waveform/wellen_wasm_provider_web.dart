@@ -16,6 +16,7 @@
 // (`wellen_wasm.js` + `wellen_wasm_bg.wasm`) are emitted into `web/wasm/`
 // during the build and shipped as static assets alongside `main.dart.js`.
 
+import 'dart:async';
 import 'dart:js_interop';
 import 'dart:typed_data';
 
@@ -108,12 +109,15 @@ extension type _WellenHandle._(JSObject _) implements JSObject {
   /// `[msb, lsb]` as declared, or empty when the declaration gives no range.
   external JSFloat64Array varIndex(int varIdx);
   external int varSignalRef(int varIdx);
-  external double loadSignal(int signalRef);
+
+  /// Loads every ref with one wellen call and returns the refs that name no
+  /// signal of the file.
+  external JSUint32Array loadSignals(JSUint32Array signalRefs);
+  external int loadCallCount();
   external void unloadSignal(int signalRef);
   external JSString valueAt(int signalRef, double time);
-  external _SignalChangesResult? signalChanges(
+  external _CompactChangesResult? signalChangesCompact(
     int signalRef,
-    double start,
     double end,
   );
   external _TransitionResult? nextTransition(int signalRef, double afterTime);
@@ -128,9 +132,13 @@ extension type _TimescaleResult._(JSObject _) implements JSObject {
   external double get unitExp;
 }
 
-extension type _SignalChangesResult._(JSObject _) implements JSObject {
+extension type _CompactChangesResult._(JSObject _) implements JSObject {
   external JSFloat64Array get times;
-  external JSArray<JSString> get values;
+
+  /// Null when every change has one width, [width].
+  external JSUint32Array? get offsets;
+  external int get width;
+  external JSUint8Array get values;
 }
 
 extension type _TransitionResult._(JSObject _) implements JSObject {
@@ -148,13 +156,14 @@ extension type _TransitionResult._(JSObject _) implements JSObject {
 /// querying values. Each loaded signal's change list is materialized once on
 /// the JS side, copied to Dart-side storage, and queried locally so the hot
 /// path never crosses the JS/wasm boundary.
-class WellenWasmProvider implements WaveformDataSource, CompactChangesSource {
+class WellenWasmProvider
+    implements WaveformDataSource, CompactChangesSource, BatchSignalSource {
   WellenWasmProvider();
 
   /// ABI version we built against. Bumping in the Rust crate must accompany a
   /// bump here; the assertion in [openBytes] catches mismatches loudly.
   @visibleForTesting
-  static const int expectedAbiVersion = 2;
+  static const int expectedAbiVersion = 3;
 
   static Future<void>? _initFuture;
   static Object? _loadError;
@@ -175,6 +184,9 @@ class WellenWasmProvider implements WaveformDataSource, CompactChangesSource {
   // rationale; the wasm side carries the same ~5× memory shrink the
   // FFI side does for the same data.
   final Map<int, CompactChanges> _loadedSignals = {};
+
+  // Refs waiting for the next batch.
+  final Map<int, Completer<void>> _queuedLoads = {};
 
   /// Idempotently load the WebAssembly module.
   ///
@@ -251,6 +263,8 @@ class WellenWasmProvider implements WaveformDataSource, CompactChangesSource {
   /// never available on web). The byte buffer is copied into WASM linear
   /// memory; the Dart-side wrapper holds the resulting handle.
   Future<void> openBytes(Uint8List bytes, String displayName) async {
+    // Loads queued against the previous file must not land in this one.
+    _cancelQueuedLoads();
     await ensureInitialized();
     final loader = _waveCruxWellen;
     if (loader == null) {
@@ -305,6 +319,7 @@ class WellenWasmProvider implements WaveformDataSource, CompactChangesSource {
 
   @override
   void close() {
+    _cancelQueuedLoads();
     _handle?.free();
     _handle = null;
     _rootScopes = const [];
@@ -330,23 +345,95 @@ class WellenWasmProvider implements WaveformDataSource, CompactChangesSource {
 
   // ── Signal loading ─────────────────────────────────────────────────────────
 
+  /// Loads [signalRef]. Calls that arrive together join one batch, which one
+  /// WASM call loads (one pass over an FST file), as `WellenProvider` does
+  /// on the desktop. There is no worker on the web: the batch runs on the
+  /// caller's event loop, one event later.
   @override
-  Future<void> loadSignal(String signalRef) async {
+  Future<void> loadSignal(String signalRef) {
     final ref = int.tryParse(signalRef);
-    if (ref == null) throw ArgumentError('Invalid signalRef: "$signalRef"');
-    if (_loadedSignals.containsKey(ref)) return;
-    final h = _handle;
-    if (h == null) {
-      throw StateError('No file open');
+    // Refs are u32s: anything outside that range would be truncated on the
+    // way in and load a different signal under this ref's name.
+    if (ref == null || ref < 0 || ref > 0xFFFFFFFF) {
+      return Future.error(ArgumentError('Invalid signalRef: "$signalRef"'));
     }
-    h.loadSignal(ref);
-    // Fetch every change for this signal in one round-trip. WASM runs on
-    // the same event loop as the caller, so this is a synchronous JS
-    // round-trip rather than a SendPort-style copy.
-    final queryEnd = _endTime == 0 ? 1.0 : (_endTime + 1).toDouble();
-    final raw = h.signalChanges(ref, 0, queryEnd);
-    _loadedSignals[ref] = _readCompactChanges(raw);
+    if (_loadedSignals.containsKey(ref)) return Future<void>.value();
+    if (_handle == null) return Future.error(StateError('No file open'));
+    final pending = _queuedLoads[ref];
+    if (pending != null) return pending.future;
+    final completer = Completer<void>();
+    // An event, not a microtask: callers that each start their load from
+    // their own zero-delay task (Stage bindings do) are already queued ahead
+    // of this one, so they join the same batch.
+    if (_queuedLoads.isEmpty) Timer.run(_loadQueued);
+    _queuedLoads[ref] = completer;
+    return completer.future;
   }
+
+  /// Loads every ref in [signalRefs] together (see [loadSignal]). Every ref
+  /// is attempted; the future completes with the first failure once all have
+  /// settled, or normally.
+  @override
+  Future<void> loadSignals(Iterable<String> signalRefs) async {
+    final loads = [
+      for (final r in signalRefs)
+        loadSignal(r).then<(Object, StackTrace)?>(
+          (_) => null,
+          onError: (Object e, StackTrace st) => (e, st),
+        ),
+    ];
+    for (final failure in await Future.wait(loads)) {
+      if (failure != null) Error.throwWithStackTrace(failure.$1, failure.$2);
+    }
+  }
+
+  void _loadQueued() {
+    final batch = Map.of(_queuedLoads);
+    _queuedLoads.clear();
+    final h = _handle;
+    // Closed since the batch was queued: its futures have completed.
+    if (batch.isEmpty || h == null) return;
+    try {
+      final unknown = h
+          .loadSignals(Uint32List.fromList(batch.keys.toList()).toJS)
+          .toDart
+          .toSet();
+      final queryEnd = _endTime == 0 ? 1.0 : (_endTime + 1).toDouble();
+      for (final MapEntry(key: ref, value: completer) in batch.entries) {
+        if (unknown.contains(ref)) {
+          completer.completeError(Exception('Unknown signal ref $ref'));
+          continue;
+        }
+        try {
+          final raw = h.signalChangesCompact(ref, queryEnd);
+          if (raw == null) throw StateError('Signal $ref is not loaded');
+          _loadedSignals[ref] = _readCompactChanges(raw);
+          // Queries are answered from the Dart copy from here on.
+          h.unloadSignal(ref);
+          completer.complete();
+        } on Object catch (e, st) {
+          completer.completeError(e, st);
+        }
+      }
+    } on Object catch (e, st) {
+      for (final completer in batch.values) {
+        if (!completer.isCompleted) completer.completeError(e, st);
+      }
+    }
+  }
+
+  void _cancelQueuedLoads() {
+    final stopped = _queuedLoads.values.toList();
+    _queuedLoads.clear();
+    for (final c in stopped) {
+      c.completeError(const SignalLoadCancelledException());
+    }
+  }
+
+  /// WASM load calls that reached wellen on the open handle (for an FST, one
+  /// pass over the file each). For tests.
+  @visibleForTesting
+  int debugWasmLoadCallCount() => _handle?.loadCallCount() ?? 0;
 
   @override
   bool isSignalLoaded(String signalRef) {
@@ -359,9 +446,8 @@ class WellenWasmProvider implements WaveformDataSource, CompactChangesSource {
   Future<void> unloadSignal(String signalRef) async {
     final ref = int.tryParse(signalRef);
     if (ref == null) return;
-    if (!_loadedSignals.containsKey(ref)) return;
+    // The WASM copy was dropped when the batch read it.
     _loadedSignals.remove(ref);
-    _handle?.unloadSignal(ref);
   }
 
   // ── Value queries (synchronous — operate on cached data) ───────────────────
@@ -552,61 +638,32 @@ class WellenWasmProvider implements WaveformDataSource, CompactChangesSource {
     );
   }
 
-  /// Reads the JS-interop `_SignalChangesResult` into a [CompactChanges].
+  /// Reads the JS-interop `_CompactChangesResult` into a [CompactChanges].
   ///
-  /// The JS side returns two parallel JS arrays — a `Float64Array` of
-  /// times and a `JSArray<JSString>` of value strings. We convert times
-  /// to a plain `List<int>` (wellen times are integral ticks; the Float64
-  /// envelope is just the JS-bridge format — and a `Uint64List` would throw
-  /// `UnsupportedError` on the web) and concatenate the value strings into a
-  /// flat `Uint8List` with sentinel-terminated offsets, matching the FFI
-  /// provider's layout. Value strings are
-  /// guaranteed ASCII by wellen for every supported source format, so
-  /// the codeUnit copy never produces invalid bytes.
-  CompactChanges _readCompactChanges(_SignalChangesResult? raw) {
-    if (raw == null) return CompactChanges.empty;
+  /// The value text and offsets arrive as the typed arrays the FFI provider's
+  /// layout uses. Times arrive as a `Float64Array` (wellen times are integral
+  /// ticks) and are converted to a plain `List<int>`: a `Uint64List` would
+  /// throw `UnsupportedError` on the web. See [CompactChanges.times].
+  CompactChanges _readCompactChanges(_CompactChangesResult raw) {
     final timesJs = raw.times.toDart;
-    final valuesJs = raw.values.toDart;
-    if (timesJs.length != valuesJs.length) {
-      throw StateError(
-        'WellenWasm signalChanges returned mismatched arrays: '
-        'times=${timesJs.length} values=${valuesJs.length}',
-      );
-    }
     final n = timesJs.length;
     if (n == 0) return CompactChanges.empty;
-
-    // Plain List<int>, NOT Uint64List: 64-bit typed arrays throw
-    // `UnsupportedError` on the web (JS has no 64-bit integers). Building a
-    // Uint64List here is what left every signal lane empty — the throw was
-    // swallowed by the canvas paint's loadSignal call. See CompactChanges.times.
     final times = List<int>.filled(n, 0);
-    final offsets = Uint32List(n + 1);
-    // First pass: per-entry codeUnit lengths so we can size valueBuf
-    // exactly. JSString.toDart is the moment we cross the bridge, so we
-    // do it once per entry and keep the Dart string around for the
-    // copy pass.
-    final dartValues = List<String>.filled(n, '');
-    var total = 0;
-    for (var i = 0; i < n; i++) {
-      final s = valuesJs[i].toDart;
-      dartValues[i] = s;
-      total += s.length;
-    }
-    final valueBuf = Uint8List(total);
-    var cursor = 0;
     for (var i = 0; i < n; i++) {
       times[i] = timesJs[i].toInt();
-      offsets[i] = cursor;
-      final s = dartValues[i];
-      for (var c = 0; c < s.length; c++) {
-        valueBuf[cursor + c] = s.codeUnitAt(c);
-      }
-      cursor += s.length;
     }
-    offsets[n] = cursor;
+    final valueBuf = raw.values.toDart;
+    final offsets = raw.offsets?.toDart;
     // No worker isolate on the web; indexing at load still keeps the scan
     // out of the first paint of the lane.
+    if (offsets == null) {
+      return CompactChanges.fixedWidth(
+        times: times,
+        valueWidth: raw.width,
+        valueBuf: valueBuf,
+        xChangeIndex: buildFixedWidthXChangeIndex(raw.width, valueBuf),
+      );
+    }
     return CompactChanges(
       times: times,
       valueOffsets: offsets,
@@ -649,6 +706,7 @@ ScopeType _toScopeType(int v) => switch (v) {
   9 => ScopeType.svInterface,
   10 => ScopeType.svPackage,
   11 => ScopeType.svProgram,
+  12 => ScopeType.svArray,
   20 => ScopeType.vhdlArchitecture,
   21 => ScopeType.vhdlProcedure,
   22 => ScopeType.vhdlFunction,

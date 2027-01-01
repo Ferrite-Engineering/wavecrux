@@ -72,9 +72,11 @@ WaveformSourceNotifier.openFromBytes      lib/features/viewer/providers/waveform
   every scope and variable, making a separate JS↔WASM call for each property.
   Open time therefore grows with the variable count, even when few signals are
   displayed.
-- **Signal data loads lazily, then crosses the bridge once.** `loadSignal`
-  loads the signal inside WASM, then copies its whole change list to Dart
-  (`CompactChanges`) in a single call. Values arrive as strings. After that,
+- **Signal data loads lazily, then crosses the bridge once.** Signals asked
+  for together (a session's rows, its Stage bindings, the lanes on screen)
+  load inside WASM with one call, one pass over an FST, on the main thread.
+  Each change list is then copied to Dart (`CompactChanges`) as typed arrays
+  in a single call, and WASM's own copy is dropped. After that,
   `valueAt`, `changesInRange` and `nextTransition` / `prevTransition` are
   binary searches on the Dart copy, so drawing never calls into WASM.
 - **Transition totals are lazy.** File-wide transition counts are summed from

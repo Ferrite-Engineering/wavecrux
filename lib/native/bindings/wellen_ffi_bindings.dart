@@ -677,26 +677,30 @@ class WellenFfi {
       >();
 
   /// Size the compact change list of a loaded signal: the number of changes
-  /// before `end_time` (*out_count) and the total bytes of their value text
-  /// (*out_value_bytes), the exact capacities wellen_signal_changes_compact
-  /// needs. Returns 0 on success, -1 if the signal is not loaded.
-  int wellen_signal_changes_size(
+  /// before `end_time` (*out_count), the total bytes of their value text
+  /// (*out_value_bytes), and the width of that text when every change has the
+  /// same one (*out_value_width, -1 when the widths differ or there is no
+  /// change). These are the capacities wellen_signal_changes_compact needs.
+  /// Returns 0 on success, -1 if the signal is not loaded.
+  int wellen_signal_changes_shape(
     ffi.Pointer<WellenHandle> handle,
     int signal_ref,
     int end_time,
     ffi.Pointer<ffi.Uint64> out_count,
     ffi.Pointer<ffi.Uint64> out_value_bytes,
+    ffi.Pointer<ffi.Int64> out_value_width,
   ) {
-    return _wellen_signal_changes_size(
+    return _wellen_signal_changes_shape(
       handle,
       signal_ref,
       end_time,
       out_count,
       out_value_bytes,
+      out_value_width,
     );
   }
 
-  late final _wellen_signal_changes_sizePtr =
+  late final _wellen_signal_changes_shapePtr =
       _lookup<
         ffi.NativeFunction<
           ffi.Int32 Function(
@@ -705,10 +709,11 @@ class WellenFfi {
             ffi.Uint64,
             ffi.Pointer<ffi.Uint64>,
             ffi.Pointer<ffi.Uint64>,
+            ffi.Pointer<ffi.Int64>,
           )
         >
-      >('wellen_signal_changes_size');
-  late final _wellen_signal_changes_size = _wellen_signal_changes_sizePtr
+      >('wellen_signal_changes_shape');
+  late final _wellen_signal_changes_shape = _wellen_signal_changes_shapePtr
       .asFunction<
         int Function(
           ffi.Pointer<WellenHandle>,
@@ -716,6 +721,7 @@ class WellenFfi {
           int,
           ffi.Pointer<ffi.Uint64>,
           ffi.Pointer<ffi.Uint64>,
+          ffi.Pointer<ffi.Int64>,
         )
       >();
 
@@ -730,7 +736,8 @@ class WellenFfi {
   /// The same changes and text as wellen_signal_changes over [0, end_time).
   /// Returns the number of changes written, -1 if the signal is not loaded,
   /// -2 if a buffer is too small (nothing written), -3 if the text exceeds
-  /// what a uint32 offset can address.
+  /// what a uint32 offset can address, -4 if out_offsets is NULL and the
+  /// widths differ.
   int wellen_signal_changes_compact(
     ffi.Pointer<WellenHandle> handle,
     int signal_ref,
@@ -908,6 +915,8 @@ const int WELLEN_SCOPE_INTERFACE = 9;
 const int WELLEN_SCOPE_PACKAGE = 10;
 
 const int WELLEN_SCOPE_PROGRAM = 11;
+
+const int WELLEN_SCOPE_SV_ARRAY = 12;
 
 const int WELLEN_SCOPE_VHDL_ARCH = 20;
 

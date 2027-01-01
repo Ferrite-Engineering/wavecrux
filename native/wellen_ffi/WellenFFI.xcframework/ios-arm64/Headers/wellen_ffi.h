@@ -35,6 +35,7 @@ typedef struct WellenHandle WellenHandle;
 #define WELLEN_SCOPE_INTERFACE     9
 #define WELLEN_SCOPE_PACKAGE       10
 #define WELLEN_SCOPE_PROGRAM       11
+#define WELLEN_SCOPE_SV_ARRAY      12
 #define WELLEN_SCOPE_VHDL_ARCH     20
 #define WELLEN_SCOPE_VHDL_PROC     21
 #define WELLEN_SCOPE_VHDL_FUNC     22
@@ -293,27 +294,33 @@ int64_t wellen_signal_changes(const WellenHandle* handle,
                               int64_t             max_count);
 
 /// Size the compact change list of a loaded signal: the number of changes
-/// before `end_time` (*out_count) and the total bytes of their value text
-/// (*out_value_bytes), the exact capacities wellen_signal_changes_compact
-/// needs. Returns 0 on success, -1 if the signal is not loaded.
-int32_t wellen_signal_changes_size(const WellenHandle* handle,
-                                   uint32_t            signal_ref,
-                                   uint64_t            end_time,
-                                   uint64_t*           out_count,
-                                   uint64_t*           out_value_bytes);
+/// before `end_time` (*out_count), the total bytes of their value text
+/// (*out_value_bytes), and the width of that text when every change has the
+/// same one (*out_value_width, -1 when the widths differ or there is no
+/// change). These are the capacities wellen_signal_changes_compact needs.
+/// Returns 0 on success, -1 if the signal is not loaded.
+int32_t wellen_signal_changes_shape(const WellenHandle* handle,
+                                    uint32_t            signal_ref,
+                                    uint64_t            end_time,
+                                    uint64_t*           out_count,
+                                    uint64_t*           out_value_bytes,
+                                    int64_t*            out_value_width);
 
 /// Write a loaded signal's changes before `end_time` in the compact layout:
 ///
 /// out_times    — max_count uint64s, the tick of each change
 /// out_offsets  — max_count + 1 uint32s; change i's text is
 ///                out_values[out_offsets[i] .. out_offsets[i + 1]], and the
-///                last entry is the total byte count
+///                last entry is the total byte count. NULL for a signal
+///                whose changes all have one width w: change i's text is
+///                out_values[i * w .. (i + 1) * w]
 /// out_values   — value_cap bytes of value text, back to back, unterminated
 ///
 /// The same changes and text as wellen_signal_changes over [0, end_time).
 /// Returns the number of changes written, -1 if the signal is not loaded,
 /// -2 if a buffer is too small (nothing written), -3 if the text exceeds
-/// what a uint32 offset can address.
+/// what a uint32 offset can address, -4 if out_offsets is NULL and the
+/// widths differ.
 int64_t wellen_signal_changes_compact(const WellenHandle* handle,
                                       uint32_t            signal_ref,
                                       uint64_t            end_time,

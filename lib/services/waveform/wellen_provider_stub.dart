@@ -25,6 +25,7 @@ import 'package:wavecrux/domain/models/signal_change.dart';
 import 'package:wavecrux/domain/models/signal_filter.dart';
 import 'package:wavecrux/domain/models/timescale.dart';
 import 'package:wavecrux/domain/models/variable.dart';
+import 'package:wavecrux/services/waveform/compact_changes.dart';
 import 'package:wavecrux/services/waveform/wellen_isolate_orchestrator.dart';
 
 /// Web stub for [WellenProvider]. Every method throws [UnsupportedError]
@@ -138,6 +139,10 @@ class WellenProvider implements WaveformDataSource {
   /// Stub equivalent of the io implementation's testing helper. No-op.
   @visibleForTesting
   void injectLoadedSignal(String signalRef, List<SignalChange> changes) {}
+
+  /// Mirrors the accessor of the FFI implementation.
+  @visibleForTesting
+  CompactChanges? compactChangesFor(String signalRef) => null;
 
   /// Stub equivalent of the io implementation's testing helper. No-op.
   @visibleForTesting

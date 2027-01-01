@@ -19,6 +19,7 @@ import 'package:wavecrux/domain/models/signal_change.dart';
 import 'package:wavecrux/domain/models/signal_filter.dart';
 import 'package:wavecrux/domain/models/timescale.dart';
 import 'package:wavecrux/domain/models/variable.dart';
+import 'package:wavecrux/services/waveform/compact_changes.dart';
 
 /// Non-web stub for [WellenWasmProvider]. Every method throws
 /// [UnsupportedError] because WebAssembly + js_interop are unavailable
@@ -64,6 +65,9 @@ class WellenWasmProvider implements WaveformDataSource {
 
   @override
   Future<void> loadSignal(String signalRef) => _unsupported();
+
+  /// Mirrors the web implementation's batched load.
+  Future<void> loadSignals(List<String> signalRefs) => _unsupported();
 
   @override
   bool isSignalLoaded(String signalRef) => false;
@@ -120,7 +124,7 @@ class WellenWasmProvider implements WaveformDataSource {
   /// ABI version the wrapper was built against. Mirrors the web constant so
   /// tests referencing it analyze cleanly off the web.
   @visibleForTesting
-  static const int expectedAbiVersion = 2;
+  static const int expectedAbiVersion = 3;
 
   /// Force-resets the static init state. No-op on the stub — there is no
   /// module to reload. Mirrors the web helper so the WASM-load-failure web
@@ -133,4 +137,10 @@ class WellenWasmProvider implements WaveformDataSource {
 
   @visibleForTesting
   void injectHierarchy(List<Scope> scopes) {}
+
+  @visibleForTesting
+  int debugWasmLoadCallCount() => 0;
+
+  @visibleForTesting
+  CompactChanges? compactChangesFor(String signalRef) => null;
 }

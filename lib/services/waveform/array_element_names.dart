@@ -19,11 +19,11 @@
 ///    parent by its elements, each named after the whole chain:
 ///    `top.\mem.[0]` becomes `top.\mem[0]`, `top.m.[1].[2]` becomes
 ///    `top.m[1][2]`.
-/// 2. **Name.** A variable named `[...]` left in any other scope is renamed
-///    after that scope, and after each enclosing scope while the scope's own
-///    name is an index: `[0]` under `cam_dphy_dat` becomes `cam_dphy_dat[0]`,
-///    `[1]` under `m.[0]` becomes `m[0][1]`. The scope stays, as it does in
-///    the dump.
+/// 2. **Name.** A variable named `[...]` left in any other scope, a
+///    [ScopeType.svArray] one among them, is renamed after that scope, and
+///    after each enclosing scope while the scope's own name is an index:
+///    `[0]` under `cam_dphy_dat` becomes `cam_dphy_dat[0]`, `[1]` under
+///    `m.[0]` becomes `m[0][1]`. The scope stays, as it does in the dump.
 ///
 /// A fold that would give two variables of one scope the same name is not
 /// made; the scope stays as wellen built it. Signal references, widths and

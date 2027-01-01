@@ -83,6 +83,7 @@ Map<String, dynamic> _emptyFetchReply(Map<String, dynamic> msg) {
     'count': 0,
     'bytes': 0,
     'times': malloc<ffi.Uint64>().address,
+    'valueWidth': -1,
     'valueOffsets': offsets.address,
     'valueBuf': malloc<ffi.Uint8>().address,
     'xChangeIndex': Uint32List(0),

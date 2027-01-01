@@ -194,6 +194,8 @@ fn scope_type_to_int(st: ScopeType) -> i32 {
         ScopeType::VhdlPackage => 29,
         ScopeType::GhwGeneric => 30,
         ScopeType::VhdlArray => 31,
+        // FST SV_ARRAY and VCD `sv_array`: Verilator's unpacked arrays.
+        ScopeType::SvArray => 12,
         // ScopeType is #[non_exhaustive] — map any future variants to Module.
         _ => 0,
     }
@@ -952,22 +954,58 @@ fn write_value_text(val: &wellen::SignalValueRef<'_>, out: &mut [u8]) -> usize {
     }
 }
 
+/// The shape of a signal's changes before `end_time`.
+struct ChangeShape {
+    count: u64,
+    value_bytes: u64,
+    /// The text length every change shares, when they share one.
+    value_width: Option<u64>,
+}
+
+/// One walk over the signal, with no allocation per change.
+fn change_shape(signal: &wellen::Signal, time_table: &[u64], end_time: u64) -> ChangeShape {
+    let mut shape = ChangeShape {
+        count: 0,
+        value_bytes: 0,
+        value_width: None,
+    };
+    let mut one_width = true;
+    for (tbl_idx, val) in signal.iter_changes() {
+        if time_table[tbl_idx as usize] >= end_time {
+            break;
+        }
+        let len = value_text_len(&val) as u64;
+        if shape.count == 0 {
+            shape.value_width = Some(len);
+        } else if shape.value_width != Some(len) {
+            one_width = false;
+        }
+        shape.count += 1;
+        shape.value_bytes += len;
+    }
+    if !one_width {
+        shape.value_width = None;
+    }
+    shape
+}
+
 /// Size the compact change list of a loaded signal: the number of changes
-/// before `end_time` (written to `*out_count`) and the total bytes of their
-/// value text (written to `*out_value_bytes`), the exact capacities
-/// `wellen_signal_changes_compact` needs. One walk over the signal, with no
-/// allocation per change. Returns 0 on success, -1 if the signal is not
-/// loaded or an out pointer is null.
+/// before `end_time`, the total bytes of their value text, and the width of
+/// that text when every change has the same one (-1 when the widths differ or
+/// there is no change). These are the capacities
+/// `wellen_signal_changes_compact` needs. Returns 0 on success, -1 if the
+/// signal is not loaded or an out pointer is null.
 #[unsafe(no_mangle)]
-pub extern "C" fn wellen_signal_changes_size(
+pub extern "C" fn wellen_signal_changes_shape(
     handle: *const WellenHandle,
     signal_ref: u32,
     end_time: u64,
     out_count: *mut u64,
     out_value_bytes: *mut u64,
+    out_value_width: *mut i64,
 ) -> c_int {
     ffi_guard!(handle, -1, {
-        if out_count.is_null() || out_value_bytes.is_null() {
+        if out_count.is_null() || out_value_bytes.is_null() || out_value_width.is_null() {
             return -1;
         }
         let h = unsafe { &*handle };
@@ -975,19 +1013,11 @@ pub extern "C" fn wellen_signal_changes_size(
             Some(s) => s,
             None => return -1,
         };
-        let time_table = h.waveform.time_table();
-        let mut count = 0u64;
-        let mut bytes = 0u64;
-        for (tbl_idx, val) in signal.iter_changes() {
-            if time_table[tbl_idx as usize] >= end_time {
-                break;
-            }
-            count += 1;
-            bytes += value_text_len(&val) as u64;
-        }
+        let shape = change_shape(signal, h.waveform.time_table(), end_time);
         unsafe {
-            *out_count = count;
-            *out_value_bytes = bytes;
+            *out_count = shape.count;
+            *out_value_bytes = shape.value_bytes;
+            *out_value_width = shape.value_width.map_or(-1, |w| w as i64);
         }
         0
     })
@@ -1000,14 +1030,16 @@ pub extern "C" fn wellen_signal_changes_size(
 /// - `out_times`: `max_count` `u64`s, the tick of each change
 /// - `out_offsets`: `max_count + 1` `u32`s, where change `i`'s text is
 ///   `out_values[out_offsets[i] .. out_offsets[i + 1]]`; the last entry is the
-///   total byte count
+///   total byte count. May be null for a signal whose changes all have one
+///   width `w`: change `i`'s text is then `out_values[i * w .. (i + 1) * w]`
 /// - `out_values`: `value_cap` bytes of value text, back to back, with no
 ///   terminators
 ///
-/// Size the buffers with `wellen_signal_changes_size`. Returns the number of
+/// Size the buffers with `wellen_signal_changes_shape`. Returns the number of
 /// changes written, or -1 if the signal is not loaded or a pointer is null,
 /// -2 if a buffer is too small (nothing is written), -3 if the value text
-/// exceeds the 4 GiB a `u32` offset can address.
+/// exceeds the 4 GiB a `u32` offset can address, -4 if `out_offsets` is null
+/// and the widths differ.
 #[unsafe(no_mangle)]
 pub extern "C" fn wellen_signal_changes_compact(
     handle: *const WellenHandle,
@@ -1020,7 +1052,7 @@ pub extern "C" fn wellen_signal_changes_compact(
     value_cap: u64,
 ) -> i64 {
     ffi_guard!(handle, -1, {
-        if out_times.is_null() || out_offsets.is_null() {
+        if out_times.is_null() {
             return -1;
         }
         let h = unsafe { &*handle };
@@ -1030,26 +1062,27 @@ pub extern "C" fn wellen_signal_changes_compact(
         };
         let time_table = h.waveform.time_table();
         // Check capacity first so a short buffer is never partly written.
-        let mut count = 0u64;
-        let mut bytes = 0u64;
-        for (tbl_idx, val) in signal.iter_changes() {
-            if time_table[tbl_idx as usize] >= end_time {
-                break;
-            }
-            count += 1;
-            bytes += value_text_len(&val) as u64;
-        }
+        let shape = change_shape(signal, time_table, end_time);
+        let (count, bytes) = (shape.count, shape.value_bytes);
         if count > max_count || bytes > value_cap {
             return -2;
         }
-        if bytes > u32::MAX as u64 {
+        if out_offsets.is_null() {
+            if count > 0 && shape.value_width.is_none() {
+                return -4;
+            }
+        } else if bytes > u32::MAX as u64 {
             return -3;
         }
         if bytes > 0 && out_values.is_null() {
             return -1;
         }
         let times = unsafe { std::slice::from_raw_parts_mut(out_times, count as usize) };
-        let offsets = unsafe { std::slice::from_raw_parts_mut(out_offsets, count as usize + 1) };
+        let mut offsets: Option<&mut [u32]> = if out_offsets.is_null() {
+            None
+        } else {
+            Some(unsafe { std::slice::from_raw_parts_mut(out_offsets, count as usize + 1) })
+        };
         let values: &mut [u8] = if bytes == 0 {
             &mut []
         } else {
@@ -1058,10 +1091,14 @@ pub extern "C" fn wellen_signal_changes_compact(
         let mut pos = 0usize;
         for (i, (tbl_idx, val)) in signal.iter_changes().take(count as usize).enumerate() {
             times[i] = time_table[tbl_idx as usize];
-            offsets[i] = pos as u32;
+            if let Some(offsets) = offsets.as_mut() {
+                offsets[i] = pos as u32;
+            }
             pos += write_value_text(&val, &mut values[pos..]);
         }
-        offsets[count as usize] = pos as u32;
+        if let Some(offsets) = offsets {
+            offsets[count as usize] = pos as u32;
+        }
         count as i64
     })
 }
@@ -2061,7 +2098,7 @@ mod fst_in_memory {
 }
 
 /// Batch loading (`wellen_load_signals`) and the compact change list
-/// (`wellen_signal_changes_size` / `wellen_signal_changes_compact`), on a
+/// (`wellen_signal_changes_shape` / `wellen_signal_changes_compact`), on a
 /// synthetic FST shaped like the dense captures that made per-signal loading
 /// slow: a clock with two million changes next to a signal with seven.
 ///
@@ -2180,9 +2217,9 @@ mod batch_load {
     /// The compact change list of a loaded signal, as (time, text) pairs.
     fn compact(h: *const WellenHandle, r: u32) -> Vec<(u64, String)> {
         let end = query_end(h);
-        let (mut count, mut bytes) = (0u64, 0u64);
+        let (mut count, mut bytes, mut width) = (0u64, 0u64, 0i64);
         assert_eq!(
-            wellen_signal_changes_size(h, r, end, &mut count, &mut bytes),
+            wellen_signal_changes_shape(h, r, end, &mut count, &mut bytes, &mut width),
             0
         );
         let mut times = vec![0u64; count as usize];
@@ -2312,9 +2349,9 @@ mod batch_load {
         let [clk, _, _] = refs(h);
         assert_eq!(wellen_load_signals(h, [clk, u32::MAX].as_ptr(), 2), -1);
         assert_eq!(wellen_load_call_count(h), 0);
-        let (mut count, mut bytes) = (0u64, 0u64);
+        let (mut count, mut bytes, mut width) = (0u64, 0u64, 0i64);
         assert_eq!(
-            wellen_signal_changes_size(h, clk, query_end(h), &mut count, &mut bytes),
+            wellen_signal_changes_shape(h, clk, query_end(h), &mut count, &mut bytes, &mut width),
             -1,
             "clk was not loaded"
         );
@@ -2359,12 +2396,114 @@ mod batch_load {
         // An end before the last change leaves it out, as the half-open
         // interval of `wellen_signal_changes` does.
         let last = expected_vsync().last().unwrap().0;
-        let (mut count, mut bytes) = (0u64, 0u64);
+        let (mut count, mut bytes, mut width) = (0u64, 0u64, 0i64);
         assert_eq!(
-            wellen_signal_changes_size(h, vsync, last, &mut count, &mut bytes),
+            wellen_signal_changes_shape(h, vsync, last, &mut count, &mut bytes, &mut width),
             0
         );
-        assert_eq!((count, bytes), (6, 6));
+        assert_eq!((count, bytes, width), (6, 6, 1));
         wellen_close(h);
+    }
+
+    /// A signal's shape and its change list written without offsets, as the
+    /// viewer reads a fixed-width signal.
+    fn fixed(h: *const WellenHandle, r: u32) -> (i64, Vec<(u64, String)>) {
+        let end = query_end(h);
+        let (mut count, mut bytes, mut width) = (0u64, 0u64, 0i64);
+        assert_eq!(
+            wellen_signal_changes_shape(h, r, end, &mut count, &mut bytes, &mut width),
+            0
+        );
+        let mut times = vec![0u64; count as usize];
+        let mut values = vec![0u8; bytes as usize];
+        let n = wellen_signal_changes_compact(
+            h,
+            r,
+            end,
+            times.as_mut_ptr(),
+            std::ptr::null_mut(),
+            values.as_mut_ptr(),
+            count,
+            bytes,
+        );
+        assert_eq!(n, count as i64);
+        let w = width as usize;
+        let list = (0..count as usize)
+            .map(|i| {
+                let text = &values[i * w..(i + 1) * w];
+                (times[i], String::from_utf8(text.to_vec()).unwrap())
+            })
+            .collect();
+        (width, list)
+    }
+
+    #[test]
+    fn bit_vectors_report_their_width_and_need_no_offsets() {
+        let h = open();
+        let [clk, _, cnt] = refs(h);
+        assert_eq!(wellen_load_signals(h, [clk, cnt].as_ptr(), 2), 0);
+        let (width, list) = fixed(h, clk);
+        assert_eq!(width, 1);
+        assert!(list.into_iter().eq(expected_clk()), "clk");
+        let (width, list) = fixed(h, cnt);
+        assert_eq!(width, 8);
+        assert!(list.into_iter().eq(expected_cnt()), "cnt");
+        wellen_close(h);
+    }
+
+    #[test]
+    fn values_of_differing_width_report_none_and_need_offsets() {
+        // Two reals whose text differs in length.
+        let path = std::env::temp_dir().join(format!(
+            "wellen_ffi_variable_width_{}.vcd",
+            std::process::id()
+        ));
+        std::fs::write(
+            &path,
+            "$timescale 1ns $end\n$scope module top $end\n$var real 64 ! r $end\n\
+             $upscope $end\n$enddefinitions $end\n#0\nr1.5 !\n#10\nr10.25 !\n",
+        )
+        .unwrap();
+        let c = CString::new(path.to_str().unwrap()).unwrap();
+        let h = wellen_open(c.as_ptr());
+        assert!(!h.is_null());
+        let mut scopes = [0u64; 2];
+        assert_eq!(wellen_root_scopes(h, scopes.as_mut_ptr(), 2), 1);
+        let mut vars = [0u64; 2];
+        assert_eq!(
+            wellen_scope_child_vars(h, scopes[0], vars.as_mut_ptr(), 2),
+            1
+        );
+        let r = wellen_var_signal_ref(h, vars[0]);
+        assert_eq!(wellen_load_signal(h, r), 0);
+        let (mut count, mut bytes, mut width) = (0u64, 0u64, 0i64);
+        assert_eq!(
+            wellen_signal_changes_shape(h, r, query_end(h), &mut count, &mut bytes, &mut width),
+            0
+        );
+        assert_eq!((count, bytes, width), (2, 8, -1));
+        assert_eq!(compact(h, r), [(0, "1.5".into()), (10, "10.25".into())]);
+        let mut times = [u64::MAX; 2];
+        let mut values = [0xAAu8; 8];
+        let n = wellen_signal_changes_compact(
+            h,
+            r,
+            query_end(h),
+            times.as_mut_ptr(),
+            std::ptr::null_mut(),
+            values.as_mut_ptr(),
+            2,
+            8,
+        );
+        assert_eq!(n, -4);
+        assert_eq!((times, values), ([u64::MAX; 2], [0xAA; 8]));
+        // No change in the range: no width to report.
+        assert_eq!(
+            wellen_signal_changes_shape(h, r, 0, &mut count, &mut bytes, &mut width),
+            0
+        );
+        assert_eq!((count, bytes, width), (0, 0, -1));
+        wellen_close(h);
+        let _ = std::fs::remove_file(path);
     }
 }

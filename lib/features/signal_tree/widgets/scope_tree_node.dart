@@ -460,6 +460,7 @@ IconData _iconForScopeType(ScopeType scopeType) {
     ScopeType.svInterface ||
     ScopeType.svPackage ||
     ScopeType.svProgram => Icons.code,
+    ScopeType.svArray || ScopeType.vhdlArray => Icons.data_array,
     _ => Icons.folder,
   };
 }

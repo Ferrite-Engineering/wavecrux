@@ -213,6 +213,7 @@ ScopeType _toScopeType(int v) => switch (v) {
   WELLEN_SCOPE_INTERFACE => ScopeType.svInterface,
   WELLEN_SCOPE_PACKAGE => ScopeType.svPackage,
   WELLEN_SCOPE_PROGRAM => ScopeType.svProgram,
+  WELLEN_SCOPE_SV_ARRAY => ScopeType.svArray,
   WELLEN_SCOPE_VHDL_ARCH => ScopeType.vhdlArchitecture,
   WELLEN_SCOPE_VHDL_PROC => ScopeType.vhdlProcedure,
   WELLEN_SCOPE_VHDL_FUNC => ScopeType.vhdlFunction,
