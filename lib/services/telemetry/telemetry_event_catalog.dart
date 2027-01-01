@@ -141,6 +141,7 @@ kWavecruxEventCatalog = <TelemetryCatalogEvent>[
         'pcie_tlp_xilinx_7series',
         'pcie_tlp_xilinx_ultrascale',
         'pcie_tlp_intel_avalon_st',
+        'pcie_tlp_stream',
         'usb2',
         'jtag',
         'axi_stream',

@@ -50,13 +50,22 @@ abstract final class HelpUrls {
     'wireguard_ethernet_rgmii',
   };
 
+  /// Decoders documented in a section of the Protocol decoders page rather
+  /// than under an entry of their own: decoder id to that section's anchor.
+  static const decoderSectionAnchors = <String, String>{
+    // The PCIe TLP analysis reading a Data Link Layer decoder's TLP records.
+    'pcie_tlp_stream': 'pcie-tlp-analysis',
+  };
+
   /// Returns the documentation URL for a decoder's help link.
   ///
-  /// A documented decoder links to its entry on the Protocol decoders page, a
-  /// `sigrok.*` decoder to the Sigrok bridge page, and any other id — a native
-  /// plugin's — to the plugin authoring guide.
+  /// A documented decoder links to its entry, or its section, on the Protocol
+  /// decoders page, a `sigrok.*` decoder to the Sigrok bridge page, and any
+  /// other id — a native plugin's — to the plugin authoring guide.
   static String decoder(String decoderId) {
     if (decoderId.startsWith('sigrok.')) return sigrokDecoders;
+    final section = decoderSectionAnchors[decoderId];
+    if (section != null) return '$_base/protocol-decoders#$section';
     if (documentedDecoderIds.contains(decoderId)) {
       return '$_base/protocol-decoders#$decoderId';
     }
