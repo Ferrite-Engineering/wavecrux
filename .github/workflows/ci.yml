@@ -507,9 +507,45 @@ jobs:
       # session whose server HOME and TMPDIR stay empty. Without the variable
       # the file declares only its process tests, which `test` runs too.
       - name: Run the binary remote backend test
-        run: flutter test test/services/remote_backend/process_transport_test.dart --reporter github
+        run: flutter test test/services/remote_backend/process_transport_test.dart --reporter github --file-reporter json:build/cli-remote-backend-results.json
         env:
           CRUX_MCP_SERVER_BIN: ${{ github.workspace }}/build/cli/bundle/bin/wavecrux
+
+      # With the variable set the file declares its three process tests and
+      # the two against the built server; a lost variable or a narrowed file
+      # drops the count to three, which exits 0. MIN_TESTS is the count this
+      # step ran on Linux CI on 2027-01-01 (run 53157529855): 5.
+      - name: Remote backend binary test count did not shrink
+        env:
+          TEST_REPORT: build/cli-remote-backend-results.json
+          MIN_TESTS: '5'
+        run: |
+          python3 - "$TEST_REPORT" <<'PY'
+          import json, os, sys
+          floor = int(os.environ["MIN_TESTS"])
+          ran, skipped, done = 0, 0, None
+          try:
+              lines = open(sys.argv[1], encoding="utf-8").read().splitlines()
+          except OSError as err:
+              sys.exit(f"::error::no JSON test report at {sys.argv[1]} ({err})")
+          for line in lines:
+              if not line.startswith("{"):
+                  continue
+              e = json.loads(line)
+              kind = e.get("type")
+              if kind == "testDone" and not e["hidden"]:
+                  if e["skipped"]:
+                      skipped += 1
+                  else:
+                      ran += 1
+              elif kind == "done":
+                  done = e
+          print(f"{ran} tests ran (floor {floor}), {skipped} skipped")
+          if done is None:
+              sys.exit("::error::the JSON report has no 'done' event; the run did not finish")
+          if ran < floor or skipped:
+              sys.exit(f"::error::{ran} remote backend binary tests ran (floor {floor}), {skipped} skipped. Without CRUX_MCP_SERVER_BIN the file declares only its three process tests.")
+          PY
 
       # Unset, the file declares nothing and `flutter test` exits 79 ("No tests
       # were found"); this count also catches a run that exits 0 with fewer
