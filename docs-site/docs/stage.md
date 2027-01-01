@@ -96,7 +96,7 @@ The built-in widgets ship with Open Core and carry no tier badge. They cover the
 | RVFI Commit Inspector | Reads a core's riscv-formal (RVFI) ports: the commit stream, architectural register and memory state folded to the cursor, traps, and consistency checks you can click through to the retirement that broke. |
 | Pipeline Diagram | Rows of in-flight instructions against clock cycles, shaded by stage, for any pipeline you describe with per-stage valid / stall / flush signals: a five-stage `IF`/`ID`/`EX`/`MEM`/`WB` preset included. It states when its tracking confidence is low rather than drawing a plausible guess. |
 
-The Commit Inspector's **Commits** log and the SPI/I²C Bus Dashboard's transaction log sort and resize like the other tables: click a column header to sort, click it again to reverse, drag the divider at a header's right edge to resize, and double-click the divider to restore the default widths. The commit log opens in retirement order, and a cross-probe that lands on a retirement returns it to that order.
+The Commit Inspector's **Commits** log sorts and resizes like the other tables: click a column header to sort, click it again to reverse, drag the divider at a header's right edge to resize, and double-click the divider to restore the default widths. The commit log opens in retirement order, and a cross-probe that lands on a retirement returns it to that order.
 
 ## FPGA board widgets { #fpga-board-widgets }
 
@@ -195,6 +195,8 @@ Instruments for people building cores, alongside the free RVFI Commit Inspector 
 |---|---|
 | UART Terminal | A VT-100-subset terminal: bind the TX and/or RX lines and it decodes the UART frames itself and prints the byte stream. |
 | SPI/I²C Bus Dashboard | A device-perspective transaction log with optional address→device-name mapping; click a log row to jump the cursor to that transaction. |
+
+The SPI/I²C Bus Dashboard's transaction log sorts and resizes like the other tables: click a column header to sort, click it again to reverse, drag the divider at a header's right edge to resize, and double-click the divider to restore the default widths.
 
 ## Pro FPGA boards <span class="tier tier-pro">Pro</span> { #pro-fpga-boards }
 
