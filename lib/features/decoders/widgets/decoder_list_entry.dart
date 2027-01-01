@@ -45,6 +45,7 @@ String? decoderInputStatusLine(
     DecoderInputStatus.cycle => l10n.decoderInputStatusCycle,
     DecoderInputStatus.incompatible => l10n.decoderInputStatusIncompatible,
     DecoderInputStatus.tooLarge => l10n.decoderInputStatusTooLarge,
+    DecoderInputStatus.loadFailed => l10n.decoderInputStatusLoadFailed,
   };
   if (sentence == null) return null;
   final input = decoder.inputStatusInput;

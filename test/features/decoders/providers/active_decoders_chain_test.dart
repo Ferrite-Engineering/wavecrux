@@ -897,14 +897,28 @@ void main() {
       });
     }
 
-    test('any other load failure still decodes on nulls', () async {
+    // Before: any other failure decoded on nulls and reported ok with what
+    // that gave (a missing input as a clean decode).
+    test('any other load failure: the decoder does not run, says so, and '
+        'its reader inherits the status', () async {
       final c = _container(source: _FailingSource(Exception('io')));
       final n = c.read(activeDecodersProvider.notifier);
       final base = n.addDecoder('chain_base', _gatedBase('x'));
+      final mid = n.addDecoder(
+        'chain_mid',
+        DecoderConfig(
+          signalBindings: const {},
+          inputs: {kParentInputName: _ref('chain_base', 1)},
+        ),
+      );
 
       await n.decodeAll();
 
-      expect(_labels(c, base), ['base:x']);
+      expect(_byId(c, base).transactions, isEmpty);
+      expect(_byId(c, base).inputStatus, DecoderInputStatus.loadFailed);
+      expect(_byId(c, mid).transactions, isEmpty);
+      expect(_byId(c, mid).inputStatus, DecoderInputStatus.loadFailed);
+      expect(DecoderInputStatus.loadFailed.wireName, 'load_failed');
     });
   });
 }

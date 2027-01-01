@@ -2353,6 +2353,7 @@
   "decoderInputStatusCycle": "其输入形成循环",
   "decoderInputStatusIncompatible": "其输入解码器不再生成匹配的数据流",
   "decoderInputStatusTooLarge": "绑定的信号过大，无法从远程波形加载",
+  "decoderInputStatusLoadFailed": "无法加载绑定的信号",
   "decoderInputStatusOnInput": "{input}：{status}",
   "decoderConfigAddButton": "添加解码器",
   "@decoderConfigAddButton": {

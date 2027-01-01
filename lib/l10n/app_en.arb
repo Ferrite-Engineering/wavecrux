@@ -2527,6 +2527,10 @@
   "@decoderInputStatusTooLarge": {
     "description": "Status line on a decoder row, on a remote waveform, whose bound signal has more changes than an analysis may load whole: the decoder does not run on part of it."
   },
+  "decoderInputStatusLoadFailed": "A bound signal could not be loaded",
+  "@decoderInputStatusLoadFailed": {
+    "description": "Status line on a decoder row whose bound signal failed to load (the remote link dropped, or the server or the engine failed the read): the decoder does not run on a missing input."
+  },
   "decoderInputStatusOnInput": "{input}: {status}",
   "@decoderInputStatusOnInput": {
     "description": "Status line on a decoder row with several inputs: input is the input's name, status one of the decoderInputStatus sentences.",

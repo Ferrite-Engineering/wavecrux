@@ -681,17 +681,20 @@ class ActiveDecodersNotifier extends _$ActiveDecodersNotifier {
 
     // ── helpers ──────────────────────────────────────────────────────────────
 
-    // The third field is true when a bound signal of a remote waveform is too
-    // large to load whole: the decoder must not run on part of it.
+    // The third field is null when every bound signal loaded; otherwise the
+    // status that says why one did not (`tooLarge`: a remote signal too
+    // large to load whole; `loadFailed`: any other failed load). The decoder
+    // must not run then: it would read nulls for the missing signal and
+    // report ok with no transactions.
     Future<
       (
         String? Function(String, int),
         List<(int, String)> Function(String, int, int),
-        bool,
+        DecoderInputStatus?,
       )
     >
     buildCallbacks(Map<String, String> bindings) async {
-      var tooLarge = false;
+      DecoderInputStatus? failed;
       final refs = [
         for (final signalRef in bindings.values)
           if (signalRef.isNotEmpty && !source.isSignalLoaded(signalRef))
@@ -702,16 +705,30 @@ class ActiveDecodersNotifier extends _$ActiveDecodersNotifier {
           // Together, so a remote source answers the whole set in one batch
           // and checks it against its analysis budget at once.
           await source.loadSignals(refs);
+          // A remote source answers the synchronous queries only for signals
+          // loaded whole, and promises every signal of a load that completes
+          // is loaded; check it, so a load that completes short is never
+          // read as data. (Only there: other sources' isSignalLoaded is not
+          // a promise, and the local stubs always say false.)
+          if (source is RemoteQuerySource &&
+              !refs.every(source.isSignalLoaded)) {
+            failed = DecoderInputStatus.loadFailed;
+            _log.warning(
+              'Decoder signals $refs: the load completed with some not '
+              'loaded',
+            );
+          }
         } on RemoteSignalTooLargeException catch (e) {
-          tooLarge = true;
+          failed = DecoderInputStatus.tooLarge;
           _log.warning('Decoder signal too large to load: $e');
         } on RemoteAnalysisBudgetException catch (e) {
-          tooLarge = true;
+          failed = DecoderInputStatus.tooLarge;
           _log.warning('Decoder signals over the analysis budget: $e');
         } on Exception catch (e) {
-          // Signal load failures are non-fatal; the decoder will see nulls
-          // for this binding and should handle them gracefully — but record
-          // why, so "decoder shows nothing" reports carry the root cause.
+          // The link dropped, or the server or the engine failed the read:
+          // the decoder does not run on a missing input. Logged, so the
+          // status line's cause is on record.
+          failed = DecoderInputStatus.loadFailed;
           _log.warning('Decoder signals $refs failed to load: $e');
         }
       }
@@ -730,7 +747,7 @@ class ActiveDecodersNotifier extends _$ActiveDecodersNotifier {
             .toList();
       }
 
-      return (query, changesQuery, tooLarge);
+      return (query, changesQuery, failed);
     }
 
     // ── the run, in plan order ───────────────────────────────────────────────
@@ -796,17 +813,17 @@ class ActiveDecodersNotifier extends _$ActiveDecodersNotifier {
       source.holdSignals(bound);
       var output = const DecoderOutput(transactions: []);
       try {
-        final (query, changesQuery, tooLarge) = await buildCallbacks(
+        final (query, changesQuery, loadStatus) = await buildCallbacks(
           active.config.signalBindings,
         );
         if (gen != _decodeGeneration) return;
-        if (tooLarge) {
+        if (loadStatus != null) {
           results[active.id] = active.copyWith(
             transactions: const [],
-            inputStatus: DecoderInputStatus.tooLarge,
+            inputStatus: loadStatus,
             inputStatusInput: null,
           );
-          health[active.id] = DecoderInputStatus.tooLarge;
+          health[active.id] = loadStatus;
           continue;
         }
         final decoder = factory(active.config);

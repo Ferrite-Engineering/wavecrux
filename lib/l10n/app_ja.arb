@@ -2353,6 +2353,7 @@
   "decoderInputStatusCycle": "入力がループしています",
   "decoderInputStatusIncompatible": "入力デコーダーが一致するストリームを生成しなくなりました",
   "decoderInputStatusTooLarge": "割り当てられた信号が大きすぎて、リモート波形から読み込めません",
+  "decoderInputStatusLoadFailed": "割り当てられた信号を読み込めませんでした",
   "decoderInputStatusOnInput": "{input}: {status}",
   "decoderConfigAddButton": "デコーダーを追加",
   "@decoderConfigAddButton": {

@@ -35,6 +35,7 @@ import 'package:wavecrux/plugins/decoder_registry.dart';
 import 'package:wavecrux/services/remote_backend/client/backend_client.dart';
 import 'package:wavecrux/services/remote_backend/client/remote_waveform_data_source.dart';
 import 'package:wavecrux/services/remote_backend/protocol/compression_io.dart';
+import 'package:wavecrux/services/remote_backend/protocol/messages.dart';
 import 'package:wavecrux/services/remote_backend/server/backend_file_reader.dart';
 import 'package:wavecrux/services/remote_backend/server/backend_server.dart';
 import 'package:wavecrux/services/remote_backend/transport/backend_transport.dart';
@@ -138,6 +139,8 @@ FakeWaveformDataSource _local() =>
 Future<(RemoteWaveformDataSource, InMemoryPair)> _remote({
   int analysisBudgetBytes =
       RemoteWaveformDataSource.kDefaultAnalysisBudgetBytes,
+  Object? signalFailure,
+  bool silentLoads = false,
 }) async {
   final pair = InMemoryPair();
   final server = BackendServer(
@@ -146,14 +149,42 @@ Future<(RemoteWaveformDataSource, InMemoryPair)> _remote({
     compression: const [RawDeflate()],
   );
   unawaited(server.serve());
-  final client = BackendClient(pair.client, compression: const [RawDeflate()]);
+  final client = signalFailure == null
+      ? BackendClient(pair.client, compression: const [RawDeflate()])
+      : _FailingSignalClient(pair.client, signalFailure);
   await client.connect();
-  final remote = RemoteWaveformDataSource(
-    client,
-    analysisBudgetBytes: analysisBudgetBytes,
-  );
+  final remote = silentLoads
+      ? _SilentLoadRemote(client)
+      : RemoteWaveformDataSource(
+          client,
+          analysisBudgetBytes: analysisBudgetBytes,
+        );
   await remote.openFile('/synthetic');
   return (remote, pair);
+}
+
+/// A client whose every `signal` request fails with [failure] (the SSH link
+/// dropping mid-load, or the server answering an error).
+class _FailingSignalClient extends BackendClient {
+  _FailingSignalClient(super.transport, this.failure)
+    : super(compression: const [RawDeflate()]);
+
+  final Object failure;
+
+  @override
+  Future<BackendReply> request(String op, Map<String, Object?> fields) {
+    if (op == BackendOp.signal) return Future.error(failure);
+    return super.request(op, fields);
+  }
+}
+
+/// A remote source whose load completes without loading anything: a
+/// regression of its contract, which the decoder must not read as data.
+class _SilentLoadRemote extends RemoteWaveformDataSource {
+  _SilentLoadRemote(super.client);
+
+  @override
+  Future<void> loadSignals(Iterable<String> signalRefs) async {}
 }
 
 class _SourceNotifier extends WaveformSourceNotifier {
@@ -226,5 +257,34 @@ void main() {
     expect(remote.isSignalLoaded('d'), isTrue);
     expect(remote.isSignalLoaded('o'), isFalse, reason: 'evicted for data');
     await pair.client.close();
+  });
+
+  group('a bound signal that fails to load: the decoder does not run and '
+      'says so, never ok with no transactions', () {
+    final failures = <String, Object>{
+      'the link drops': const BackendDisconnectedException('link dropped'),
+      'the server answers an error': const BackendRequestException(
+        BackendErrorCode.internal,
+        'read failed',
+      ),
+    };
+    for (final MapEntry(key: why, value: failure) in failures.entries) {
+      test(why, () async {
+        final (remote, pair) = await _remote(signalFailure: failure);
+        final (got, decoder) = await _decode(remote);
+        expect(got, isEmpty);
+        expect(decoder.inputStatus, DecoderInputStatus.loadFailed);
+        expect(DecoderInputStatus.loadFailed.wireName, 'load_failed');
+        await pair.client.close();
+      });
+    }
+
+    test('a load that completes with the signals still not loaded', () async {
+      final (remote, pair) = await _remote(silentLoads: true);
+      final (got, decoder) = await _decode(remote);
+      expect(got, isEmpty);
+      expect(decoder.inputStatus, DecoderInputStatus.loadFailed);
+      await pair.client.close();
+    });
   });
 }

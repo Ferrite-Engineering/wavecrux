@@ -321,10 +321,19 @@ enum DecoderInputStatus {
   /// A bound signal of a remote waveform is too large to load whole (more
   /// changes than the analysis cap, or more bytes than the analysis
   /// budget): the decoder does not run on part of it.
-  tooLarge;
+  tooLarge,
+
+  /// A bound signal could not be loaded (the remote link dropped, the server
+  /// or the engine failed the read, or the load ended with the signal still
+  /// not loaded): the decoder does not run on a missing input.
+  loadFailed;
 
   /// The status as WCP spells it (snake_case).
-  String get wireName => this == tooLarge ? 'too_large' : name;
+  String get wireName => switch (this) {
+    tooLarge => 'too_large',
+    loadFailed => 'load_failed',
+    _ => name,
+  };
 }
 
 /// The input name of a legacy in-process `StackedDecoder`: it reads the
