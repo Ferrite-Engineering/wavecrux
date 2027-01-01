@@ -84,8 +84,8 @@ flutter gen-l10n
 ./scripts/build_ios.sh
 
 # Regenerate the Dart FFI bindings after changing a C header (needs LLVM/libclang)
-# Runs both configs: ffigen.yaml (native/wellen_ffi/wellen_ffi.h) and
-# ffigen_decoder.yaml (include/wavecrux_decoder.h).
+# The ffigen configuration is the script itself, for both headers:
+# native/wellen_ffi/wellen_ffi.h and include/wavecrux_decoder.h.
 dart run tool/generate_ffi_bindings.dart
 
 # Run Rust tests

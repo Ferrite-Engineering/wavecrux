@@ -2,43 +2,120 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // generate_ffi_bindings.dart: regenerate the committed `dart:ffi` bindings
-// with ffigen, one run per config file at the repository root:
+// with ffigen, one generator per C header:
 //
-//   ffigen.yaml         native/wellen_ffi/wellen_ffi.h
-//   ffigen_decoder.yaml include/wavecrux_decoder.h
+//   native/wellen_ffi/wellen_ffi.h
+//       -> lib/native/bindings/wellen_ffi_bindings.g.dart
+//   include/wavecrux_decoder.h
+//       -> lib/services/decoders/ffi/decoder_abi_bindings.g.dart
 //
 // Run after changing either header, or after bumping ffigen:
 //
 //   dart run tool/generate_ffi_bindings.dart
 //
-// Prerequisite: libclang. Each config's `llvm-path` lists where ffigen looks
-// (the Xcode Command Line Tools, then Homebrew's llvm).
+// Prerequisite: libclang. ffigen finds it in its default locations (on macOS
+// the Xcode Command Line Tools or Homebrew's llvm).
 //
-// `native/lxt2fst` has no config: `lxt2fst_bindings.dart` is written by hand.
-//
-// ignore_for_file: avoid_print
+// A symbol is bound only when a pattern below names it. `native/lxt2fst` has
+// no generator: `lxt2fst_bindings.dart` is written by hand.
 
 import 'dart:io';
 
-const _configs = ['ffigen.yaml', 'ffigen_decoder.yaml'];
+import 'package:ffigen/ffigen.dart';
 
 Future<void> main() async {
-  // ffigen resolves the configs' header and output paths against the working
-  // directory, so run it from the package root wherever the caller stands.
-  final root = File.fromUri(Platform.script).parent.parent.path;
-  for (final config in _configs) {
-    print('ffigen --config $config');
-    final ffigen = await Process.start(
-      Platform.resolvedExecutable,
-      ['run', 'ffigen', '--config', config],
-      workingDirectory: root,
-      mode: ProcessStartMode.inheritStdio,
-    );
-    final code = await ffigen.exitCode;
-    if (code != 0) {
-      stderr.writeln('ffigen failed for $config (exit $code).');
-      exitCode = code;
-      return;
-    }
+  // Resolved against this script, so it runs from any working directory.
+  final root = Platform.script.resolve('../');
+  await _wellenFfi(root).generate();
+  await _decoderAbi(root).generate();
+}
+
+/// The bindings for the `wellen_ffi` Rust crate.
+FfiGenerator _wellenFfi(Uri root) => _generator(
+  root,
+  header: 'native/wellen_ffi/wellen_ffi.h',
+  output: 'lib/native/bindings/wellen_ffi_bindings.g.dart',
+  className: 'WellenFfi',
+  description:
+      'Auto-generated Dart FFI bindings for the wellen_ffi Rust crate. '
+      'Re-generate with: dart run tool/generate_ffi_bindings.dart\n',
+  preamble:
+      '// Copyright 2026 Ferrite Engineering LLC\n'
+      '// SPDX-License-Identifier: Apache-2.0\n\n',
+  functions: 'wellen_.*',
+  structs: 'WellenHandle',
+  // The WELLEN_SCOPE_* / WELLEN_VAR_* / WELLEN_DIR_* #define constants.
+  macros: 'WELLEN_.*',
+  typedefs: 'WellenHandle',
+);
+
+/// The bindings for the user-contributed decoder plugin C ABI.
+FfiGenerator _decoderAbi(Uri root) => _generator(
+  root,
+  header: 'include/wavecrux_decoder.h',
+  output: 'lib/services/decoders/ffi/decoder_abi_bindings.g.dart',
+  className: 'WavecruxDecoderAbi',
+  description:
+      'Auto-generated Dart FFI bindings for the user-contributed decoder '
+      'plugin C ABI declared in `include/wavecrux_decoder.h`. '
+      'Re-generate with: dart run tool/generate_ffi_bindings.dart\n',
+  functions: 'wavecrux_decoder_.*',
+  structs:
+      'WcSample|WcTransaction|WcValue|WcRecord|WcDecoderStreams|WcDecoderDef',
+  // The WAVECRUX_DECODER_* / WC_DECODER_* #define constants.
+  macros: 'WAVECRUX_DECODER_.*|WC_DECODER_.*|WC_VALUE_.*|WC_RECORD_.*',
+  typedefs:
+      'WcDecoderHandle|WcDecoderCreateFn|WcDecoderFeedFn|WcDecoderFlushFn|'
+      'WcDecoderDestroyFn|WcDecoderDrainRecordsFn|WcDecoderFeedRecordFn|'
+      'WcSample|WcTransaction|WcValue|WcRecord|WcDecoderStreams|WcDecoderDef',
+);
+
+/// A generator for one header: a `DynamicLibrary` wrapper class holding the
+/// declarations of that header alone whose whole names match the patterns.
+FfiGenerator _generator(
+  Uri root, {
+  required String header,
+  required String output,
+  required String className,
+  required String description,
+  required String functions,
+  required String structs,
+  required String macros,
+  required String typedefs,
+  String preamble = '',
+}) {
+  final entry = root.resolve(header);
+  bool Function(String) matching(String pattern) {
+    final expression = RegExp('^(?:$pattern)\$');
+    return expression.hasMatch;
   }
+
+  final isFunction = matching(functions);
+  final isStruct = matching(structs);
+  final isMacro = matching(macros);
+  final isTypedef = matching(typedefs);
+  return FfiGenerator(
+    input: Input(
+      entryPoints: [entry],
+      include: (uri) => uri.toFilePath() == entry.toFilePath(),
+    ),
+    output: Output(
+      dart: DartOutput(path: root.resolve(output)),
+      preamble: preamble,
+      style: DynamicLibraryBindings(
+        wrapperName: className,
+        wrapperDocComment: description,
+      ),
+    ),
+    visitors: [
+      Visitor(
+        func: (node) => node.isIncluded = isFunction(node.originalName),
+        struct: (node) => node.isIncluded = isStruct(node.originalName),
+        macroConstant: (node) => node.isIncluded = isMacro(node.originalName),
+        typealias: (node) => node.isIncluded = isTypedef(node.originalName)
+            ? TypealiasInclude.ifUsed
+            : TypealiasInclude.never,
+      ),
+    ],
+  );
 }
