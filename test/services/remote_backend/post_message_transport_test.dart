@@ -90,8 +90,12 @@ class _RelayBridge implements HostBridgeTransport {
   void dispose() => unawaited(_inbound.close());
 }
 
-/// A bridge with nothing behind it: frames the app posts are recorded.
+/// A bridge with nothing behind it: frames the app posts are recorded, and
+/// handed to [onPost] when given.
 class _QuietBridge implements HostBridgeTransport {
+  _QuietBridge({this.onPost});
+
+  final void Function(_QuietBridge self, Map<String, Object?> frame)? onPost;
   final StreamController<Map<String, Object?>> _inbound =
       StreamController<Map<String, Object?>>.broadcast();
   final List<Map<String, Object?>> posted = [];
@@ -106,7 +110,10 @@ class _QuietBridge implements HostBridgeTransport {
   Stream<Map<String, Object?>> get inbound => _inbound.stream;
 
   @override
-  void post(Map<String, Object?> frame) => posted.add(frame);
+  void post(Map<String, Object?> frame) {
+    posted.add(frame);
+    onPost?.call(this, frame);
+  }
 
   void deliver(Map<String, Object?> frame) => _inbound.add(frame);
 
@@ -168,6 +175,49 @@ void main() {
         ),
       );
       expect(client.isClosed, isTrue);
+    });
+
+    test('a transport made after the host said `ended` still fails connect '
+        'once it sends, from the host repeating it', () async {
+      // The host's first `ended` went out before any transport listened, and
+      // the bridge's broadcast stream dropped it. The extension host's relay
+      // answers every later frame with the same message (protocol.md §2.4).
+      const detail = 'the backend exited with code 127';
+      Map<String, Object?> ended() => <String, Object?>{
+        'type': kHostBridgeBackendFrameType,
+        'protocol': kHostBridgeProtocolVersion,
+        'ended': true,
+        'detail': detail,
+      };
+      final bridge = _QuietBridge(
+        onPost: (self, frame) {
+          if (frame['frame'] != null) self.deliver(ended());
+        },
+      )..deliver(ended());
+      await pumpEventQueue();
+      final client = BackendClient(PostMessageTransport(bridge));
+      await expectLater(
+        client.connect(product: 'wavecrux webview'),
+        throwsA(
+          isA<BackendDisconnectedException>().having(
+            (e) => '$e',
+            'text',
+            contains(detail),
+          ),
+        ),
+      );
+      expect(bridge.posted.where((f) => f['frame'] != null), hasLength(1));
+    });
+
+    test('the capability global and key match the shim that reads them', () {
+      // crux-vscode's shim reads `window.cruxWaveCruxCapabilities.remoteBackend`
+      // (WAVECRUX_CAPABILITIES_GLOBAL in packages/wavecrux/src/webview/html.ts)
+      // and pins the same literals; a rename on one side alone would send
+      // every editor tab down the byte path without an error.
+      expect(kHostBridgeCapabilitiesGlobal, 'cruxWaveCruxCapabilities');
+      expect(kHostBridgeRemoteBackendCapability, 'remoteBackend');
+      expect(kHostBridgeOpenWaveformBackendKind, 'crux.open_waveform_backend');
+      expect(kHostBridgeBackendFrameType, 'crux.backend');
     });
 
     test('a frame that is not bytes ends the connection', () async {
