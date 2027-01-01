@@ -217,12 +217,10 @@ class _RadioGroup<T> extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         for (final (optValue, label) in options)
-          RadioListTile<T>(
+          CruxLabelledRadio<T>(
             value: optValue,
             enabled: enabled,
-            title: Text(label, style: const TextStyle(fontSize: 13)),
-            dense: true,
-            contentPadding: EdgeInsets.zero,
+            title: label,
           ),
       ],
     ),
