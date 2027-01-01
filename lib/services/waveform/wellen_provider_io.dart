@@ -29,7 +29,7 @@ import 'package:wavecrux/domain/models/signal_filter.dart';
 import 'package:wavecrux/domain/models/timescale.dart';
 import 'package:wavecrux/domain/models/var_index_range.dart';
 import 'package:wavecrux/domain/models/variable.dart';
-import 'package:wavecrux/native/bindings/wellen_ffi_bindings.dart';
+import 'package:wavecrux/native/bindings/wellen_ffi_bindings.g.dart';
 import 'package:wavecrux/native/wellen_ffi_library_io.dart';
 import 'package:wavecrux/services/waveform/array_element_names.dart';
 import 'package:wavecrux/services/waveform/compact_changes.dart';

@@ -65,6 +65,7 @@ lib/generated/
 *.g.dart
 # ffigen-generated FFI bindings are .g.dart but require LLVM to regenerate — keep them
 !lib/services/decoders/ffi/decoder_abi_bindings.g.dart
+!lib/native/bindings/wellen_ffi_bindings.g.dart
 
 # wellen_wasm Rust build artefacts. wasm-pack writes into `native/wellen_wasm/pkg/`
 # and `target/`; the committed copies that ship with the web build live in

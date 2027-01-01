@@ -1,9 +1,14 @@
 name: WellenFfi
 description: >
   Auto-generated Dart FFI bindings for the wellen_ffi Rust crate.
-  Re-generate with: dart run ffigen --config ffigen.yaml
+  Re-generate with: dart run tool/generate_ffi_bindings.dart
 
-output: 'lib/native/bindings/wellen_ffi_bindings.dart'
+output: 'lib/native/bindings/wellen_ffi_bindings.g.dart'
+
+preamble: |
+  // Copyright 2026 Ferrite Engineering LLC
+  // SPDX-License-Identifier: Apache-2.0
+
 
 headers:
   entry-points:

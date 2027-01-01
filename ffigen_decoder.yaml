@@ -2,7 +2,7 @@ name: WavecruxDecoderAbi
 description: >
   Auto-generated Dart FFI bindings for the user-contributed decoder
   plugin C ABI declared in `include/wavecrux_decoder.h`.
-  Re-generate with: dart run ffigen --config ffigen_decoder.yaml
+  Re-generate with: dart run tool/generate_ffi_bindings.dart
 
 output: 'lib/services/decoders/ffi/decoder_abi_bindings.g.dart'
 

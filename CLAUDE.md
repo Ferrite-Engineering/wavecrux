@@ -84,8 +84,9 @@ flutter gen-l10n
 ./scripts/build_ios.sh
 
 # Regenerate the Dart FFI bindings after changing a C header (needs LLVM/libclang)
-dart run ffigen --config ffigen.yaml           # native/wellen_ffi/wellen_ffi.h
-dart run ffigen --config ffigen_decoder.yaml   # include/wavecrux_decoder.h
+# Runs both configs: ffigen.yaml (native/wellen_ffi/wellen_ffi.h) and
+# ffigen_decoder.yaml (include/wavecrux_decoder.h).
+dart run tool/generate_ffi_bindings.dart
 
 # Run Rust tests
 cd native/wellen_ffi && cargo test
@@ -252,7 +253,7 @@ lib/
 │   ├── models/         # Scope, Variable, SignalGroup, SessionState, etc.
 │   ├── enums/          # DisplayFormat, VarType, ScopeType, etc.
 │   └── interfaces/     # WaveformDataSource, ProtocolDecoder, StageWidget interfaces
-├── native/             # Dart FFI bindings: wellen_ffi_bindings.dart (ffigen) and
+├── native/             # Dart FFI bindings: wellen_ffi_bindings.g.dart (ffigen) and
 │   └── bindings/       # lxt2fst_bindings.dart (hand-written). The Rust crates live at
 │                       # repo-root native/ (wellen_ffi, wellen_wasm, lxt2fst), not under lib/.
 ├── services/           # Non-UI services — business logic lives here
