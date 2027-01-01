@@ -26,7 +26,10 @@ import 'package:wavecrux/services/waveform/display_changes.dart';
 /// working after [loadSignal], and the synchronous queries keep their
 /// not-loaded answers for anything else, so nothing answers from partial
 /// data by accident. [loadSignal] past the cap completes with
-/// [RemoteSignalTooLargeException]. Nothing received is written to disk.
+/// [RemoteSignalTooLargeException]; a load whose signals do not fit the
+/// analysis budget together completes with [RemoteAnalysisBudgetException].
+/// A load that completes normally leaves every signal it asked for loaded.
+/// Nothing received is written to disk.
 class RemoteWaveformDataSource
     implements
         WaveformDataSource,
@@ -142,9 +145,15 @@ class RemoteWaveformDataSource
     }
     if (wanted.isNotEmpty) {
       final batch = _fetchSignals(wanted);
+      // Overlapping callers await the batch itself. The clean-up callback
+      // has a block body: an arrow returning `_loading.remove(r)` would hand
+      // whenComplete its own future to wait on, which never completes.
       for (final r in wanted) {
-        _loading[r] = batch.whenComplete(() => _loading.remove(r));
+        _loading[r] = batch;
       }
+      batch.whenComplete(() {
+        _loading.removeWhere((_, pending) => identical(pending, batch));
+      }).ignore();
       waits.add(batch);
     }
     Object? first;
@@ -168,6 +177,7 @@ class RemoteWaveformDataSource
     });
     final bodies = unpackBodies(reply.body);
     RemoteSignalTooLargeException? tooLarge;
+    final fitting = <String, CompactChanges>{};
     for (var i = 0; i < refs.length; i++) {
       final b = decodeChanges(bodies[i]);
       if (b.overCap) {
@@ -178,8 +188,11 @@ class RemoteWaveformDataSource
         );
         continue;
       }
-      analysis.put(refs[i], b.changes);
+      fitting[refs[i]] = b.changes;
     }
+    // All of the batch or none of it: eviction never removes a signal this
+    // load just put (RemoteAnalysisBudgetException instead).
+    analysis.putAll(fitting);
     if (tooLarge != null) throw tooLarge;
   }
 
@@ -368,7 +381,8 @@ List<Variable> _flatten(List<Scope> scopes) {
 }
 
 /// The signals loaded whole, LRU by bytes under a budget. A signal an
-/// analysis holds ([hold]) is never evicted.
+/// analysis holds ([hold]) is never evicted, and a [putAll] never evicts a
+/// signal of its own batch.
 class AnalysisSet {
   AnalysisSet(this.budgetBytes);
 
@@ -390,11 +404,50 @@ class AnalysisSet {
   static int _size(CompactChanges c) =>
       c.length * 8 + c.valueOffsets.length * 4 + c.valueBuf.length;
 
-  void put(String ref, CompactChanges c) {
-    remove(ref);
-    _held[ref] = c;
-    _bytes += _size(c);
-    _evict();
+  /// Puts one signal; see [putAll].
+  void put(String ref, CompactChanges c) => putAll({ref: c});
+
+  /// Puts every signal of [batch] or none. Room is made by evicting the
+  /// least recent signals outside the batch that nothing holds. Throws
+  /// [RemoteAnalysisBudgetException], changing nothing, when the batch alone
+  /// is over the budget or the room cannot be made without evicting a held
+  /// signal.
+  void putAll(Map<String, CompactChanges> batch) {
+    if (batch.isEmpty) return;
+    var incoming = 0;
+    var replaced = 0;
+    for (final MapEntry(:key, :value) in batch.entries) {
+      incoming += _size(value);
+      final old = _held[key];
+      if (old != null) replaced += _size(old);
+    }
+    var room = budgetBytes - (_bytes - replaced);
+    if (room < incoming) {
+      var evictable = 0;
+      for (final MapEntry(:key, :value) in _held.entries) {
+        if (!batch.containsKey(key) && !_holds.containsKey(key)) {
+          evictable += _size(value);
+        }
+      }
+      if (incoming > budgetBytes || room + evictable < incoming) {
+        throw RemoteAnalysisBudgetException(
+          signalRefs: batch.keys.toList(),
+          bytes: incoming,
+          budgetBytes: budgetBytes,
+        );
+      }
+      for (final ref in _held.keys.toList()) {
+        if (room >= incoming) break;
+        if (batch.containsKey(ref) || _holds.containsKey(ref)) continue;
+        room += _size(_held[ref]!);
+        remove(ref);
+      }
+    }
+    for (final MapEntry(:key, :value) in batch.entries) {
+      remove(key);
+      _held[key] = value;
+      _bytes += _size(value);
+    }
   }
 
   void remove(String ref) {

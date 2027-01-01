@@ -5,6 +5,7 @@ import 'dart:async';
 import 'dart:collection';
 import 'dart:typed_data';
 
+import 'package:meta/meta.dart';
 import 'package:wavecrux/domain/interfaces/waveform_data_source.dart';
 import 'package:wavecrux/domain/models/scope.dart';
 import 'package:wavecrux/services/remote_backend/protocol/bodies.dart';
@@ -77,6 +78,12 @@ class BackendServer {
   int _nextFile = 1;
   final Set<int> _cancelled = {};
   late final _Residency _residency = _Residency(memoryBudgetBytes);
+
+  /// The most change bytes the last whole-file `range` pass kept at once
+  /// for residency (a test reads it to see the pass stop collecting past
+  /// [memoryBudgetBytes]).
+  @visibleForTesting
+  int debugPeakCollectedBytes = 0;
 
   /// Serves until the connection ends; a framing error ends it too.
   Future<void> serve() async {
@@ -245,7 +252,7 @@ class BackendServer {
         'minor': kBackendProtocolMinor,
         'product': product,
         'caps': [
-          for (final op in BackendOp.all)
+          for (final op in BackendOp.served)
             if (op != BackendOp.list || lister != null) op,
         ],
         'z': _z?.name ?? 'none',
@@ -533,10 +540,14 @@ class BackendServer {
     final columns = (span + tpc - 1) ~/ tpc;
     final chunkTicks = ((columns + n - 1) ~/ n) * tpc;
     final wholeFile = s <= f.reader.startTime && readEnd >= fileEnd;
-    final collected = wholeFile && !allResident
+    // A whole-file pass keeps what it read so the lanes become resident,
+    // but only while the running total fits the budget: past it the lists
+    // are dropped at once, so the pass holds about one chunk, never the file.
+    var collected = wholeFile && !allResident
         ? [for (final _ in refs) <CompactChanges>[]]
         : null;
     var collectedBytes = 0;
+    debugPeakCollectedBytes = 0;
     final lastValue = List<String?>.filled(refs.length, null);
     for (var a = s; a <= readEnd; a += chunkTicks) {
       if (_cancelled.contains(id)) {
@@ -560,6 +571,13 @@ class BackendServer {
         if (collected != null) {
           collected[k].add(r.changes);
           collectedBytes += _bytesOf(r.changes);
+          if (collectedBytes > debugPeakCollectedBytes) {
+            debugPeakCollectedBytes = collectedBytes;
+          }
+          if (collectedBytes > memoryBudgetBytes) {
+            collected = null;
+            collectedBytes = 0;
+          }
         }
       }
       if (b < readEnd) sendFinished(b, last: false);
@@ -571,7 +589,7 @@ class BackendServer {
         if (b.start > readEnd) b.entry = lastValue[k];
       }
     }
-    if (collected != null && collectedBytes <= memoryBudgetBytes) {
+    if (collected != null) {
       for (var k = 0; k < refs.length; k++) {
         _residency.put(f.id, refs[k], _concat(collected[k]));
       }

@@ -356,6 +356,246 @@ void main() {
       expect(set.bytes, lessThanOrEqualTo(250));
     });
 
+    test('overlapping loads of one signal both complete', () async {
+      final remote = await _connect();
+      final first = remote.loadSignals(['1']);
+      final second = remote.loadSignals(['1']);
+      final third = remote.loadSignal('1');
+      await Future.wait([
+        first,
+        second,
+        third,
+      ]).timeout(const Duration(seconds: 20));
+      expect(remote.isSignalLoaded('1'), isTrue);
+      // A later load after the batch finished is answered from residency.
+      await remote.loadSignal('1').timeout(const Duration(seconds: 20));
+      await remote.client.close();
+    });
+
+    test('overlapping loads of a signal over the cap both fail', () async {
+      final remote = await _connect(signalCap: 100);
+      final first = remote.loadSignals(['1']);
+      final second = remote.loadSignals(['1']);
+      final tooLarge = throwsA(isA<RemoteSignalTooLargeException>());
+      await expectLater(
+        first.timeout(const Duration(seconds: 20)),
+        tooLarge,
+      );
+      await expectLater(
+        second.timeout(const Duration(seconds: 20)),
+        tooLarge,
+      );
+      expect(remote.isSignalLoaded('1'), isFalse);
+      // Nothing is left pending: asking again fails again, it does not hang.
+      await expectLater(
+        remote.loadSignal('1').timeout(const Duration(seconds: 20)),
+        tooLarge,
+      );
+      await remote.client.close();
+    });
+
+    test('a signal alone over the analysis budget fails its load', () async {
+      final remote = await _connect(analysisBudget: 1000);
+      await expectLater(
+        remote.loadSignal('1'),
+        throwsA(
+          isA<RemoteAnalysisBudgetException>()
+              .having((e) => e.signalRefs, 'refs', ['1'])
+              .having((e) => e.budgetBytes, 'budget', 1000)
+              .having((e) => e.bytes, 'bytes', greaterThan(1000)),
+        ),
+      );
+      expect(remote.isSignalLoaded('1'), isFalse);
+      expect(remote.valueAt('1', 5000), isNull, reason: 'no partial answer');
+      expect(remote.analysis.bytes, 0);
+      await remote.client.close();
+    });
+
+    test('a batch that does not fit together loads all or none', () async {
+      // Measure each signal's bytes with a roomy budget.
+      final probe = await _connect();
+      await probe.loadSignal('1');
+      final size1 = probe.analysis.bytes;
+      await probe.unloadSignal('1');
+      await probe.loadSignal('2');
+      final size2 = probe.analysis.bytes;
+      await probe.client.close();
+      expect(size1, greaterThan(0));
+      expect(size2, greaterThan(0));
+
+      // Each fits alone; both together do not.
+      final budget = size1 + size2 - 1;
+      final remote = await _connect(analysisBudget: budget);
+      await expectLater(
+        remote.loadSignals(['1', '2']),
+        throwsA(
+          isA<RemoteAnalysisBudgetException>().having(
+            (e) => e.bytes,
+            'bytes',
+            size1 + size2,
+          ),
+        ),
+      );
+      expect(remote.isSignalLoaded('1'), isFalse);
+      expect(remote.isSignalLoaded('2'), isFalse);
+      expect(remote.analysis.bytes, 0);
+
+      // One at a time: each load leaves its own signal loaded; the older
+      // one outside the batch makes room.
+      await remote.loadSignal('1');
+      expect(remote.isSignalLoaded('1'), isTrue);
+      await remote.loadSignal('2');
+      expect(remote.isSignalLoaded('2'), isTrue);
+      expect(remote.isSignalLoaded('1'), isFalse);
+      expect(remote.analysis.bytes, lessThanOrEqualTo(budget));
+
+      // A held signal is never evicted: a load that would need its room
+      // fails instead.
+      remote.analysis.hold('2');
+      await expectLater(
+        remote.loadSignal('1'),
+        throwsA(isA<RemoteAnalysisBudgetException>()),
+      );
+      expect(remote.isSignalLoaded('2'), isTrue);
+      expect(remote.isSignalLoaded('1'), isFalse);
+      await remote.client.close();
+    });
+
+    test('a batch never evicts its own signals', () {
+      CompactChanges c() => buildCompactFromList([
+        for (var i = 0; i < 5; i++) SignalChange(time: i, value: '01010101'),
+      ]);
+      // 104 bytes each (see above): a, then the batch b+c, in 250 bytes.
+      final set = AnalysisSet(250)
+        ..put('a', c())
+        ..putAll({'b': c(), 'c': c()});
+      expect(set.contains('a'), isFalse, reason: 'outside the batch');
+      expect(set.contains('b'), isTrue);
+      expect(set.contains('c'), isTrue);
+      expect(
+        () => set.putAll({'d': c(), 'e': c(), 'f': c()}),
+        throwsA(isA<RemoteAnalysisBudgetException>()),
+      );
+      expect(set.contains('b') && set.contains('c'), isTrue, reason: 'none');
+      expect(set.bytes, 208);
+    });
+
+    test('every op the server lists is served; search is not listed', () async {
+      final remote = await _connect();
+      final client = remote.client;
+      final caps = client.hello!.caps;
+      expect(caps, isNot(contains(BackendOp.search)));
+      expect(client.supports(BackendOp.search), isFalse);
+      expect(caps, isNot(contains(BackendOp.list)), reason: 'no lister');
+      final open = await client.request(BackendOp.open, {'path': '/x'});
+      final file = open.header['file']! as int;
+      final fields = <String, Map<String, Object?>>{
+        BackendOp.open: {'path': '/x'},
+        BackendOp.hierarchy: {'file': file},
+        BackendOp.range: {
+          'file': file,
+          'refs': ['1'],
+          'level': 10,
+          'tiles': [0],
+        },
+        BackendOp.signal: {
+          'file': file,
+          'refs': ['3'],
+          'max_changes': 10,
+        },
+        BackendOp.window: {
+          'file': file,
+          'refs': ['1'],
+          'start': 0,
+          'end': 100,
+          'max_changes': 1000,
+        },
+        BackendOp.valuesAt: {
+          'file': file,
+          'refs': ['1'],
+          'time': 50,
+        },
+        BackendOp.transition: {
+          'file': file,
+          'ref': '1',
+          'time': 50,
+          'dir': 'next',
+        },
+        BackendOp.list: {'dir': '/'},
+        BackendOp.status: {},
+        BackendOp.cancel: {'target': 999999},
+        BackendOp.ping: {},
+        BackendOp.close: {'file': file},
+      };
+      // close last, so the others have a file.
+      final order = [
+        for (final op in caps)
+          if (op != BackendOp.close) op,
+        if (caps.contains(BackendOp.close)) BackendOp.close,
+      ];
+      for (final op in order) {
+        expect(fields, contains(op), reason: 'add minimal fields for $op');
+        try {
+          await client.request(op, fields[op]!);
+        } on BackendRequestException catch (e) {
+          expect(
+            e.code,
+            isNot(BackendErrorCode.unsupported),
+            reason: '$op is listed in caps',
+          );
+        }
+      }
+      expect(order, hasLength(BackendOp.served.length - 1));
+      await client.close();
+    });
+
+    test(
+      'a whole-file range over the server budget stops collecting',
+      () async {
+        final full = _signals();
+        var total = 0;
+        for (final ref in ['1', '2']) {
+          final c = buildCompactFromList(full[ref]!);
+          total += c.length * 8 + c.valueOffsets.length * 4 + c.valueBuf.length;
+        }
+        for (final budget in [1, 1 << 30]) {
+          final pair = InMemoryPair();
+          final server = BackendServer(
+            transport: pair.server,
+            openFile: (_) async =>
+                DataSourceFileReader(_fake(), format: 'TEST'),
+            compression: const [RawDeflate()],
+            chunks: 7,
+            memoryBudgetBytes: budget,
+          );
+          unawaited(server.serve());
+          final client = BackendClient(
+            pair.client,
+            compression: const [RawDeflate()],
+          );
+          await client.connect();
+          final remote = RemoteWaveformDataSource(client);
+          await remote.openFile('/synthetic');
+          // Level 10: tile 0 covers 1024 * 1024 ticks, the whole file.
+          final tiles = await remote.tiles(['1', '2'], 10, [0]).toList();
+          expect(tiles, hasLength(2));
+          final status = await client.request(BackendOp.status, {});
+          if (budget == 1) {
+            expect(status.header['resident'], 0);
+            expect(
+              server.debugPeakCollectedBytes,
+              lessThan(total ~/ 2),
+              reason: 'the pass dropped its lists at the first chunk over',
+            );
+          } else {
+            expect(status.header['resident'], greaterThan(0));
+            expect(server.debugPeakCollectedBytes, greaterThan(total ~/ 2));
+          }
+          await client.close();
+        }
+      },
+    );
+
     test(
       'an unknown op is unsupported; a lost connection fails requests',
       () async {

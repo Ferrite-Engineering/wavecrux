@@ -238,6 +238,31 @@ class RemoteSignalTooLargeException implements Exception {
       'loads';
 }
 
+/// Remote signals that do not fit the client's analysis budget together (or
+/// one alone): the load fails instead of completing with a signal evicted,
+/// so an analysis never runs on a signal that is not loaded.
+class RemoteAnalysisBudgetException implements Exception {
+  const RemoteAnalysisBudgetException({
+    required this.signalRefs,
+    required this.bytes,
+    required this.budgetBytes,
+  });
+
+  /// The signals the load asked for together.
+  final List<String> signalRefs;
+
+  /// The bytes they need at once.
+  final int bytes;
+
+  /// The analysis budget.
+  final int budgetBytes;
+
+  @override
+  String toString() =>
+      'Signals ${signalRefs.join(', ')} need $bytes bytes, over the '
+      '$budgetBytes an analysis holds';
+}
+
 /// Completes a signal load that was stopped before it finished: the source
 /// opened another file or closed, or its pending loads were cancelled. The
 /// signal is not loaded; asking again loads it.
